@@ -13,6 +13,7 @@ import {
 } from "../transport/flows.ts";
 import { NUDGE_UI_FLOWS_PATH } from "../transport/routes.ts";
 import { isSameOriginRequest } from "./sameOrigin.ts";
+import { handleFlowSnapshotRequest, readFlowSnapshots } from "./flowSnapshots.ts";
 
 const MAX_FLOW_BYTES = 4 * 1024 * 1024;
 const MAX_STATUS_BYTES = 256 * 1024;
@@ -114,12 +115,21 @@ function respond(response: ServerResponse, status: number, content: string, type
   response.end(content);
 }
 
+export interface FlowsRouteOptions {
+  /** The host's application source revision; snapshots captured under another one are out of date. */
+  readonly sourceRevision?: () => string;
+  /** Lets a Vite host add its dev client to snapshot documents, as it does for artifacts. */
+  readonly transformHtml?: (html: string) => Promise<string>;
+}
+
 /** Handles only the reserved flows routes. A false return lets the host continue. */
 export async function handleFlowsRequest(
   request: IncomingMessage,
   response: ServerResponse,
   root: string,
+  options: FlowsRouteOptions = {},
 ): Promise<boolean> {
+  if (await handleFlowSnapshotRequest(request, response, root, options.transformHtml)) return true;
   const pathname = new URL(request.url ?? "/", "http://nudge-ui.local").pathname;
   const statusRoute = `${NUDGE_UI_FLOWS_PATH}/status`;
   if (pathname !== NUDGE_UI_FLOWS_PATH && pathname !== statusRoute) return false;
@@ -129,7 +139,13 @@ export async function handleFlowsRequest(
         respond(response, 405, "Method Not Allowed");
         return true;
       }
-      respond(response, 200, JSON.stringify(await readFlows(root)), "application/json; charset=utf-8");
+      const read = await readFlows(root);
+      const sourceRevision = options.sourceRevision?.();
+      respond(response, 200, JSON.stringify({
+        ...read,
+        snapshots: await readFlowSnapshots(root, read.flows),
+        ...(sourceRevision === undefined ? {} : { sourceRevision }),
+      }), "application/json; charset=utf-8");
       return true;
     }
     if (request.method !== "POST") {

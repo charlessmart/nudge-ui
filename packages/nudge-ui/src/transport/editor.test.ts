@@ -85,8 +85,10 @@ describe("editor transport", () => {
     const html = createNudgeUiEditorDocument();
     const direct = createNudgeUiDirectUrl("https://example.test/products?sort=price#details");
 
-    expect(html).toContain("<html lang=\"en\" data-nudge-ui-editor>");
-    expect(html).toContain('<div id="nudge-ui-root"></div>');
+    expect(html).toContain("<html lang=\"en\" data-nudge-ui-editor ");
+    expect(html).toContain('<div id="nudge-ui-root" style="width:100%;height:100%;margin:0"></div>');
+    // Vite would serve an inline stylesheet as a module named after the page path (see the Vite host tests).
+    expect(html).not.toContain("<style");
     expect(html).toContain('src="/__nudge_ui__/client.mjs"');
     expect(html).not.toContain("products");
     expect(isNudgeUiDirectUrl(direct)).toBe(true);

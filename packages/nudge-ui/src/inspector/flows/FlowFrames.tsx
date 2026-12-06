@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
-import { IconChevronDown, IconChevronRight, IconEye, IconEyeOff, IconPlus, IconRoute } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronRight, IconEye, IconEyeOff, IconPlus, IconRefresh, IconRoute } from "@tabler/icons-react";
 import type { FlowDefinition } from "../../transport/flows.ts";
 import { flowStateOf } from "../canvas/frameContent.ts";
 import { closeFlowCards, getFlowCards, openFlowCards, useCanvasCards } from "../canvas/canvasStore.ts";
@@ -17,6 +17,7 @@ import { toggleCollapsed, useCollapseState } from "../navigator/collapseStore.ts
 import { flowAgentInstructions } from "./agentInstructions.ts";
 import { flowNotes } from "./flowNotes.ts";
 import { flowStatusFor, useFlows } from "./flowsStore.ts";
+import { refreshFlowSnapshots } from "./flowCapture.ts";
 import flowsStyles from "./FlowFrames.css?inline";
 
 async function copyFlowPrompt(): Promise<boolean> {
@@ -107,9 +108,9 @@ export function FlowsIntro(): ReactElement | null {
   );
 }
 
-/** The flows an agent mapped, each with its states listed beneath it; a state opens as a live frame on the Canvas. */
+/** The flows an agent mapped, each with its states listed beneath it; a state opens as a frame on the Canvas. */
 export function FlowGroups({ activeCardId }: { readonly activeCardId: string | null }): ReactElement | null {
-  const { flows, status, replaying } = useFlows();
+  const { flows, status, replaying, snapshotsSupported } = useFlows();
   const cards = useCanvasCards();
   const isCollapsed = useCollapseState();
   if (flows.length === 0) return null;
@@ -147,6 +148,19 @@ export function FlowGroups({ activeCardId }: { readonly activeCardId: string | n
                   <IconRoute className="navigator__item-icon" size={14} stroke={1.8} aria-hidden="true" />
                   <span className="flows-panel__label" title={flow.title}>{flow.title}</span>
                 </button>
+                {isOpen && snapshotsSupported ? (
+                  <Tooltip content={`Capture every state of ${flow.title} again`}>
+                    <IconButton
+                      variant="quiet"
+                      size="compact"
+                      label={`Refresh ${flow.title}`}
+                      data-test="flows-refresh"
+                      onClick={() => refreshFlowSnapshots(flow.id)}
+                    >
+                      <IconRefresh size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />
+                    </IconButton>
+                  </Tooltip>
+                ) : null}
                 <Button
                   variant="quiet"
                   size="compact"

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlowDefinition } from "../../transport/flows.ts";
-import { addCanvasCard, getCanvasCards, openFlowCards, removeCanvasCard, updateCardUrl } from "../canvas/canvasStore.ts";
+import { addCanvasCard, deselectCard, getCanvasCards, openFlowCards, removeCanvasCard, selectCard, updateCardUrl } from "../canvas/canvasStore.ts";
 import { contentSourceUrl } from "../canvas/frameContent.ts";
-import { replayCardFlowState, unexpectedRedirect } from "./flowsStore.ts";
+import { editFlowFrameLive, flowFrameSource, getFlowsSnapshot, leaveLiveFlowFrame, recordFlowSnapshot, replayCardFlowState, unexpectedRedirect } from "./flowsStore.ts";
 
 const base = "https://app.test/chat";
 
@@ -38,6 +38,8 @@ function flowCardId(): string {
 /** A frame the test controls: where it is, how it was loaded, and where it is sent. */
 function frame(pathname: string, navigation: "navigate" | "reload") {
   const win = {
+    document: window.document,
+    MutationObserver: window.MutationObserver,
     location: { pathname, href: `${window.location.origin}${pathname}`, replace: vi.fn() },
     performance: { getEntriesByType: () => [{ type: navigation }] },
     setTimeout: window.setTimeout.bind(window),
@@ -92,5 +94,58 @@ describe("flow frames", () => {
 
     expect(win.location.replace).not.toHaveBeenCalled();
     expect(postedStatus(fetch)).toMatchObject({ ok: true });
+  });
+});
+
+describe("snapshot and live frames", () => {
+  beforeEach(() => {
+    for (const card of getCanvasCards()) removeCanvasCard(card.id);
+    leaveLiveFlowFrame();
+  });
+
+  const ready = { ...getFlowsSnapshot(), load: "ready" as const, snapshotsSupported: true };
+
+  it("show the stored snapshot, nothing while the first capture runs, and the live app on a host without snapshots", () => {
+    const cardId = flowCardId();
+    const binding = { flowId: "connect", stateId: "authenticating" };
+    expect(flowFrameSource({ ...ready, snapshots: [] }, cardId, binding)).toEqual({ mode: "pending" });
+    const stored = { ...binding, recipe: "r", sourceRevision: "", capturedAt: 42, ok: true };
+    expect(flowFrameSource({ ...ready, snapshots: [stored] }, cardId, binding)).toMatchObject({
+      mode: "snapshot",
+      src: `${window.location.origin}/__nudge_ui__/flows/snapshots/connect/authenticating?captured=42`,
+    });
+    expect(flowFrameSource({ ...ready, snapshotsSupported: false }, cardId, binding)).toEqual({ mode: "live" });
+  });
+
+  it("go live one at a time, and return to their snapshot when another frame or none is selected", () => {
+    const cardId = flowCardId();
+    const other = addCanvasCard(`${window.location.origin}/other`);
+    recordFlowSnapshot({ flowId: "connect", stateId: "authenticating", recipe: "r", sourceRevision: "", capturedAt: 1, ok: true });
+    const source = () => flowFrameSource({ ...getFlowsSnapshot(), load: "ready", snapshotsSupported: true }, cardId, { flowId: "connect", stateId: "authenticating" }).mode;
+    expect(source()).toBe("snapshot");
+
+    editFlowFrameLive(cardId);
+    expect(source()).toBe("live");
+    // Working inside the live frame keeps it selected, and live.
+    selectCard(cardId);
+    expect(source()).toBe("live");
+
+    selectCard(other.id);
+    expect(source()).toBe("snapshot");
+
+    editFlowFrameLive(cardId);
+    deselectCard();
+    expect(getFlowsSnapshot().liveCardId).toBeNull();
+  });
+
+  it("never replay a snapshot document", async () => {
+    const cardId = flowCardId();
+    const { win, iframe } = frame("/__nudge_ui__/flows/snapshots/connect/authenticating", "navigate");
+    const fetch = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetch);
+    await replayCardFlowState(cardId, iframe);
+    expect(win.location.replace).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

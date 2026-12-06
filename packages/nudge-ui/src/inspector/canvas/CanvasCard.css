@@ -489,3 +489,49 @@
 .flow-frame-status[data-tone="error"] {
   color: var(--danger-text);
 }
+
+/* A flow frame says whether it shows a snapshot or the live app, and offers the switch (ADR-0057). */
+.flow-frame-mode {
+  position: absolute;
+  top: var(--space-8);
+  right: var(--space-8);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  padding-inline-start: var(--space-8);
+  border-radius: var(--radius-8);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-popup);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  /* Kept at a readable, clickable size at any zoom, like the frame's own bar. */
+  transform: scale(var(--canvas-toolbar-scale, 1));
+  transform-origin: right top;
+}
+
+.flow-frame-mode__label {
+  white-space: nowrap;
+}
+
+.flow-frame-mode__label[data-tone="live"] {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.flow-frame-mode__label[data-tone="stale"] {
+  color: var(--warning-text);
+}
+
+.flow-frame-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: var(--space-20);
+  color: var(--text-muted);
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  text-align: center;
+}

@@ -1,6 +1,6 @@
 import { FlowBoardOverlay } from "../flows/FlowBoardOverlay.tsx";
 import { getCanonicalFrameProjection } from "./projection.ts";
-import { getDraftForCard } from "../drafts/store.ts";
+import { followSameDocumentNavigation, getDraftForCard } from "../drafts/store.ts";
 import { iterationId, contentSourceUrl, getLinkedFrameIds } from "./frameContent.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement } from "react";
 import { IconExternalLink } from "@tabler/icons-react";
@@ -946,13 +946,14 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
         setFrameExploded(frame.cardId, msg.exploded && activeDebugViewRef.current.xray);
         return;
       }
-      const syncActiveFrameUrl = (url: string): void => {
+      const syncActiveFrameUrl = (url: string, sameDocument: boolean): void => {
         if (getCanvasCards().some((card) => card.id === frame.cardId && card.content.kind !== "route")) return;
         const activeCardId = getSelectedCardId() ?? getFocusedCardId() ?? getCanvasCards()[0]?.id;
         if (!pageSurface && (activeCardId === frame.cardId || getCanvasCards().length === 1)) {
           mirrorEditorAddress(url);
         }
-        updateCardUrl(frame.cardId, url);
+        if (sameDocument) followSameDocumentNavigation(frame.cardId, url);
+        else updateCardUrl(frame.cardId, url);
       };
       if (isProjectionAppliedMessage(msg, identity)) {
         recordCanvasProjectionApplied(frame.cardId, msg.revision);
@@ -995,7 +996,7 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
         return;
       }
       if (msg.type === "frame-ready") {
-        syncActiveFrameUrl(msg.url);
+        syncActiveFrameUrl(msg.url, false);
         // A reloaded document is whole again, whatever the document it replaced was showing.
         setFrameExploded(frame.cardId, false);
         sendRendererState(frame, desiredRendererStateRef.current);
@@ -1048,7 +1049,7 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       if (msg.type === "frame-metadata") {
         const frameDocument = frame.document();
         if (frameDocument) disposeInlineTextEdit("route-disposed", frameDocument);
-        if (msg.url) syncActiveFrameUrl(msg.url);
+        if (msg.url) syncActiveFrameUrl(msg.url, true);
         dismissLinkPreview();
         return;
       }

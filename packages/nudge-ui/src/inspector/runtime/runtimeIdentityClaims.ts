@@ -8,6 +8,7 @@ import {
   RUNTIME_ELEMENT_CID_PREFIX,
   runtimeDomPath,
 } from "./staticHtmlRuntimeIdentity.ts";
+import { domPathResemblance, sameElementId } from "./domPathResemblance.ts";
 
 /** Document-local identity that survives a reload only by re-attaching to the element whose rendered facts match. */
 export interface RuntimeIdentityClaim {
@@ -23,11 +24,15 @@ export interface RuntimeIdentityClaim {
 
 interface ClaimState {
   claims: Map<string, RuntimeIdentityClaim>;
+  /** What each claim's element looked like when it last attached, so later remounts are compared with recent facts. */
+  refreshed: Map<string, RuntimeIdentityClaim>;
   observer: MutationObserver | null;
   queued: boolean;
 }
 
 const states = new WeakMap<Document, ClaimState>();
+/** Share of a recorded path's hashed class names that must survive a remount. */
+const MIN_HASHED_CLASS_RESEMBLANCE = 0.5;
 
 function isGeneratedCid(cid: string | null | undefined): cid is string {
   return typeof cid === "string" && cid.startsWith(RUNTIME_ELEMENT_CID_PREFIX);
@@ -100,16 +105,29 @@ export function collectRuntimeIdentityClaims({ changes, structuralChanges }: Dra
   ));
 }
 
-function hasStructuralMatch(element: HTMLElement, claim: RuntimeIdentityClaim): boolean {
+/** Facts an app keeps across a remount; text and hashed classes are compared with tolerance below. */
+function hasStableMatch(element: HTMLElement, claim: RuntimeIdentityClaim): boolean {
   return normalizeRuntimeTag(element.tagName) === claim.tagName
-    && boundRuntimeEvidence(element.id || null) === claim.elementId
+    && sameElementId(boundRuntimeEvidence(element.id || null), claim.elementId)
     && boundRuntimeEvidence(element.getAttribute("aria-label")) === claim.ariaLabel
-    && boundRuntimeEvidence(element.getAttribute("data-cprops")) === claim.props
-    && (claim.domPath === null || runtimeDomPath(element) === claim.domPath);
+    && boundRuntimeEvidence(element.getAttribute("data-cprops")) === claim.props;
 }
 
-/** Never takes an element that holds authored identity or another claim's identity. */
-function findClaimedElement(doc: Document, claim: RuntimeIdentityClaim, claimed: ReadonlySet<string>): HTMLElement | null {
+/** Higher ranks first: matching text, then how many hashed classes survived. Null when it cannot be the element. */
+function rank(element: HTMLElement, claim: RuntimeIdentityClaim): readonly [number, number] | null {
+  if (claim.domPath === null) return null;
+  const resemblance = domPathResemblance(claim.domPath, element);
+  if (resemblance === null || resemblance < MIN_HASHED_CLASS_RESEMBLANCE) return null;
+  return [normalizeRuntimeText(element.textContent) === claim.text ? 1 : 0, resemblance];
+}
+
+/**
+ * Never takes an element that holds authored identity or another claim's identity. Exact evidence wins; otherwise an
+ * app that remounts the element with new text or new hashed classes still gets it back when one candidate ranks
+ * strictly highest. A tie, as between list items, leaves the claim pending.
+ */
+function findClaimedElement(doc: Document, evidence: readonly RuntimeIdentityClaim[], claimed: ReadonlySet<string>): HTMLElement | null {
+  const claim = evidence[0]!;
   if (!claim.tagName) return null;
   let elements: HTMLElement[];
   try {
@@ -120,11 +138,38 @@ function findClaimedElement(doc: Document, claim: RuntimeIdentityClaim, claimed:
   const candidates = elements.filter((element) => {
     const cid = element.getAttribute("data-cid");
     if (cid !== null && (!isGeneratedCid(cid) || claimed.has(cid))) return false;
-    return hasStructuralMatch(element, claim);
+    return hasStableMatch(element, claim);
   });
-  const byText = candidates.filter((element) => normalizeRuntimeText(element.textContent) === claim.text);
-  if (byText.length === 1) return byText[0]!;
-  return null;
+  for (const facts of evidence) {
+    const exact = candidates.filter((element) => (facts.domPath === null || runtimeDomPath(element) === facts.domPath)
+      && normalizeRuntimeText(element.textContent) === facts.text);
+    if (exact.length === 1) return exact[0]!;
+    if (exact.length > 1) return null;
+  }
+  let best: HTMLElement | null = null;
+  let bestRank: readonly [number, number] | null = null;
+  let tied = false;
+  for (const element of candidates) {
+    let elementRank: readonly [number, number] | null = null;
+    for (const facts of evidence) {
+      const next = rank(element, facts);
+      if (next && (!elementRank || compareRanks(next, elementRank) > 0)) elementRank = next;
+    }
+    if (!elementRank) continue;
+    const order = bestRank ? compareRanks(elementRank, bestRank) : 1;
+    if (order > 0) {
+      best = element;
+      bestRank = elementRank;
+      tied = false;
+    } else if (order === 0) {
+      tied = true;
+    }
+  }
+  return tied ? null : best;
+}
+
+function compareRanks(a: readonly [number, number], b: readonly [number, number]): number {
+  return a[0] - b[0] || a[1] - b[1];
 }
 
 function hasIdentity(doc: Document, cid: string): boolean {
@@ -138,10 +183,12 @@ function attachClaims(doc: Document, state: ClaimState): void {
   const claimed = new Set(state.claims.keys());
   for (const claim of state.claims.values()) {
     if (hasIdentity(doc, claim.cid)) continue;
-    const element = findClaimedElement(doc, claim, claimed);
+    const refreshed = state.refreshed.get(claim.cid);
+    const element = findClaimedElement(doc, refreshed ? [claim, refreshed] : [claim], claimed);
     if (!element) continue;
     element.setAttribute("data-cid", claim.cid);
     if (claim.src !== null) element.setAttribute("data-src", claim.src);
+    state.refreshed.set(claim.cid, { ...claim, text: normalizeRuntimeText(element.textContent), domPath: runtimeDomPath(element) });
   }
 }
 
@@ -170,7 +217,7 @@ export function applyRuntimeIdentityClaims(doc: Document, claims: readonly Runti
   }
   let state = states.get(doc);
   if (!state) {
-    state = { claims: new Map(), observer: null, queued: false };
+    state = { claims: new Map(), refreshed: new Map(), observer: null, queued: false };
     states.set(doc, state);
   }
   state.claims = new Map(claims.map((claim) => [claim.cid, claim]));

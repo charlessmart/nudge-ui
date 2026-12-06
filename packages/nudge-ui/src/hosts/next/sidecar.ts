@@ -1,4 +1,5 @@
 import { createReloadStream, createReservedRoutes } from "../../project/routes.ts";
+import { createSourceRevision } from "../../project/sourceRevision.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
@@ -254,11 +255,14 @@ export async function ensureSidecar(
       scheduleFlush();
     };
 
+    // Next.js compiles out of process, so the sidecar's revision is its coarse signal that application source changed.
+    const sourceRevision = createSourceRevision(() => undefined);
     const reservedRoutes = createReservedRoutes({
       root: () => fsRoot,
       manifest: () => ({ ...manifest, revision: generation, ...automationManifestFields() }),
       library: () => sheetPaths !== null,
       reload,
+      sourceRevision: () => `${sourceRevision.value()}:${generation}`,
     });
     const server: Server = createServer((req, res) => {
       if (receiveContractPosting(req, res, receiveContracts)) return;

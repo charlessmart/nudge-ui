@@ -1,6 +1,7 @@
 import {
   NUDGE_UI_CLIENT_PATH,
   NUDGE_UI_ARTIFACTS_PATH,
+  NUDGE_UI_FLOW_SNAPSHOTS_PATH,
   NUDGE_UI_DIRECT_QUERY_PARAM,
   NUDGE_UI_EDITOR_QUERY_PARAM,
   NUDGE_UI_EDITOR_QUERY_VALUE,
@@ -150,13 +151,18 @@ export interface NudgeUiClientEntryContext {
   readonly automated?: boolean;
 }
 
+/** Unlinked frames and flow snapshots are captured HTML that only a Canvas frame inspects. */
+export function isCapturedDocumentPath(pathname: string): boolean {
+  return pathname.startsWith(`${NUDGE_UI_ARTIFACTS_PATH}/`) || pathname.startsWith(`${NUDGE_UI_FLOW_SNAPSHOTS_PATH}/`);
+}
+
 /** Resolved before any runtime manifest is fetched. */
 export function resolveNudgeUiClientEntry(
   href: string,
   context: NudgeUiClientEntryContext,
 ): NudgeUiClientEntry {
   if (context.editorDocument || context.canvasRenderer) return { kind: "bootstrap" };
-  if (new URL(href).pathname.startsWith(`${NUDGE_UI_ARTIFACTS_PATH}/`)) return { kind: "direct" };
+  if (isCapturedDocumentPath(new URL(href).pathname)) return { kind: "direct" };
   const urlSwitch = readNudgeUiQuerySwitch(href);
   if (urlSwitch === "off") return { kind: "direct" };
   const forced = urlSwitch === "on" || context.forcedTab === true;
@@ -179,17 +185,24 @@ function assertApplicationUrl(url: URL): void {
   }
 }
 
+const EDITOR_FILL = "width:100%;height:100%;margin:0";
+
+/**
+ * The editor is served at the application's own URL. Its layout is in style attributes, not a `<style>` element:
+ * Vite's dev HTML transform turns an inline stylesheet into an `html-proxy` module named after the page path, which
+ * resolves to a source file when that path is also a directory with an `index.tsx`, and a JSX plugin then parses
+ * the CSS as script.
+ */
 export function createNudgeUiEditorDocument(): string {
   return `<!doctype html>
-<html lang="en" data-nudge-ui-editor>
+<html lang="en" data-nudge-ui-editor style="${EDITOR_FILL}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title></title>
-  <style>html,body,#${NUDGE_UI_MOUNT_ID}{width:100%;height:100%;margin:0}body{overflow:hidden}</style>
 </head>
-<body>
-  <div id="${NUDGE_UI_MOUNT_ID}"></div>
+<body style="${EDITOR_FILL};overflow:hidden">
+  <div id="${NUDGE_UI_MOUNT_ID}" style="${EDITOR_FILL}"></div>
   <script type="module" src="${NUDGE_UI_CLIENT_PATH}" data-nudge-ui-client data-nudge-ui-manifest="${NUDGE_UI_MANIFEST_PATH}"></script>
 </body>
 </html>`;

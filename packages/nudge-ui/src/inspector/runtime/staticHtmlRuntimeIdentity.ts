@@ -10,7 +10,7 @@ export function boundRuntimeEvidence(value: string | null): string | null {
 const DOM_PATH_MAX_LENGTH = 240;
 const DOM_PATH_MAX_DEPTH = 4;
 const DOM_PATH_MAX_CLASSES = 3;
-const TEST_ID_ATTRIBUTES = ["data-testid", "data-test", "data-qa"];
+export const TEST_ID_ATTRIBUTES = ["data-testid", "data-test", "data-qa"];
 
 function domPathSegment(element: Element): string {
   let segment = element.localName;
@@ -22,15 +22,21 @@ function domPathSegment(element: Element): string {
   return segment;
 }
 
-/** Ancestor description so a prompt without source locations still carries searchable ids, classes, and test ids. */
-export function runtimeDomPath(element: Element): string | null {
-  const segments: string[] = [];
+/** The element and the ancestors its DOM path describes, outermost first. */
+export function runtimeDomPathElements(element: Element): Element[] {
+  const elements: Element[] = [];
   let current: Element | null = element;
-  while (current && segments.length < DOM_PATH_MAX_DEPTH && !DOCUMENT_STRUCTURE_TAGS.has(current.tagName)) {
-    segments.unshift(domPathSegment(current));
+  while (current && elements.length < DOM_PATH_MAX_DEPTH && !DOCUMENT_STRUCTURE_TAGS.has(current.tagName)) {
+    elements.unshift(current);
     if (current.id) break;
     current = current.parentElement;
   }
+  return elements;
+}
+
+/** Ancestor description so a prompt without source locations still carries searchable ids, classes, and test ids. */
+export function runtimeDomPath(element: Element): string | null {
+  const segments = runtimeDomPathElements(element).map(domPathSegment);
   if (segments.length === 0) return null;
   const path = segments.join(" > ");
   return path.length > DOM_PATH_MAX_LENGTH ? `…${path.slice(-DOM_PATH_MAX_LENGTH)}` : path;

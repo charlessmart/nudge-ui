@@ -11,6 +11,7 @@ import { isCanvasRenderer } from "./canvas/roleDetection.ts";
 import {
   hasNudgeUiDirectTabIntent,
   hasNudgeUiForcedTabIntent,
+  isCapturedDocumentPath,
   readNudgeUiQuerySwitch,
   rememberNudgeUiTabSwitch,
   resolveNudgeUiClientEntry,
@@ -41,7 +42,7 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
   const manifestUrl = script?.dataset.nudgeUiManifest ?? DEFAULT_MANIFEST_PATH;
   if (entry.kind === "direct") {
     // A direct page keeps one Nudge button. Artifact captures render inside a Canvas frame and must stay untouched.
-    if (!window.location.pathname.startsWith(`${NUDGE_UI_ARTIFACTS_PATH}/`)) mountClosedNudge();
+    if (!isCapturedDocumentPath(window.location.pathname)) mountClosedNudge();
     return;
   }
   if (entry.kind === "automated") {

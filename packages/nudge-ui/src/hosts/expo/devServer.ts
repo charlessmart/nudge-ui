@@ -11,6 +11,7 @@ import {
 import { createProjectFileWatcher, type ProjectFileChange } from "../../project/files.ts";
 import { createProjectId } from "../../project/identity.ts";
 import { createReloadStream, createReservedRoutes } from "../../project/routes.ts";
+import { createSourceRevision } from "../../project/sourceRevision.ts";
 import { createProjectTokenSnapshot, type ProjectTokenSnapshot } from "../../project/tokens.ts";
 import { NUDGE_UI_RELOAD_PATH } from "../../transport/index.ts";
 import { createComponentCatalog } from "../componentFramework/catalog.ts";
@@ -164,7 +165,9 @@ function createExpoDevServer(options: ExpoDevServerOptions, onClose: () => void)
     console.warn(`[nudge-ui] Expo project watcher failed to start: ${String(error)}`);
   });
 
+  const sourceRevision = createSourceRevision(() => undefined);
   const reservedRoutes = createReservedRoutes({
+    sourceRevision: () => `${sourceRevision.value()}:${generation}`,
     root: () => root,
     manifest: async () => {
       await ready;

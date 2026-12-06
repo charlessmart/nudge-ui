@@ -99,14 +99,105 @@ describe("runtime identity claims", () => {
     expect(heading(document).getAttribute("data-cid")).toBe("nudge-ui-runtime-7");
   });
 
-  it("leaves conflicting text unattached even when the DOM path is unique", () => {
+  it("attaches despite changed text when the DOM path is unique", () => {
     document.body.innerHTML = "<footer><time class=\"clock\">It's 1:18pm</time></footer>";
     const claim = claimFor(document.querySelector("time")!, "nudge-ui-runtime-4", null);
     document.querySelector("time")!.textContent = "It's 1:19pm";
 
     applyRuntimeIdentityClaims(document, [claim]);
 
-    expect(document.querySelector("time")!.getAttribute("data-cid")).toBeNull();
+    expect(document.querySelector("time")!.getAttribute("data-cid")).toBe("nudge-ui-runtime-4");
+  });
+
+  it("prefers the element whose text still matches when the DOM path alone is ambiguous", () => {
+    document.body.innerHTML = "<ul><li>Item</li><li>Other</li></ul>";
+    const claim = claimFor(document.querySelectorAll("li")[1]!, "nudge-ui-runtime-5", null);
+
+    applyRuntimeIdentityClaims(document, [claim]);
+
+    expect(document.querySelectorAll("li")[1]!.getAttribute("data-cid")).toBe("nudge-ui-runtime-5");
+  });
+
+  describe("an element the app remounts", () => {
+    const prompt = (text: string, variant: string) => [
+      "<main class=\"ds-a1b2c3d4e\"><section class=\"ds-k9x8w7v6u\">",
+      `<div class="ds-b1394h5ia ${variant}" contenteditable>${text}</div>`,
+      "<button class=\"ds-q5r6s7t8u\">Generate</button></section></main>",
+    ].join("");
+
+    it("re-attaches when its text and a hashed atomic class changed but its structure is unique", async () => {
+      document.body.innerHTML = prompt("Hello there", "ds-p0x1y2z3a");
+      const claim = claimFor(document.querySelector("div")!, "nudge-ui-runtime-8", "nudge-ui:unknown:8");
+      applyRuntimeIdentityClaims(document, [claim]);
+
+      document.body.innerHTML = prompt("Hello there, welcome to the session", "ds-p9m8n7b6v");
+      await flushMutations();
+
+      expect(document.querySelector("div")!.getAttribute("data-cid")).toBe("nudge-ui-runtime-8");
+    });
+
+    it("re-attaches when a CSS-module hash in an ancestor changed", async () => {
+      document.body.innerHTML = '<section class="_panel_x7f3k_1"><p class="_lede_x7f3k_4">Draft one</p><span>x</span></section>';
+      const claim = claimFor(document.querySelector("p")!, "nudge-ui-runtime-9", null);
+      applyRuntimeIdentityClaims(document, [claim]);
+
+      document.body.innerHTML = '<section class="_panel_q2w3e_1"><p class="_lede_q2w3e_4">Draft two</p><span>x</span></section>';
+      await flushMutations();
+
+      expect(document.querySelector("p")!.getAttribute("data-cid")).toBe("nudge-ui-runtime-9");
+    });
+
+    // React 19.1+ formats `useId` as `_r_18_` (server `_R_…_`); app.envato.com's prompt box region carries one.
+    it.each([
+      ["_r_18_", "_r_3c_"],
+      ["_R_4kq_", "_R_9ab_"],
+    ])("re-attaches when an ancestor's React 19 useId changed from %s to %s", async (before, after) => {
+      const region = (id: string, text: string) => [
+        `<div id="${id}" class="ds-b1394h4re _editorRegion_o71rf_114">`,
+        `<div class="ds-b1394h5cs ds-b1394h5n6 ds-b1394h67y"><div contenteditable>${text}</div></div></div>`,
+      ].join("");
+      document.body.innerHTML = region(before, "");
+      const claim = claimFor(document.querySelector<HTMLElement>(`[id="${before}"] > div`)!, "nudge-ui-runtime-12", null);
+      applyRuntimeIdentityClaims(document, [claim]);
+
+      document.body.innerHTML = region(after, "a cat");
+      await flushMutations();
+
+      expect(document.querySelector(`[id="${after}"] > div`)!.getAttribute("data-cid")).toBe("nudge-ui-runtime-12");
+    });
+
+    it("stays unattached when an ancestor's authored id changed", async () => {
+      document.body.innerHTML = '<div id="checkout"><p class="total">$10</p></div>';
+      const claim = claimFor(document.querySelector("p")!, "nudge-ui-runtime-13", null);
+      applyRuntimeIdentityClaims(document, [claim]);
+
+      document.body.innerHTML = '<div id="cart"><p class="total">$10</p></div>';
+      await flushMutations();
+
+      expect(document.querySelector("[data-cid]")).toBeNull();
+    });
+
+    it("stays unattached when several remounted elements match equally and none has its text", async () => {
+      document.body.innerHTML = '<ul class="list"><li class="item">One</li><li class="item">Two</li></ul>';
+      const claim = claimFor(document.querySelector("li")!, "nudge-ui-runtime-10", null);
+      applyRuntimeIdentityClaims(document, [claim]);
+
+      document.body.innerHTML = '<ul class="list"><li class="item">Three</li><li class="item">Four</li></ul>';
+      await flushMutations();
+
+      expect(document.querySelector("[data-cid]")).toBeNull();
+    });
+
+    it("stays unattached when a semantic class differs", async () => {
+      document.body.innerHTML = '<div class="card"><p class="price">$10</p></div>';
+      const claim = claimFor(document.querySelector("p")!, "nudge-ui-runtime-11", null);
+      applyRuntimeIdentityClaims(document, [claim]);
+
+      document.body.innerHTML = '<div class="card"><p class="caption">$12</p></div>';
+      await flushMutations();
+
+      expect(document.querySelector("[data-cid]")).toBeNull();
+    });
   });
 
   it("collects claims from saved style and text edits", () => {

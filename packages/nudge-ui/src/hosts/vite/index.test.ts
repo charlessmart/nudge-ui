@@ -1,4 +1,5 @@
 import { describe, it, expect, onTestFinished, vi } from "vitest";
+import { parse } from "@babel/parser";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -219,7 +220,7 @@ describe("nudgeUi client transport", () => {
 
     expect(response.statusCode).toBe(200);
     expect(body).toContain("data-nudge-ui-editor");
-    expect(body).toContain('<div id="nudge-ui-root"></div>');
+    expect(body).toContain('<div id="nudge-ui-root" style="width:100%;height:100%;margin:0"></div>');
     expect(body).not.toContain("products");
     expect(body).toContain('src="/@vite/client"');
     expect(body.match(/data-nudge-ui-client/g)).toHaveLength(1);
@@ -232,6 +233,53 @@ describe("nudgeUi client transport", () => {
     }, response, vi.fn());
     expect(response.statusCode).toBe(200);
     expect(body).toContain("data-nudge-ui-editor");
+  });
+
+  it("serves the editor at a page path that is also a source directory with an index module", async ({ onTestFinished }) => {
+    const root = mkdtempSync(join(tmpdir(), "nudge-ui-editor-directory-"));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, "prototypes", "voicegen"), { recursive: true });
+    writeFileSync(join(root, "prototypes", "voicegen", "index.tsx"), "export default function Voicegen() { return <main />; }\n");
+    const transformed: string[] = [];
+    const vite = await createServer({
+      root,
+      configFile: false,
+      logLevel: "silent",
+      server: { middlewareMode: true, ws: false, watch: null, preTransformRequests: false },
+      plugins: [{
+        // Parses TSX the way @vitejs/plugin-react's Babel transform does, which is what failed on the shell's CSS.
+        name: "tsx-parser",
+        transform(code, id) {
+          transformed.push(id);
+          if (/\.tsx(?:\?|$)/.test(id)) parse(code, { sourceType: "module", plugins: ["jsx", "typescript"] });
+          return null;
+        },
+      }],
+    });
+    onTestFinished(() => vite.close());
+    type Middleware = (
+      request: { url: string; method: string; headers?: Record<string, string> },
+      response: { statusCode: number; setHeader(name: string, value: string): void; end(body?: string): void },
+      next: (error?: Error) => void,
+    ) => Promise<void>;
+    let middleware: Middleware | undefined;
+    const plugin = devPlugin();
+    plugin.configResolved({ root, command: "serve" });
+    plugin.configureServer({
+      middlewares: { use: (handler: Middleware) => { middleware = handler; } },
+      transformIndexHtml: vite.transformIndexHtml,
+      watcher: { on: () => undefined },
+    });
+    let body = "";
+    const response = { statusCode: 0, setHeader: vi.fn(), end: (value = "") => { body = value; } };
+    const next = vi.fn();
+
+    await middleware!({ url: "/prototypes/voicegen?nudge-ui=editor", method: "GET", headers: { accept: "text/html" } }, response, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(response.statusCode).toBe(200);
+    expect(body).toContain("data-nudge-ui-editor");
+    expect(transformed.filter((id) => id.includes("html-proxy"))).toEqual([]);
   });
 
   it("rejects non-GET requests to reserved client routes", async () => {

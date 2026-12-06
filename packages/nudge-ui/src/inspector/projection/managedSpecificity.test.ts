@@ -89,6 +89,29 @@ describe("managed rule specificity", () => {
       expect(getManagedSheetText()).toBe(`${TARGET}${BOOST}${BOOST} { color: blue; }`);
     });
 
+    it("stays out of the page's own markup when following a stylesheet a component renders", async () => {
+      applyRules([{ selector: TARGET, declarations: { color: "blue" } }]);
+      const root = document.createElement("div");
+      root.innerHTML = '<section class="route"><style data-test="site">.landing a.button.button { color: red; }</style></section>';
+      document.body.appendChild(root);
+      await nextFrame();
+
+      expect(managedSheetFollowsPageCss()).toBe(true);
+      // The app unmounts the route, as a single-page app does when it navigates.
+      root.querySelector(".route")!.remove();
+      await nextFrame();
+      expect(document.getElementById("nudge-ui-styles")?.isConnected).toBe(true);
+      root.remove();
+    });
+
+    it("puts the sheet back when the page removes it", async () => {
+      applyRules([{ selector: TARGET, declarations: { color: "blue" } }]);
+      document.getElementById("nudge-ui-styles")!.remove();
+      await nextFrame();
+
+      expect(getManagedSheetText()).toBe(`${TARGET} { color: blue; }`);
+    });
+
     it("raises the sheet when a stylesheet's rules arrive after it was inserted", async () => {
       applyRules([{ selector: TARGET, declarations: { color: "blue" } }]);
       const pending = lateCss("");
@@ -116,6 +139,47 @@ describe("managed rule specificity", () => {
     });
   });
 
+  describe("page state that changes after an edit", () => {
+    const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+    it("raises the sheet when an ancestor's class makes a stronger rule match", async () => {
+      siteCss(".landing.open a.button { color: red; }");
+      applyRules([{ selector: TARGET, declarations: { color: "blue" } }]);
+      expect(getManagedSheetText()).toBe(`${TARGET} { color: blue; }`);
+
+      document.querySelector(".landing")!.classList.add("open");
+      await nextFrame();
+
+      expect(getManagedSheetText()).toBe(`${TARGET}${BOOST}${BOOST} { color: blue; }`);
+    });
+
+    it("raises the sheet when the element's data-state makes a stronger rule match", async () => {
+      siteCss('.landing .button[data-state="open"] { color: red; }');
+      applyRules([{ selector: TARGET, declarations: { color: "blue" } }]);
+
+      document.getElementById("cta")!.setAttribute("data-state", "open");
+      await nextFrame();
+
+      expect(getManagedSheetText()).toBe(`${TARGET}${BOOST} { color: blue; }`);
+    });
+
+    it("raises the sheet for an element that mounts after the edit with a stronger rule", async () => {
+      siteCss(".landing.open a.button { color: red; }");
+      applyRules([{ selector: TARGET, declarations: { color: "blue" } }]);
+
+      document.body.innerHTML = '<div class="landing open"><a class="button" id="cta" data-cid="Button" data-src="src/App.tsx:1:1"></a></div>';
+      await nextFrame();
+
+      expect(getManagedSheetText()).toBe(`${TARGET}${BOOST}${BOOST} { color: blue; }`);
+    });
+  });
+
+  it("wins over an important author rule for the same property", () => {
+    siteCss(".landing a.button { color: red !important; }");
+    applyRules([{ selector: TARGET, declarations: { color: "blue" } }]);
+    expect(getManagedSheetText()).toBe(`${TARGET}${BOOST} { color: blue !important; }`);
+  });
+
   it("leaves the selector alone when it already wins or the property differs", () => {
     siteCss("a.button { box-shadow: none; } .landing a.button { color: red; }");
     applyRules([{ selector: TARGET, declarations: { "box-shadow": "0 0 0 1px red" } }]);
@@ -136,10 +200,16 @@ describe("managed rule specificity", () => {
     expect(getManagedSheetText()).toBe(`${TARGET}:hover${BOOST} { color: blue; }`);
   });
 
-  it("ignores important author rules, which stay a reported conflict", () => {
+  it("leaves a property alone when only another property's author rule is important", () => {
     siteCss(".landing a.button { background: red !important; }");
-    applyRules([{ selector: TARGET, declarations: { background: "blue" } }]);
-    expect(getManagedSheetText()).toBe(`${TARGET} { background: blue; }`);
+    applyRules([{ selector: TARGET, declarations: { color: "blue" } }]);
+    expect(getManagedSheetText()).toBe(`${TARGET} { color: blue; }`);
+  });
+
+  it("does not raise a base edit over an important interaction-state rule", () => {
+    siteCss(".landing a.button:hover { color: red !important; }");
+    applyRules([{ selector: TARGET, declarations: { color: "blue" } }]);
+    expect(getManagedSheetText()).toBe(`${TARGET} { color: blue; }`);
   });
 
   it("adds an ID-weight boost for ID selectors", () => {

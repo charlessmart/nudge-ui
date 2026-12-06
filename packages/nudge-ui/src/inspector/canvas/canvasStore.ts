@@ -1,4 +1,5 @@
 import type { FrameContent } from "./frameContent.ts";
+import { applicationTarget } from "../drafts/model.ts";
 import type { HtmlArtifactMetadata } from "../../transport/artifacts.ts";
 import { iterationId, contentSourceUrl, flowRouteUrl, flowStateOf, type FlowStateBinding } from "./frameContent.ts";
 import type { FlowDefinition, FlowState } from "../../transport/flows.ts";
@@ -69,6 +70,11 @@ function subscribe(cb: () => void): () => void {
   return () => {
     listeners.delete(cb);
   };
+}
+
+/** Outside React: called after any frame, selection or focus change. */
+export function subscribeCanvasCards(cb: () => void): () => void {
+  return subscribe(cb);
 }
 
 function getCards(): CanvasCard[] {
@@ -235,9 +241,15 @@ export function activateIframeWorkspace(
   if (options.replaceActiveCard && active?.content.kind === "route") {
     const oldRoute = normalizeUrl(contentSourceUrl(active.content));
     const changedRoute = !oldRoute || normalizedUrlKey(oldRoute) !== normalizedUrlKey(normalized);
+    const editUrl = changedRoute ? undefined : active.content.editUrl;
     const next = {
       ...active,
-      content: { kind: "route" as const, url: targetHref, ...(contentSourceUrl(active.content) !== targetHref ? { navigationUrl: targetHref } : {}) },
+      content: {
+        kind: "route" as const,
+        url: targetHref,
+        ...(contentSourceUrl(active.content) !== targetHref ? { navigationUrl: targetHref } : {}),
+        ...(editUrl ? { editUrl } : {}),
+      },
       ...(changedRoute ? { title: null, entrance: undefined } : {}),
     };
     cards = cards.map((card) => card.id === active.id ? next : card);
@@ -306,6 +318,11 @@ function visibleViewport(): { width: number; height: number } {
   return boardViewport?.() ?? windowViewport();
 }
 
+/** The board's visible size, for work that favours frames on screen, such as capturing flow snapshots. */
+export function getVisibleBoardViewport(): { width: number; height: number } {
+  return visibleViewport();
+}
+
 /** Reveals the sheet frame for a component beside the application frame it was opened from, creating it on first use. Focus view shows the sheet in place; canvas view fits the camera to it. */
 export function openComponentSheet(contract: { componentId: string; name: string }): CanvasCard {
   const previous = cards.find((card) => card.id === (selectedCardId ?? focusedCardId));
@@ -364,13 +381,27 @@ export function updateCardTitle(id: string, title: string): void {
   notify();
 }
 
-export function updateCardUrl(id: string, url: string): void {
+/**
+ * Records where a route frame now is. `editUrl` names the page whose draft it keeps editing after a same-document
+ * navigation, and null returns it to its own URL's draft. Omitted, as for a newly loaded document, the frame keeps
+ * that page only when it reloaded the URL it was already showing (ADR-0055).
+ */
+export function updateCardUrl(id: string, url: string, editUrl?: string | null): void {
   // The frame now reports where it is, so the URL it was last sent to is spent: navigating there again reloads it.
   // A flow frame keeps its route, so a reload starts the recipe over instead of opening where its steps ended.
-  cards = cards.map((c) => c.id === id && c.content.kind === "route"
-    ? { ...c, content: c.content.flowState ? { kind: "route", url: flowRouteUrl(c.content.flowState), flowState: c.content.flowState } : { kind: "route", url } }
-    : c);
+  cards = cards.map((c) => {
+    if (c.id !== id || c.content.kind !== "route") return c;
+    if (c.content.flowState) return { ...c, content: { kind: "route", url: flowRouteUrl(c.content.flowState), flowState: c.content.flowState } };
+    const kept = editUrl === undefined ? retainedEditUrl(c.content, url) : editUrl ?? undefined;
+    return { ...c, content: { kind: "route", url, ...(kept ? { editUrl: kept } : {}) } };
+  });
   notify();
+}
+
+/** A reload of the URL a frame showed keeps the page it was editing; any other document starts on its own page. */
+function retainedEditUrl(content: FrameContent & { kind: "route" }, url: string): string | undefined {
+  if (!content.editUrl) return undefined;
+  return applicationTarget(content.url).route === applicationTarget(url).route ? content.editUrl : undefined;
 }
 
 /** Navigates a live card to a new same-origin route. */
@@ -389,7 +420,8 @@ export function duplicateCard(sourceId: string): CanvasCard | null {
   const size = { width: openingWidth(lastSize.width), height: lastSize.height };
   const card: CanvasCard = {
     id: `card-${++cardIdCounter}`,
-    content: { kind: "route", url: source.content.url },
+    // A linked breakpoint edits whatever page its source edits.
+    content: { kind: "route", url: source.content.url, ...(source.content.editUrl ? { editUrl: source.content.editUrl } : {}) },
     entrance: "linked",
     title: source.title,
     x: source.x + source.width + CARD_GAP,

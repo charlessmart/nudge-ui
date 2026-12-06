@@ -1,6 +1,6 @@
 import { inspectorStorage } from "../runtime/inspectorStorage.ts";
 import { useSyncExternalStore } from "react";
-import { getCanvasCards, selectCard, focusCanvasCards, activateIframeWorkspace } from "../canvas/canvasStore.ts";
+import { getCanvasCards, selectCard, focusCanvasCards, activateIframeWorkspace, updateCardUrl } from "../canvas/canvasStore.ts";
 import { contentEditTarget, type FrameContent } from "../canvas/frameContent.ts";
 import { canWriteWorkspace } from "../canvas/workspaceLease.ts";
 import { clearPreviewDiagnostics } from "../changes/previewDiagnostics.ts";
@@ -12,7 +12,7 @@ import { cancelInlineTextForClear } from "../inline-text/inlineTextLifecycle.ts"
 import type { StyleRule } from "../projection/managedStylesheet.ts";
 import { sessionTimeline, type HistoryCompanion } from "../workspace/timeline.ts";
 import { createDraftStore, type CommitResult, type DraftChangesSnapshot } from "./draftStore.ts";
-import { targetFromKey, targetKey, type Draft, type DraftContents, type DraftSnapshot } from "./model.ts";
+import { applicationTarget, targetFromKey, targetKey, type Draft, type DraftContents, type DraftSnapshot } from "./model.ts";
 
 const drafts = createDraftStore({
   canWrite: () => canWriteWorkspace(),
@@ -180,6 +180,25 @@ export function draftIdForContent(content: FrameContent): string {
     contentDrafts.set(content, id);
   }
   return id;
+}
+
+/**
+ * Follows a same-document navigation the frame reported, as after `history.pushState`. A frame whose draft has pending
+ * edits keeps editing that draft on the new URL, so an app that changes its URL as it changes state does not drop
+ * the preview; returning to the draft's own page, or navigating with nothing pending, uses the URL's own draft
+ * (ADR-0055). A newly loaded document reports through `updateCardUrl` instead.
+ */
+export function followSameDocumentNavigation(cardId: string, url: string): void {
+  const card = getCanvasCards().find((candidate) => candidate.id === cardId);
+  if (card?.content.kind !== "route" || card.content.flowState) {
+    updateCardUrl(cardId, url);
+    return;
+  }
+  const current = draftIdForContent(card.content);
+  const contents = drafts.getDraft(current)?.contents;
+  const pending = !!contents && (contents.changes.length > 0 || contents.structuralChanges.length > 0);
+  const keep = pending && targetKey(applicationTarget(url)) !== current;
+  updateCardUrl(cardId, url, keep ? card.content.editUrl ?? card.content.url : null);
 }
 
 export function draftIdForCard(cardId: string): string | null {

@@ -320,11 +320,14 @@ export async function verifyAndReconcileHandoff(
   }
 }
 
+/** The frame still edits the sent draft and has not moved since it last reported, which may be to another URL (ADR-0055). */
 export function documentBelongsToHandoff(doc: Document, owner: HandoffOwner): boolean {
-  if (owner.target.kind === "application"
-    && targetKey(applicationTarget(doc.location.href)) !== targetKey(owner.target)) return false;
   const id = getCanvasCardIdForDocument(doc);
-  return !!id && draftIdForCard(id) === owner.draftId;
+  if (!id || draftIdForCard(id) !== owner.draftId) return false;
+  if (owner.target.kind !== "application") return true;
+  const content = getCanvasCards().find((card) => card.id === id)?.content;
+  return content?.kind === "route"
+    && targetKey(applicationTarget(doc.location.href)) === targetKey(applicationTarget(content.url));
 }
 
 function handoffDocument(owner: HandoffOwner): Document | null {
