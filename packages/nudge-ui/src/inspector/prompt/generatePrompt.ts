@@ -9,7 +9,8 @@ import type {
   TextContentChangeRecord,
 } from "../changes/types.ts";
 import type { InvocationRef, RenderedInstanceOverride, RenderedInstanceRef } from "../changes/editModel.ts";
-import type { StructuralChange } from "../projection/structuralProjection.ts";
+import type { StructuralChange, StructuralWrap, WrappedElement } from "../changes/structuralTypes.ts";
+import { isWrapperSource, WRAPPER_CID, wrapIdOfRef, wrapIdOfStyleChange } from "../changes/wrapperIdentity.ts";
 import { canonicalizeChanges, tokenReference } from "../changes/model.ts";
 import {
   boundRuntimeEvidence,
@@ -382,21 +383,124 @@ function formatSourceLocation(
 }
 
 function isAuthoredSource(src: string): boolean {
-  return src !== "" && !isRuntimeGeneratedSource(src);
+  return src !== "" && !isRuntimeGeneratedSource(src) && !isWrapperSource(src);
+}
+
+/** What each wrap in this prompt is called: "the new wrapper" when there is one, numbered when there are several. */
+type WrapNames = ReadonlyMap<string, string>;
+
+const UNKNOWN_WRAPPER = "the new wrapper";
+
+function wrapNamesFor(wraps: readonly StructuralWrap[]): Map<string, string> {
+  return new Map(wraps.map((wrap, index) => [wrap.id, wraps.length === 1 ? "the new wrapper" : `new wrapper ${index + 1}`]));
+}
+
+function wrapHeading(name: string): string {
+  return name === "the new wrapper" ? "A new wrapper:" : `${name.charAt(0).toUpperCase()}${name.slice(1)}:`;
+}
+
+function wrapperName(ref: RenderedInstanceRef, names: WrapNames): string | null {
+  const wrapId = wrapIdOfRef(ref);
+  return wrapId === null ? null : names.get(wrapId) ?? UNKNOWN_WRAPPER;
 }
 
 function refFacts(ref: RenderedInstanceRef): TargetFacts {
   return evidenceFacts(ref.locator, isAuthoredSource(ref.sourceSite.src) ? ref.sourceSite.src : null);
 }
 
-function refDescription(ref: RenderedInstanceRef): string {
-  return `the ${[nounFor(ref.locator.tagName), ...targetDetails(refFacts(ref), ref.locator.occurrence)].join(" ")}`;
+function refDescription(ref: RenderedInstanceRef, names: WrapNames = new Map()): string {
+  return wrapperName(ref, names)
+    ?? `the ${[nounFor(ref.locator.tagName), ...targetDetails(refFacts(ref), ref.locator.occurrence)].join(" ")}`;
 }
 
 /** Names a parent by its component when the source is known, since its rendered copy is rarely a useful pointer. A parent that renders an invocation's children is edited at that callsite, not where its own JSX is defined. */
-function containerDescription(ref: RenderedInstanceRef, childrenOf?: InvocationRef): string {
+function containerDescription(ref: RenderedInstanceRef, childrenOf?: InvocationRef, names: WrapNames = new Map()): string {
+  const wrapper = wrapperName(ref, names);
+  if (wrapper) return wrapper;
   if (childrenOf) return `the children of the <${childrenOf.componentName}> at ${childrenOf.callsiteId}`;
-  return isAuthoredSource(ref.sourceSite.src) ? `${ref.sourceSite.cid} (${ref.sourceSite.src})` : refDescription(ref);
+  return isAuthoredSource(ref.sourceSite.src) ? `${ref.sourceSite.cid} (${ref.sourceSite.src})` : refDescription(ref, names);
+}
+
+const SITE_PATTERN = /^(.*):(\d+):(\d+)$/;
+
+function siteFile(site: string | undefined): string | null {
+  return site && isAuthoredSource(site) ? SITE_PATTERN.exec(site)?.[1] ?? null : null;
+}
+
+/** An element written in the same file as the wrap's parent is named by its line; the parent's location gives the file. */
+function wrappedElementDescription(element: WrappedElement, contextFile: string | null, names: WrapNames): string {
+  const wrapper = wrapperName(element.target, names);
+  if (wrapper) return wrapper;
+  const site = element.site ? SITE_PATTERN.exec(element.site) : null;
+  if (!element.site || !site) return refDescription(element.target, names);
+  return `the <${element.name}> at ${site[1] === contextFile ? `line ${site[2]}` : element.site}`;
+}
+
+/** The parent as the agent finds it in source; the wrapper's own markup is left to the agent and the project's components. */
+function wrapParentDescription(change: StructuralWrap, names: WrapNames): string {
+  const wrapper = wrapperName(change.parent, names);
+  if (wrapper) return wrapper;
+  if (change.childrenOf) return `the children of the <${change.childrenOf.componentName}> at ${change.childrenOf.callsiteId}`;
+  return isAuthoredSource(change.parent.sourceSite.src)
+    ? `the <${change.parentTag}> (${change.parent.sourceSite.src})`
+    : refDescription(change.parent, names);
+}
+
+function wrapLine(change: StructuralWrap, names: WrapNames): string {
+  const contextFile = siteFile(change.childrenOf?.callsiteId ?? change.parent.sourceSite.src);
+  const describe = (element: WrappedElement) => wrappedElementDescription(element, contextFile, names);
+  const first = change.targets[0]!;
+  const last = change.targets.at(-1)!;
+  const count = change.targets.length;
+  const range = count === 1
+    ? describe(first)
+    : `${describe(first)} through ${describe(last)}${count > 2 ? ` (${count} elements)` : ""}`;
+  return `- Wrap ${range} in a new wrapper, inside ${wrapParentDescription(change, names)}.`;
+}
+
+const SHORTHANDS: readonly (readonly [string, readonly string[]])[] = [
+  ["gap", ["row-gap", "column-gap"]],
+  ["padding", ["padding-top", "padding-right", "padding-bottom", "padding-left"]],
+  ["margin", ["margin-top", "margin-right", "margin-bottom", "margin-left"]],
+];
+
+/** Longhands the editors write are folded into their shorthand, in the first longhand's place, when all ask for one value. */
+function foldDeclarations(declarations: ReadonlyMap<string, string>): [string, string][] {
+  let entries = [...declarations];
+  for (const [shorthand, longhands] of SHORTHANDS) {
+    const values = longhands.map((property) => declarations.get(property));
+    const value = values[0];
+    if (declarations.has(shorthand) || value === undefined || values.some((candidate) => candidate !== value)) continue;
+    const first = entries.findIndex(([property]) => longhands.includes(property));
+    entries = entries.flatMap((entry, index): [string, string][] => {
+      if (index === first) return [[shorthand, value]];
+      return longhands.includes(entry[0]) ? [] : [entry];
+    });
+  }
+  return entries;
+}
+
+/** A wrapper has no source yet, so its styles are stated as the values it should end up with. */
+function wrapperStyleLines(name: string, records: readonly ElementChangeRecord[]): string[] {
+  const byState = new Map<NonNullable<ElementChangeRecord["state"]>, Map<string, string>>();
+  const notes: string[] = [];
+  for (const record of records) {
+    const state = record.state ?? "base";
+    const value = record.newToken ? tokenReference(record.newToken) : record.rawValue;
+    if (value === undefined) continue;
+    const declarations = byState.get(state) ?? new Map<string, string>();
+    declarations.set(record.property, value);
+    byState.set(state, declarations);
+    const dialect = dialectSourceLine(record);
+    if (dialect) notes.push(dialect);
+  }
+  const lines: string[] = [];
+  for (const [state, declarations] of byState) {
+    const list = foldDeclarations(declarations).map(([property, value]) => `${property}: ${value}`).join("; ");
+    const sentence = state === "base" ? `Style ${name}: ${list}.` : `${STATE_LEADS[state]}style ${name}: ${list}.`;
+    lines.push(`- ${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`);
+  }
+  return [...lines, ...notes];
 }
 
 /** Compare durable rendered-instance identity without child-text evidence. */
@@ -412,7 +516,7 @@ function structuralParentIdentityKey(ref: RenderedInstanceRef): string {
 }
 
 /** The group heading already names the moved or removed element, so each line refers to it as "it". */
-function structuralChangeLine(change: StructuralChange): string {
+function structuralChangeLine(change: Exclude<StructuralChange, StructuralWrap>, names: WrapNames): string {
   if (change.kind === "delete") {
     const invocation = change.target.locator.invocation;
     return invocation
@@ -420,15 +524,15 @@ function structuralChangeLine(change: StructuralChange): string {
       : "- Remove it from the source.";
   }
   const before = change.destination.before;
-  const destinationParent = containerDescription(change.destination.parent, change.destination.childrenOf);
+  const destinationParent = containerDescription(change.destination.parent, change.destination.childrenOf, names);
   if (structuralParentIdentityKey(change.source.parent) !== structuralParentIdentityKey(change.destination.parent)) {
-    const sourceParent = containerDescription(change.source.parent, change.source.childrenOf);
+    const sourceParent = containerDescription(change.source.parent, change.source.childrenOf, names);
     return before
-      ? `- Move it from ${sourceParent} into ${destinationParent}, before ${refDescription(before)}.`
+      ? `- Move it from ${sourceParent} into ${destinationParent}, before ${refDescription(before, names)}.`
       : `- Move it from ${sourceParent} into ${destinationParent}, at the end.`;
   }
   return before
-    ? `- Move it before ${refDescription(before)}, inside ${destinationParent}.`
+    ? `- Move it before ${refDescription(before, names)}, inside ${destinationParent}.`
     : `- Move it to the end of ${destinationParent}.`;
 }
 
@@ -449,7 +553,8 @@ function canonicalizeStructuralChanges(changes: readonly StructuralChange[]): St
   const historyByTarget = new Map<string, { changes: StructuralChange[]; lastIndex: number }>();
 
   changes.forEach((change, index) => {
-    const targetKey = renderedInstanceKey(change.target);
+    // A wrap creates its wrapper, so it has no earlier history to collapse.
+    const targetKey = change.kind === "wrap" ? JSON.stringify(["wrap", change.id]) : renderedInstanceKey(change.target);
     const history = historyByTarget.get(targetKey) ?? { changes: [], lastIndex: index };
     history.changes.push(change);
     history.lastIndex = index;
@@ -462,7 +567,7 @@ function canonicalizeStructuralChanges(changes: readonly StructuralChange[]): St
     .sort(([, a], [, b]) => a.lastIndex - b.lastIndex);
   for (const [targetKey, history] of histories) {
     const latest = history.changes.at(-1)!;
-    if (latest.kind === "delete") {
+    if (latest.kind === "delete" || latest.kind === "wrap") {
       canonical.push(latest);
       continue;
     }
@@ -515,7 +620,16 @@ export function generatePrompt(
   const tokenChanges = deduplicated.filter(isTokenChange);
   const componentChanges = deduplicated.filter(isComponentChange);
   const textChanges = deduplicated.filter(isTextContentChange);
-  const elementChanges = deduplicated.filter(isElementChange);
+  const wraps = structuralIntent.filter((change): change is StructuralWrap => change.kind === "wrap");
+  const wrapNames = wrapNamesFor(wraps);
+  // A wrapper's styles belong to the wrap that creates it; styles for a wrapper no longer in the draft stay ordinary.
+  const wrapperStyles = new Map<string, ElementChangeRecord[]>();
+  const elementChanges = deduplicated.filter(isElementChange).filter((change) => {
+    const wrapId = wrapIdOfStyleChange(change);
+    if (wrapId === null || !wrapNames.has(wrapId)) return true;
+    wrapperStyles.set(wrapId, [...wrapperStyles.get(wrapId) ?? [], change]);
+    return false;
+  });
   const elementGroups = groupElementChanges(elementChanges);
   const coordinatePolicy = getSourceCoordinatePolicy();
   const blocks: string[] = [];
@@ -581,7 +695,7 @@ export function generatePrompt(
     const runtimeCreated = !!element.runtimeEvidence || !element.file || isRuntimeGeneratedSource(element.file);
     const src = runtimeCreated ? "" : `${element.file}:${element.line}:${element.column}`;
     const key = element.instanceOverride ? refPromptKey(element.instanceOverride.target)
-      : first.scope === "rendered-instance" && !runtimeCreated ? `style:${element.key}`
+      : (first.scope === "rendered-instance" && !runtimeCreated) || element.cid === WRAPPER_CID ? `style:${element.key}`
         : elementPromptKey(element.cid, src, "source-site");
     const tag = element.runtimeEvidence?.tagName ?? element.sourceEvidence?.tagName;
     const selectedKey = selectedStyleGroupKey(element);
@@ -635,16 +749,36 @@ export function generatePrompt(
     group.lines.push(...textBindingLines(change, sourceLocation));
   }
 
+  const wrapGroupKey = (wrapId: string) => JSON.stringify(["wrap", wrapId]);
   for (const change of structuralIntent) {
+    if (change.kind === "wrap") {
+      const name = wrapNames.get(change.id)!;
+      const group = groupFor(wrapGroupKey(change.id));
+      group.heading = wrapHeading(name);
+      group.lines.push(wrapLine(change, wrapNames));
+      group.lines.push(...wrapperStyleLines(name, wrapperStyles.get(change.id) ?? []));
+      continue;
+    }
     const ref = change.target;
+    const wrapId = wrapIdOfRef(ref);
+    // "It" in a line under a wrap's heading is that wrapper.
+    if (wrapId !== null && wrapNames.has(wrapId)) {
+      groupFor(wrapGroupKey(wrapId)).lines.push(structuralChangeLine(change, wrapNames));
+      continue;
+    }
     const group = groupFor(refPromptKey(ref), ref.locator.tagName);
     addFacts(group.facts, refFacts(ref));
     group.ordinal ??= ref.locator.occurrence;
-    group.lines.push(structuralChangeLine(change));
+    group.lines.push(structuralChangeLine(change, wrapNames));
   }
 
   for (const comment of comments) {
     const ref = comment.target;
+    const commentWrapId = wrapIdOfRef(ref);
+    if (commentWrapId !== null && wrapNames.has(commentWrapId)) {
+      groupFor(wrapGroupKey(commentWrapId)).lines.push(`- My note on it (page: ${comment.route}): ${quoted(comment.note)}`);
+      continue;
+    }
     const group = groupFor(refPromptKey(ref), comment.tag);
     let source: string | null = null;
     if (isAuthoredSource(ref.sourceSite.src)) {

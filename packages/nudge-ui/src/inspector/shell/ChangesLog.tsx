@@ -36,6 +36,7 @@ import {
   subscribeTextProjectionDiagnostics,
 } from "../projection/textProjection.ts";
 import { countPromptChanges } from "../prompt/generatePrompt.ts";
+import { isWrapperRef, WRAPPER_LABEL } from "../changes/wrapperIdentity.ts";
 
 interface Group {
   key: string;
@@ -65,7 +66,7 @@ function groupChanges(changes: ChangeRecord[]): Group[] {
 function structuralParentLabel(change: Extract<StructuralChange, { kind: "move" }>, side: "source" | "destination"): string {
   const parent = side === "source" ? change.source.parent : change.destination.parent;
   const tag = side === "source" ? change.presentation.sourceParentTag : change.presentation.destinationParentTag;
-  return `${parent.sourceSite.cid} (${tag})`;
+  return isWrapperRef(parent) ? WRAPPER_LABEL : `${parent.sourceSite.cid} (${tag})`;
 }
 
 function structuralParentIdentityKey(ref: Extract<StructuralChange, { kind: "move" }>["source"]["parent"]): string {
@@ -77,6 +78,47 @@ function structuralParentIdentityKey(ref: Extract<StructuralChange, { kind: "mov
     locator.props,
     locator.ariaLabel ?? null,
   ]);
+}
+
+interface StructuralRowText {
+  cid: string;
+  target: string;
+  action: string;
+  operation: string;
+  before: string;
+  after: string;
+}
+
+function structuralRowText(change: StructuralChange): StructuralRowText {
+  if (change.kind === "wrap") {
+    const count = change.targets.length;
+    return {
+      cid: change.parent.sourceSite.cid,
+      target: WRAPPER_LABEL,
+      action: "Added",
+      operation: "Wrap in DOM",
+      before: `${count} ${count === 1 ? "element" : "elements"} in ${change.parentTag}`,
+      after: "Wrapped",
+    };
+  }
+  if (change.kind === "delete") {
+    const cid = change.target.sourceSite.cid;
+    return { cid, target: cid, action: "Deleted", operation: "Delete from DOM", before: "Visible", after: "Removed" };
+  }
+  const cid = change.target.sourceSite.cid;
+  const sameParent = structuralParentIdentityKey(change.source.parent) === structuralParentIdentityKey(change.destination.parent);
+  return {
+    cid,
+    target: cid,
+    action: "Moved",
+    operation: "Move in DOM",
+    before: sameParent
+      ? `${change.presentation.sourceParentTag} position ${change.presentation.fromIndex + 1}`
+      : `${structuralParentLabel(change, "source")} position ${change.presentation.fromIndex + 1}`,
+    after: sameParent
+      ? `${change.presentation.destinationParentTag} position ${change.presentation.toIndex + 1}`
+      : `${structuralParentLabel(change, "destination")} position ${change.presentation.toIndex + 1}`,
+  };
 }
 
 function structuralReasonLabel(reason: NonNullable<StructuralChangeDiagnostic["reason"]>): string {
@@ -284,58 +326,49 @@ export function ChangesMenu(): ReactElement {
                   })}
                 </div>
               ))}
-              {structuralChanges.map((change) => (
-                <div className="changes__group" data-test="dom-change" key={change.id} data-cid={change.target.sourceSite.cid}>
-                  <div className="changes__row" data-test="dom-change-row" data-action={change.kind}>
-                    <div className="changes__summary">
-                      <span className="changes__target" data-test="structural-target">
-                        {change.target.sourceSite.cid}
+              {structuralChanges.map((change) => {
+                const text = structuralRowText(change);
+                return (
+                  <div className="changes__group" data-test="dom-change" key={change.id} data-cid={text.cid}>
+                    <div className="changes__row" data-test="dom-change-row" data-action={change.kind}>
+                      <div className="changes__summary">
+                        <span className="changes__target" data-test="structural-target">
+                          {text.target}
+                        </span>
+                        <span className="changes__action" data-test="structural-action">
+                          {text.action}
+                        </span>
+                      </div>
+                      <span className="changes__metadata" aria-hidden="true">
+                        <span className="changes__source-site" data-test="structural-source-site">Source site: {text.cid}</span>
+                        <span className="changes__prop">{text.operation}</span>
+                      <span className="changes__value">
+                        <span className="changes__before">{text.before}</span>
+                        <span className="changes__arrow">→</span>
+                        <span className="changes__after">{text.after}</span>
                       </span>
-                      <span className="changes__action" data-test="structural-action">
-                        {change.kind === "move" ? "Moved" : "Deleted"}
+                      <span className="changes__scope" data-test="structural-scope">This rendered item only</span>
+                      {getStructuralChangeDiagnostics(change.id).map((diagnostic) => (
+                        <span
+                          className="changes__diagnostic"
+                          data-test="structural-diagnostic"
+                          data-document={diagnostic.document}
+                          data-status={diagnostic.status}
+                          data-reason={diagnostic.reason}
+                          key={`${diagnostic.document}:${diagnostic.status}:${diagnostic.reason ?? ""}`}
+                        >
+                          {structuralDiagnosticText(diagnostic)}
+                        </span>
+                      ))}
                       </span>
+                      <RevertButton
+                        dataTest="dom-change-revert"
+                        onClick={() => revertStructuralChange(change.id)}
+                      />
                     </div>
-                    <span className="changes__metadata" aria-hidden="true">
-                      <span className="changes__source-site" data-test="structural-source-site">Source site: {change.target.sourceSite.cid}</span>
-                      <span className="changes__prop">{change.kind === "move" ? "Move in DOM" : "Delete from DOM"}</span>
-                    <span className="changes__value">
-                      <span className="changes__before">
-                        {change.kind === "move"
-                          ? structuralParentIdentityKey(change.source.parent) === structuralParentIdentityKey(change.destination.parent)
-                            ? `${change.presentation.sourceParentTag} position ${change.presentation.fromIndex + 1}`
-                            : `${structuralParentLabel(change, "source")} position ${change.presentation.fromIndex + 1}`
-                          : "Visible"}
-                      </span>
-                      <span className="changes__arrow">→</span>
-                      <span className="changes__after">
-                        {change.kind === "move"
-                          ? structuralParentIdentityKey(change.source.parent) === structuralParentIdentityKey(change.destination.parent)
-                            ? `${change.presentation.destinationParentTag} position ${change.presentation.toIndex + 1}`
-                            : `${structuralParentLabel(change, "destination")} position ${change.presentation.toIndex + 1}`
-                          : "Removed"}
-                      </span>
-                    </span>
-                    <span className="changes__scope" data-test="structural-scope">This rendered item only</span>
-                    {getStructuralChangeDiagnostics(change.id).map((diagnostic) => (
-                      <span
-                        className="changes__diagnostic"
-                        data-test="structural-diagnostic"
-                        data-document={diagnostic.document}
-                        data-status={diagnostic.status}
-                        data-reason={diagnostic.reason}
-                        key={`${diagnostic.document}:${diagnostic.status}:${diagnostic.reason ?? ""}`}
-                      >
-                        {structuralDiagnosticText(diagnostic)}
-                      </span>
-                    ))}
-                    </span>
-                    <RevertButton
-                      dataTest="dom-change-revert"
-                      onClick={() => revertStructuralChange(change.id)}
-                    />
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </>
           )}
           </BasePopover.Popup>

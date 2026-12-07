@@ -223,6 +223,11 @@ export interface HistoryRequestMessage extends RendererMessage {
   action: "undo" | "redo";
 }
 
+/** Asks the parent to wrap its current selection; the parent owns the selection and the draft (ADR-0055). */
+export interface WrapRequestMessage extends RendererMessage {
+  type: "wrap-request";
+}
+
 export interface InspectorToggleRequestMessage extends RendererMessage {
   type: "inspector-toggle-request";
 }
@@ -362,6 +367,7 @@ export type RendererToControllerMessage =
   | ElementDeleteMessage
   | ElementNudgeMessage
   | HistoryRequestMessage
+  | WrapRequestMessage
   | InspectorToggleRequestMessage
   | InspectorOpenRequestMessage
   | KeyboardShortcutMessage
@@ -474,6 +480,7 @@ const RENDERER_SCHEMAS = {
   "element-delete": { fields: null },
   "element-nudge": { fields: null },
   "history-request": { fields: null },
+  "wrap-request": { fields: null },
   "inspector-toggle-request": { fields: null },
   "inspector-open-request": { fields: null },
   "keyboard-shortcut": {
@@ -540,6 +547,7 @@ export type FrameProtocolMessage =
   | ElementDeleteMessage
   | ElementNudgeMessage
   | HistoryRequestMessage
+  | WrapRequestMessage
   | InspectorToggleRequestMessage
   | InspectorOpenRequestMessage
   | KeyboardShortcutMessage

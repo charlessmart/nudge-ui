@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import type { Rect } from "./overlayGeometry.ts";
+import { isWrapperElement } from "../changes/wrapperIdentity.ts";
 
 export interface SelectionLabelProps {
   element: HTMLElement;
@@ -39,7 +40,8 @@ function rectsIntersect(a: Rect, b: Rect): boolean {
 
 /** Names the selected element's tag and size just below it; it never takes the pointer, so the margin band under it stays editable. */
 export function SelectionLabel({ element, anchor, size, bounds, linked = false }: SelectionLabelProps): ReactElement | null {
-  const tag = element.localName;
+  // A wrapper is the preview's own element; its tag is the agent's to choose.
+  const tag = isWrapperElement(element) ? "wrapper" : element.localName;
   const sizeText = `${Math.round(size.width)} × ${Math.round(size.height)}`;
   const labelRef = useRef<HTMLDivElement>(null);
   const [labelSize, setLabelSize] = useState({ width: 0, height: 0 });

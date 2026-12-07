@@ -456,7 +456,8 @@
 }
 
 /* Quiet, bled by its own inline padding so the icon's left edge shares the component glyph's column. */
-.component-props__open-sheet {
+.component-props__open-sheet,
+.selection__wrap {
   align-self: flex-start;
   margin-inline-start: calc(var(--space-12) * -1);
 }

@@ -9,6 +9,7 @@ import {
   type ElementDeleteMessage,
   type ElementNudgeMessage,
   type HistoryRequestMessage,
+  type WrapRequestMessage,
   type InspectorToggleRequestMessage,
   type InspectorOpenRequestMessage,
   type KeyboardShortcutMessage,
@@ -24,7 +25,7 @@ import { createFrameThrottle } from "../overlay/frameThrottle.ts";
 import { createCidIndex } from "./rendererCidIndex.ts";
 import { findRendererElement } from "./frameConnection.ts";
 import { isNudgeUiDev } from "../runtime/devFlag.ts";
-import { isEditableEvent, isInspectorToggleShortcut, isCopyPromptShortcut } from "../shell/shortcuts.ts";
+import { isEditableEvent, isInspectorToggleShortcut, isCopyPromptShortcut, isWrapShortcut } from "../shell/shortcuts.ts";
 import { resolveSelectionTarget, selectionTargetMode } from "../selection/selectionTarget.ts";
 import { escapeCssString } from "../projection/cssEscapes.ts";
 import {
@@ -808,6 +809,14 @@ export function installRendererElementSelector(
         action: event.shiftKey ? "redo" : "undo",
         ...identity,
       };
+      sendToParent(msg);
+      return;
+    }
+    if (isWrapShortcut(event)) {
+      const identity = getRendererIdentity();
+      if (!identity) return;
+      event.preventDefault();
+      const msg: WrapRequestMessage = { type: "wrap-request", protocolVersion: PROTOCOL_VERSION, ...identity };
       sendToParent(msg);
       return;
     }

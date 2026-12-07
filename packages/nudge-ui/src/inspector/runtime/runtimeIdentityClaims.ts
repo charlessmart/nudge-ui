@@ -1,5 +1,6 @@
 import type { RuntimeElementEvidence } from "../changes/types.ts";
 import type { DraftContents } from "../drafts/model.ts";
+import { structuralRefs } from "../changes/wrapperIdentity.ts";
 import {
   boundRuntimeEvidence,
   isRuntimeGeneratedSource,
@@ -78,10 +79,7 @@ export function collectRuntimeIdentityClaims({ changes, structuralChanges }: Dra
     claims.set(change.cid, claimFromEvidence(change.cid, generatedSourceFromSelector(change.selector), change.runtimeEvidence));
   }
   for (const change of structuralChanges) {
-    const targets = change.kind === "move"
-      ? [change.target, change.source.parent, change.destination.parent, ...(change.destination.before ? [change.destination.before] : [])]
-      : [change.target];
-    for (const { sourceSite, locator } of targets) {
+    for (const { sourceSite, locator } of structuralRefs(change)) {
       if (!isGeneratedCid(sourceSite.cid) || claims.has(sourceSite.cid)) continue;
       claims.set(sourceSite.cid, {
         cid: sourceSite.cid,

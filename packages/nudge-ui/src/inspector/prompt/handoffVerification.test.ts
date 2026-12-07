@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appendChange, clearActiveDraft, getChangesList, resetDrafts } from "../drafts/store.ts";
 import type { ChangeRecord, ElementChangeRecord } from "../changes/types.ts";
-import type { StructuralChange } from "../changes/structuralTypes.ts";
+import type { StructuralChange, StructuralWrap } from "../changes/structuralTypes.ts";
+import { WRAPPER_CID, wrapperSource, wrapperStyleRecord } from "../changes/wrapperIdentity.ts";
 import { setNudgeUiHostDevFlag } from "../runtime/devFlag.ts";
 import { attachLoopbackFrame } from "../__stubs__/loopbackRenderer.ts";
 import { configureNudgeUiRuntime, getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
@@ -15,6 +16,7 @@ import {
 import {
   captureHandoffOwner,
   verifiedChangeKeys,
+  verifiedWraps,
   verifyAndReconcileHandoff,
   type HandoffSnapshot,
 } from "./handoffVerification.ts";
@@ -366,5 +368,102 @@ describe("handoff verification", () => {
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
     expect(getStructuralChanges()).toEqual([change]);
     expect(target.isConnected).toBe(false);
+  });
+});
+
+describe("wrap verification", () => {
+  const wrap: StructuralWrap = {
+    id: "wrap-1",
+    kind: "wrap",
+    targets: [
+      {
+        target: { sourceSite: { cid: "Pricing", src: "src/Pricing.tsx:42:7" }, locator: { kind: "evidence", occurrence: 0, props: null, text: "Starter", ariaLabel: null } },
+        name: "article",
+        site: "src/Pricing.tsx:42:7",
+      },
+      {
+        target: { sourceSite: { cid: "Pricing", src: "src/Pricing.tsx:45:7" }, locator: { kind: "evidence", occurrence: 0, props: null, text: "Pro", ariaLabel: null } },
+        name: "article",
+        site: "src/Pricing.tsx:45:7",
+      },
+    ],
+    parent: { sourceSite: { cid: "Pricing", src: "src/Pricing.tsx:40:5" }, locator: { kind: "evidence", occurrence: 0, props: null, text: "Plans Starter Pro", ariaLabel: null } },
+    parentTag: "section",
+  };
+  const display = wrapperStyleRecord("wrap-1", { property: "display", value: "flex", oldRawValue: "block" });
+
+  function tagged(tag: string, src: string, text = ""): HTMLElement {
+    const element = document.createElement(tag);
+    element.dataset.cid = "Pricing";
+    element.dataset.src = src;
+    if (text) element.textContent = text;
+    return element;
+  }
+
+  /** The page after the agent wrapped both cards; an added import moved every line down by one. */
+  function writtenByAgent(wrapperStyle = "display: flex"): HTMLElement {
+    const section = tagged("section", "src/Pricing.tsx:41:5");
+    const wrapper = tagged("div", "src/Pricing.tsx:43:7");
+    wrapper.setAttribute("style", wrapperStyle);
+    wrapper.append(tagged("article", "src/Pricing.tsx:44:9", "Starter"), " ", tagged("article", "src/Pricing.tsx:47:9", "Pro"));
+    section.append(tagged("h2", "src/Pricing.tsx:42:7", "Plans"), " ", wrapper);
+    document.body.replaceChildren(section);
+    return wrapper;
+  }
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("verifies a wrap and its wrapper's styles together once the agent has written them, though every line moved", () => {
+    writtenByAgent();
+
+    const verified = verifiedWraps([wrap], [display], { changes: [display], structuralChanges: [wrap] }, document);
+
+    expect([...verified.structuralIds]).toEqual(["wrap-1"]);
+    expect(verified.changeKeys.size).toBe(1);
+  });
+
+  it("stays pending while the elements are not wrapped or the wrapper paints something else", () => {
+    const section = tagged("section", "src/Pricing.tsx:40:5");
+    section.append(tagged("h2", "src/Pricing.tsx:41:7", "Plans"), tagged("article", "src/Pricing.tsx:42:7", "Starter"), tagged("article", "src/Pricing.tsx:45:7", "Pro"));
+    document.body.replaceChildren(section);
+    expect(verifiedWraps([wrap], [display], { changes: [display], structuralChanges: [wrap] }, document).structuralIds.size).toBe(0);
+
+    writtenByAgent("display: block");
+    expect(verifiedWraps([wrap], [display], { changes: [display], structuralChanges: [wrap] }, document).structuralIds.size).toBe(0);
+  });
+
+  it("stays pending while a newer wrapper style or another change still addresses the wrapper", () => {
+    writtenByAgent();
+    const newer = wrapperStyleRecord("wrap-1", { property: "padding-top", value: "8px", oldRawValue: "0px" });
+    expect(verifiedWraps([wrap], [display], { changes: [display, newer], structuralChanges: [wrap] }, document).structuralIds.size).toBe(0);
+
+    const moveInto: StructuralChange = {
+      id: "move-1",
+      kind: "move",
+      target: { sourceSite: { cid: "Pricing", src: "src/Pricing.tsx:41:7" }, locator: { kind: "evidence", occurrence: 0, props: null, text: "Plans" } },
+      source: { parent: wrap.parent },
+      destination: { parent: { sourceSite: { cid: WRAPPER_CID, src: wrapperSource("wrap-1") }, locator: { kind: "evidence", occurrence: 0, props: null, text: null } }, before: null },
+      presentation: { sourceParentTag: "section", destinationParentTag: "div", fromIndex: 0, toIndex: 2 },
+    };
+    expect(verifiedWraps([wrap], [display], { changes: [display], structuralChanges: [wrap, moveInto] }, document).structuralIds.size).toBe(0);
+  });
+
+  it("finds a single wrapped element by its tag when the new wrapper shows the same copy", () => {
+    const single: StructuralWrap = { ...wrap, targets: [wrap.targets[0]!], parent: { ...wrap.parent, locator: { ...wrap.parent.locator, text: "Plans Starter" } } };
+    const section = tagged("section", "src/Pricing.tsx:41:5");
+    const wrapper = tagged("div", "src/Pricing.tsx:43:7");
+    wrapper.style.display = "flex";
+    wrapper.append(tagged("article", "src/Pricing.tsx:44:9", "Starter"));
+    section.append(tagged("h2", "src/Pricing.tsx:42:7", "Plans"), " ", wrapper);
+    document.body.replaceChildren(section);
+
+    expect([...verifiedWraps([single], [display], { changes: [display], structuralChanges: [single] }, document).structuralIds]).toEqual(["wrap-1"]);
+  });
+
+  it("never verifies a wrapper's style on its own", () => {
+    writtenByAgent();
+    expect(verifiedChangeKeys([display], document).size).toBe(0);
   });
 });

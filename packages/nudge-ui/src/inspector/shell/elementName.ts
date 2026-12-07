@@ -1,4 +1,5 @@
 import { describeNode } from "../selection/nodeDescription.ts";
+import { isWrapperElement, WRAPPER_LABEL } from "../changes/wrapperIdentity.ts";
 
 const TAG_LABELS = new Map([
   ["a", "Link"],
@@ -32,6 +33,7 @@ export interface ElementName {
 
 /** The title is derived from the tag, with an accessible name when the author gave one. */
 export function describeElement(element: HTMLElement): ElementName {
+  if (isWrapperElement(element)) return { title: WRAPPER_LABEL };
   const tag = element.localName.toLowerCase();
   const base = /^h[1-6]$/.test(tag) ? `Heading ${tag.slice(1)}` : TAG_LABELS.get(tag) ?? (tag.charAt(0).toUpperCase() + tag.slice(1));
   const accessible = element.getAttribute("aria-label")?.trim();

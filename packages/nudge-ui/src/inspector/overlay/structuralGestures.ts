@@ -3,11 +3,17 @@ import {
   canContainElement as canContainStructuralElement,
   createStructuralDelete,
   createStructuralMove,
+  createStructuralWrap,
   getStructuralMoveLegality,
+  getStructuralWrapLegality,
   type StructuralDelete,
   type StructuralMove,
+  type StructuralWrap,
+  type StructuralWrapProblem,
 } from "../projection/structuralProjection.ts";
 import { isPageTarget } from "../selection/pageTarget.ts";
+import { isWrapperElement, type WrapperDeclaration } from "../changes/wrapperIdentity.ts";
+import { inspectRootInvocations } from "../componentSemantics/adapterRegistry.ts";
 import { resolveSelectionTarget } from "../selection/selectionTarget.ts";
 
 export type StructuralNudgeKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
@@ -388,6 +394,101 @@ export function nudgeElement(node: HTMLElement, key: StructuralNudgeKey): Struct
 
 export function deleteElement(selected: SelectedElement): StructuralDelete | null {
   const node = selected.domElement;
-  if (isPageTarget(node) || !node.parentElement || !node.isConnected) return null;
+  // A wrapper only exists in the preview; undo or revert the wrap to remove it.
+  if (isPageTarget(node) || isWrapperElement(node) || !node.parentElement || !node.isConnected) return null;
   return createStructuralDelete(node);
+}
+
+export interface WrapAttempt {
+  change: StructuralWrap | null;
+  /** Why nothing was wrapped, phrased as a one-line message for the user. */
+  rejection: DropRejection | null;
+}
+
+const WRAP_PROBLEMS = {
+  "empty": "Select the elements to wrap",
+  "not-siblings": "Select elements that share a parent to wrap them",
+  "not-adjacent": "Select elements that sit next to each other to wrap them",
+  "text-between": "Can't wrap these elements: there's text between them",
+  "illegal-parent": "A wrapper can't go inside this element",
+} satisfies Record<StructuralWrapProblem, string>;
+
+function rejectWrap(message: string): WrapAttempt {
+  return { change: null, rejection: { message } };
+}
+
+/** Explicit uses of one component share its root's tags, so the outermost callsite is what tells repeats apart. */
+function placementSite(element: Element): string | null {
+  // SAFETY: wrap candidates are element children of an HTML parent, so they are HTMLElements of that document.
+  const roots = inspectRootInvocations(element as HTMLElement);
+  return roots?.at(-1)?.callsiteId ?? element.getAttribute("data-src");
+}
+
+/** Items a loop renders from one place have no JSX of their own, so only all of them can share a wrapper. */
+function wrapsPartOfList(parent: HTMLElement, elements: readonly HTMLElement[]): boolean {
+  const selected = new Set<Element>(elements);
+  const sites = new Set(elements.map(placementSite).filter((site): site is string => site !== null));
+  return Array.from(parent.children).some((child) => {
+    const site = placementSite(child);
+    return !selected.has(child) && site !== null && sites.has(site);
+  });
+}
+
+/** What a bare `div` paints, so a starting style records the value it replaces. */
+const BARE_WRAPPER = {
+  "display": "block",
+  "flex-direction": "row",
+  "flex-wrap": "nowrap",
+  "align-items": "normal",
+  "row-gap": "normal",
+  "column-gap": "normal",
+  "flex-grow": "0",
+} as const satisfies Record<string, string>;
+
+/**
+ * Styles that keep wrapped elements laid out as they were. A flex parent's flow carries into the wrapper, and inline
+ * elements stay on their line. A grid gives the wrapper one cell, which no starting style can undo.
+ */
+export function wrapperLayoutStyles(parent: HTMLElement, elements: readonly HTMLElement[]): WrapperDeclaration[] {
+  const view = parent.ownerDocument.defaultView;
+  if (!view) return [];
+  const parentStyle = view.getComputedStyle(parent);
+  const declarations: WrapperDeclaration[] = [];
+  const add = (property: keyof typeof BARE_WRAPPER, value: string): void => {
+    const bare = BARE_WRAPPER[property];
+    if (value && value !== bare) declarations.push({ property, value, oldRawValue: bare });
+  };
+  if (parentStyle.display === "flex" || parentStyle.display === "inline-flex") {
+    add("display", "flex");
+    add("flex-direction", parentStyle.flexDirection);
+    add("flex-wrap", parentStyle.flexWrap);
+    add("align-items", parentStyle.alignItems);
+    if (elements.length > 1) {
+      add("row-gap", parentStyle.rowGap);
+      add("column-gap", parentStyle.columnGap);
+    }
+    if (elements.some((element) => Number.parseFloat(view.getComputedStyle(element).flexGrow) > 0)) add("flex-grow", "1");
+    return declarations;
+  }
+  if (parentStyle.display === "grid" || parentStyle.display === "inline-grid") return declarations;
+  if (elements.every((element) => view.getComputedStyle(element).display.startsWith("inline"))) add("display", "inline-block");
+  return declarations;
+}
+
+/** Puts the elements in one new wrapper that starts with their parent's layout, or says why it can't. */
+export function wrapElements(elements: readonly HTMLElement[]): WrapAttempt {
+  if (elements.some((element) => isPageTarget(element))) return rejectWrap("Can't wrap the page");
+  const legality = getStructuralWrapLegality(elements);
+  if (!legality.valid) return rejectWrap(WRAP_PROBLEMS[legality.problem]);
+  const { parent, elements: ordered } = legality;
+  if (ordered.some((element) => !element.getAttribute("data-cid"))) {
+    return rejectWrap(`Can't wrap ${ordered.length === 1 ? "this element" : "these elements"}: it isn't traced to your source`);
+  }
+  if (isPageTarget(parent)) return rejectWrap("A wrapper can't go directly inside the page");
+  if (!parent.getAttribute("data-cid")) return rejectWrap("Can't wrap here: the parent isn't traced to your source");
+  if (wrapsPartOfList(parent, ordered)) return rejectWrap("Select every item of this list to wrap them together");
+  const change = createStructuralWrap(ordered, { styles: wrapperLayoutStyles(parent, ordered) });
+  return change
+    ? { change, rejection: null }
+    : rejectWrap("Can't wrap these elements: they can't be told apart from identical ones");
 }

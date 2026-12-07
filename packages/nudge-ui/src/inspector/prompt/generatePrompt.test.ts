@@ -5,7 +5,8 @@ import { detectFramework } from "./detectFramework.ts";
 import type { ElementChangeRecord, TextContentChangeRecord } from "../changes/types.ts";
 import type { TokenEntry } from "../../css/model/index.ts";
 import { makeComponentChange } from "../changes/_testUtils.ts";
-import type { StructuralChange } from "../projection/structuralProjection.ts";
+import type { StructuralChange, StructuralWrap } from "../projection/structuralProjection.ts";
+import { WRAPPER_CID, wrapperSource, wrapperStyleRecord } from "../changes/wrapperIdentity.ts";
 import { configureNudgeUiRuntime } from "../runtime/runtimeConfig.ts";
 import { DEFAULT_CUSTOM_INSTRUCTIONS } from "./promptSettings.ts";
 import { PROMPT_INTRO } from "./promptDocument.ts";
@@ -1220,5 +1221,140 @@ describe("detectFramework", () => {
     expect(detectFramework([{ name: "--x", value: "1", source: "a", adapter: "tailwind-v4" }]).stylingSystem).toBe(
       "Tailwind v4",
     );
+  });
+});
+
+describe("wrap prompts", () => {
+  const pricingSection = site("Pricing", "src/pages/Pricing.tsx:40:5", "Starter Pro Billed yearly");
+
+  function wrapAround(id: string, targets: StructuralWrap["targets"], extra: Partial<StructuralWrap> = {}): StructuralWrap {
+    return { id, kind: "wrap", targets, parent: pricingSection, parentTag: "section", ...extra };
+  }
+
+  const planCardThroughNote = wrapAround("wrap-1", [
+    { target: site("PlanCard", "src/ui/PlanCard.tsx:5:3", "Starter"), name: "PlanCard", site: "src/pages/Pricing.tsx:42:7" },
+    { target: site("Pricing", "src/pages/Pricing.tsx:48:7", "Billed yearly"), name: "p", site: "src/pages/Pricing.tsx:48:7" },
+  ]);
+
+  function wrapperStyles(wrapId: string, declarations: Record<string, string>): ElementChangeRecord[] {
+    return Object.entries(declarations).map(([property, value]) =>
+      wrapperStyleRecord(wrapId, { property, value, oldRawValue: "normal" }));
+  }
+
+  it("asks for a wrapper around the authored JSX and states its styles, without choosing its markup", () => {
+    const styles = wrapperStyles("wrap-1", {
+      "display": "flex",
+      "flex-direction": "column",
+      "row-gap": "24px",
+      "column-gap": "24px",
+      "padding-top": "32px",
+      "padding-right": "32px",
+      "padding-bottom": "32px",
+      "padding-left": "32px",
+    });
+
+    const out = generatePrompt(styles, undefined, [planCardThroughNote]);
+
+    expect(out).toContain([
+      "A new wrapper:",
+      "- Wrap the <PlanCard> at line 42 through the <p> at line 48 in a new wrapper, inside the <section> (src/pages/Pricing.tsx:40:5).",
+      "- Style the new wrapper: display: flex; flex-direction: column; gap: 24px; padding: 32px.",
+    ].join("\n"));
+    expect(out).not.toContain("<div");
+    expect(out).not.toContain("nudge-ui");
+    expect(out).not.toContain("from normal");
+  });
+
+  it("names one wrapped element, a range with its count, and a site in another file in full", () => {
+    const single = wrapAround("wrap-1", [planCardThroughNote.targets[0]!]);
+    expect(generatePrompt([], undefined, [single])).toContain(
+      "- Wrap the <PlanCard> at line 42 in a new wrapper, inside the <section> (src/pages/Pricing.tsx:40:5).",
+    );
+
+    const three = wrapAround("wrap-1", [
+      planCardThroughNote.targets[0]!,
+      { target: site("Pricing", "src/pages/Pricing.tsx:45:7", "Pro"), name: "article", site: "src/pages/Pricing.tsx:45:7" },
+      { target: site("Footnote", "src/ui/Footnote.tsx:3:3", "Billed yearly"), name: "small", site: "src/ui/Footnote.tsx:3:3" },
+    ]);
+    expect(generatePrompt([], undefined, [three])).toContain(
+      "- Wrap the <PlanCard> at line 42 through the <small> at src/ui/Footnote.tsx:3:3 (3 elements) in a new wrapper, inside the <section> (src/pages/Pricing.tsx:40:5).",
+    );
+  });
+
+  it("wraps a component's children where the component is used", () => {
+    const wrap = wrapAround("wrap-1", [
+      { target: site("Page", "src/Page.tsx:13:7", "Title"), name: "h2", site: "src/Page.tsx:13:7" },
+      { target: site("Page", "src/Page.tsx:14:7", "Body"), name: "p", site: "src/Page.tsx:14:7" },
+    ], {
+      parent: site("Stack", "src/ui/Stack.tsx:8:10", "Title Body"),
+      parentTag: "div",
+      childrenOf: { callsiteId: "src/Page.tsx:12:5", componentName: "Stack" },
+    });
+
+    expect(generatePrompt([], undefined, [wrap])).toContain(
+      "- Wrap the <h2> at line 13 through the <p> at line 14 in a new wrapper, inside the children of the <Stack> at src/Page.tsx:12:5.",
+    );
+  });
+
+  it("describes a move into the wrapper, and a move of the wrapper itself, under the wrap", () => {
+    const wrapper = { sourceSite: { cid: WRAPPER_CID, src: wrapperSource("wrap-1") }, locator: { kind: "evidence" as const, occurrence: 0, props: null, text: null } };
+    const structural: StructuralChange[] = [
+      planCardThroughNote,
+      {
+        id: "move-into",
+        kind: "move",
+        target: site("Pricing", "src/pages/Pricing.tsx:41:7", "Plans"),
+        source: { parent: pricingSection },
+        destination: { parent: wrapper, before: null },
+        presentation: { sourceParentTag: "section", destinationParentTag: "div", fromIndex: 0, toIndex: 2 },
+      },
+      {
+        id: "move-wrapper",
+        kind: "move",
+        target: wrapper,
+        source: { parent: pricingSection },
+        destination: { parent: site("Pricing", "src/pages/Pricing.tsx:30:3", "Pricing"), before: null },
+        presentation: { sourceParentTag: "section", destinationParentTag: "main", fromIndex: 0, toIndex: 1 },
+      },
+    ];
+
+    const out = generatePrompt([], undefined, structural);
+
+    expect(out).toContain('- Move it from Pricing (src/pages/Pricing.tsx:40:5) into the new wrapper, at the end.');
+    expect(out).toContain([
+      "- Wrap the <PlanCard> at line 42 through the <p> at line 48 in a new wrapper, inside the <section> (src/pages/Pricing.tsx:40:5).",
+      "- Move it from Pricing (src/pages/Pricing.tsx:40:5) into Pricing (src/pages/Pricing.tsx:30:3), at the end.",
+    ].join("\n"));
+    expect(countPromptChanges([], structural)).toBe(3);
+  });
+
+  it("numbers several wrappers so later lines can tell them apart", () => {
+    const second = wrapAround("wrap-2", [
+      { target: site("Pricing", "src/pages/Pricing.tsx:50:7", "FAQ"), name: "aside", site: "src/pages/Pricing.tsx:50:7" },
+    ], { parent: { sourceSite: { cid: WRAPPER_CID, src: wrapperSource("wrap-1") }, locator: { kind: "evidence", occurrence: 0, props: null, text: null } } });
+
+    const out = generatePrompt(wrapperStyles("wrap-2", { "padding-top": "8px" }), undefined, [planCardThroughNote, second]);
+
+    expect(out).toContain("New wrapper 1:\n- Wrap the <PlanCard> at line 42");
+    expect(out).toContain([
+      "New wrapper 2:",
+      "- Wrap the <aside> at src/pages/Pricing.tsx:50:7 in a new wrapper, inside new wrapper 1.",
+      "- Style new wrapper 2: padding-top: 8px.",
+    ].join("\n"));
+  });
+
+  it("states interaction-state styles on their own line", () => {
+    const hover = { ...wrapperStyles("wrap-1", { "background-color": "rgb(240, 240, 240)" })[0]!, state: "hover" as const };
+
+    expect(generatePrompt([hover], undefined, [planCardThroughNote])).toContain(
+      "- On hover, style the new wrapper: background-color: rgb(240, 240, 240).",
+    );
+  });
+
+  it("keeps styles for a wrapper with no wrap in the draft as an ordinary element", () => {
+    const out = generatePrompt(wrapperStyles("gone", { "padding-top": "8px" }), undefined, []);
+
+    expect(out).toContain("- Change padding-top from normal to 8px.");
+    expect(out).not.toContain("new wrapper");
   });
 });

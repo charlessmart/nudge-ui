@@ -50,7 +50,7 @@ import {
 } from "./variantScopeState.ts";
 import { useInteractionStatePreview } from "./interactionStatePreview.ts";
 import type { InteractionState } from "./styleState.ts";
-import { getInspectorToggleShortcutLabel, getPlatformModifierKey, isEditableEvent } from "./shortcuts.ts";
+import { getInspectorToggleShortcutLabel, getPlatformModifierKey, isEditableEvent, isWrapShortcut } from "./shortcuts.ts";
 import { showToast } from "../ui/Toast.tsx";
 import { clearSelectedFrameChanges } from "../canvas/sessionStore.ts";
 import {
@@ -62,6 +62,8 @@ import { canvasFrameHost } from "../canvas/canvasFrame.ts";
 import { getFrameRegistryVersion, subscribeFrameRegistry } from "../canvas/projection.ts";
 import { getElementWindow } from "../runtime/domRealm.ts";
 import { deleteElement, nudgeElement } from "../overlay/structuralGestures.ts";
+import { wrapSelectedElements } from "../overlay/wrapSelection.ts";
+import { WrapSelectionAction } from "./WrapSelectionAction.tsx";
 import { ComponentPropsSection, ComponentSheetAction, useComponentProps } from "../componentSemantics/ComponentPropsSection.tsx";
 import {
   cancelInlineTextEdit,
@@ -242,6 +244,11 @@ export function InspectorShell(): ReactElement {
         setSelectedElement(null);
         return;
       }
+      if (isWrapShortcut(event)) {
+        event.preventDefault();
+        wrapSelectedElements();
+        return;
+      }
       // macOS labels the physical Backspace key as Delete; browsers report "Backspace". Support both.
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
@@ -407,7 +414,10 @@ export function InspectorShell(): ReactElement {
                   unlinkElement(selected.domElement);
                   refreshScopeState();
                 }}
-                footer={!isMultiSelection ? <ComponentSheetAction selected={selected} /> : null}
+                footer={<>
+                  {!isMultiSelection ? <ComponentSheetAction selected={selected} /> : null}
+                  {!isPageTarget(selected.domElement) ? <WrapSelectionAction count={selectedElements.length} /> : null}
+                </>}
               >
                 {!isMultiSelection ? <ComponentPropsSection selected={selected} /> : null}
               </InspectorSelection>
