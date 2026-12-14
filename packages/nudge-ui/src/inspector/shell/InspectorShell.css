@@ -302,6 +302,7 @@
 }
 
 .copy-prompt__hint--implemented {
+  margin: 0 0 var(--space-8);
   font-size: var(--font-size-base);
 }
 
