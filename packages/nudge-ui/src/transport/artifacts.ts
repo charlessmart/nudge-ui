@@ -48,6 +48,21 @@ export function isHtmlArtifactMetadata(value: unknown): value is HtmlArtifactMet
     && typeof viewport.height === "number" && viewport.height > 0;
 }
 
+/**
+ * The page an artifact was made for, on this page's origin. Agents record a path such as `/pricing`, or a full
+ * URL whose port they guessed, so only the path and query are kept.
+ */
+export function artifactSourceUrl(sourceUrl: string, origin: string): string {
+  try {
+    const url = new URL(sourceUrl, origin);
+    // Anything else, such as "localhost:3000/pricing" read as a scheme, has no route to keep and would not parse once rebased.
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.pathname.startsWith("/")) return `${origin}/`;
+    return `${origin}${url.pathname}${url.search}`;
+  } catch {
+    return `${origin}/`;
+  }
+}
+
 export function isHtmlArtifactRevision(value: unknown): value is HtmlArtifactRevision {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;

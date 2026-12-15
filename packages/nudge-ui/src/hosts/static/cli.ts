@@ -1,5 +1,12 @@
 import { resolve } from "node:path";
 import { createStandaloneServer, type StandaloneServer } from "./server.ts";
+import { ADD_USAGE, parseAddArguments, runAddCommand } from "../../project/addArtifact.ts";
+
+const USAGE = `Usage:
+  nudge-ui serve [directory] [--port <port>] [--host <loopback>]
+      Serve a folder of static HTML with the Nudge editor.
+  nudge-ui add [file.html] [--title <title>] [--size <width>x<height>] [--route </path>]
+      Add an HTML page to the Nudge Canvas. Run \`nudge-ui add --help\` for details.`;
 
 export interface ServeCommandOptions {
   readonly rootDirectory: string;
@@ -50,6 +57,26 @@ export async function runServeCommand(options: ServeCommandOptions): Promise<voi
 }
 
 export async function main(args = process.argv.slice(2)): Promise<void> {
+  if (args[0] === "add") {
+    let options;
+    try {
+      options = parseAddArguments(args);
+    } catch (error) {
+      // Help is reported by the parser, so `--title -h` stays a title.
+      if (error instanceof Error && error.message === ADD_USAGE) {
+        console.log(ADD_USAGE);
+        return;
+      }
+      throw error;
+    }
+    await runAddCommand(options);
+    return;
+  }
+  if (args[0] === undefined || args[0] === "--help" || args[0] === "-h" || args[0] === "help") {
+    console.log(USAGE);
+    return;
+  }
+  if (args[0] !== "serve") throw new Error(`Unknown command: ${args[0]}\n\n${USAGE}`);
   const options = parseServeArguments(args);
   await runServeCommand(options);
 }

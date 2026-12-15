@@ -424,7 +424,9 @@ describe("standalone build", () => {
 
     expect(readFileSync(cli, "utf8").startsWith("#!/usr/bin/env node\n")).toBe(true);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("Usage: nudge-ui serve");
+    expect(result.stderr).toContain("Unknown command: unknown");
+    expect(result.stderr).toContain("nudge-ui serve [directory]");
+    expect(result.stderr).toContain("nudge-ui add [file.html]");
     expect(result.stderr).not.toContain("Dynamic require");
   });
 });

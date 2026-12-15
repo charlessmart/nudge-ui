@@ -50,6 +50,7 @@ import {
   resetStructuralDeleteProjection,
 } from "../projection/structuralProjection.ts";
 import { configureNudgeUiRuntime, getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
+import { getKnownArtifactIds, hydrateKnownArtifactIds, resetArtifactArrivals } from "../iterations/arrivals.ts";
 import {
   clearClipboardHandoff,
   getClipboardHandoffSnapshot,
@@ -705,6 +706,35 @@ describe("sessionStore round trip", () => {
     expect(camera.x).toBe(42);
     expect(camera.y).toBe(7);
     expect(camera.zoom).toBe(0.5);
+  });
+});
+
+describe("sessionStore seen artifacts", () => {
+  beforeEach(() => { resetAllState(); resetArtifactArrivals(); });
+  afterEach(() => { resetAllState(); resetArtifactArrivals(); });
+
+  it("saves the artifacts the Canvas has seen and restores them", () => {
+    addCanvasCard(localUrl("/page1"), "Page 1");
+    hydrateKnownArtifactIds(["pricing-a-00000001"]);
+    persistSession();
+    expect(JSON.parse(localStorage.getItem(storageKey(nudgeUiProjectId))!).knownArtifactIds).toEqual(["pricing-a-00000001"]);
+
+    hydrateKnownArtifactIds(null);
+    expect(hydrateSession().restored).toBe(true);
+    expect(getKnownArtifactIds()).toEqual(["pricing-a-00000001"]);
+  });
+
+  it("restores a session saved without them, or with a list that does not read, and starts unknown", () => {
+    addCanvasCard(localUrl("/page1"), "Page 1");
+    persistSession();
+    const saved = JSON.parse(localStorage.getItem(storageKey(nudgeUiProjectId))!);
+    expect(saved).not.toHaveProperty("knownArtifactIds");
+    localStorage.setItem(storageKey(nudgeUiProjectId), JSON.stringify({ ...saved, knownArtifactIds: ["../escape"] }));
+
+    hydrateKnownArtifactIds(["stale-00000001"]);
+    expect(hydrateSession().restored).toBe(true);
+    expect(getCanvasCards()).toHaveLength(1);
+    expect(getKnownArtifactIds()).toBeNull();
   });
 });
 

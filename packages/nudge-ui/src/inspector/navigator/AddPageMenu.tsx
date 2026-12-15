@@ -4,6 +4,7 @@ import { IconArtboard, IconCopy, IconPlus } from "@tabler/icons-react";
 import { addCanvasArtifact, findCardByArtifactId, revealCanvasCard } from "../canvas/canvasStore.ts";
 import { listHtmlArtifacts } from "../iterations/client.ts";
 import { artifactAgentInstructions } from "../iterations/agentInstructions.ts";
+import { markArtifactKnown } from "../iterations/arrivals.ts";
 import type { HtmlArtifactMetadata } from "../../transport/artifacts.ts";
 import { Button } from "../ui/Button.tsx";
 import { IconButton } from "../ui/IconButton.tsx";
@@ -55,13 +56,14 @@ export function AddPageMenu(): ReactElement {
 
   function add(artifact: HtmlArtifactMetadata): void {
     const card = addCanvasArtifact(artifact);
+    markArtifactKnown(artifact.id);
     setOpen(false);
     revealCanvasCard(card.id);
   }
 
   async function copyAgentInstructions(): Promise<void> {
     try {
-      await copyToClipboard(artifactAgentInstructions(window.location.origin));
+      await copyToClipboard(artifactAgentInstructions());
       showToast({ title: "Prompt copied", description: "Paste it into your coding agent." });
     } catch {
       showToast({ tone: "error", title: "Could not copy the prompt", description: "Allow clipboard access for this page, then try again." });
