@@ -1,4 +1,4 @@
-# ADR-0055: Wraps add a wrapper the agent writes
+# ADR-0058: Wraps add a wrapper the agent writes
 
 Date: 2026-12-07
 Status: Proposed

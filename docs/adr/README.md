@@ -58,4 +58,4 @@ ADRs capture the architectural decisions made on the Design Tool project. Each A
 - [ADR-0052: Expo web host Adapter](./0052-expo-web-host-adapter.md)
 - [ADR-0053: Editable inline styles with source provenance](./0053-editable-inline-styles.md) (supersedes ADR-0036's rule that managed declarations are never `!important` and that inline-style conflicts remain reported conflicts)
 - [ADR-0054: The tab in use owns the workspace](./0054-the-tab-in-use-owns-the-workspace.md)
-- [ADR-0055: Wraps add a wrapper the agent writes](./0055-wraps-add-a-wrapper-the-agent-writes.md)
+- [ADR-0058: Wraps add a wrapper the agent writes](./0058-wraps-add-a-wrapper-the-agent-writes.md)

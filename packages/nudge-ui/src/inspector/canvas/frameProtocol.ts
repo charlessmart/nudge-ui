@@ -223,7 +223,7 @@ export interface HistoryRequestMessage extends RendererMessage {
   action: "undo" | "redo";
 }
 
-/** Asks the parent to wrap its current selection; the parent owns the selection and the draft (ADR-0055). */
+/** Asks the parent to wrap its current selection; the parent owns the selection and the draft (ADR-0058). */
 export interface WrapRequestMessage extends RendererMessage {
   type: "wrap-request";
 }

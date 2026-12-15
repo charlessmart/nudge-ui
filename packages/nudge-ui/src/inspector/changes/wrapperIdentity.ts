@@ -6,7 +6,7 @@ import { sourceSiteSelector } from "../selection/sourceSite.ts";
 
 /**
  * A wrapper exists only in the preview until the agent writes it, so its identity tags name the wrap that created it
- * rather than a source location (ADR-0055). Every document derives the same tags from the change id, which lets the
+ * rather than a source location (ADR-0058). Every document derives the same tags from the change id, which lets the
  * wrapper be selected, styled and used as a move destination like any traced element.
  */
 export const WRAPPER_CID = "nudge-ui-wrapper";

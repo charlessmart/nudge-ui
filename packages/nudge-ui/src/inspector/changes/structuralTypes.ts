@@ -45,7 +45,7 @@ export interface WrappedElement {
 }
 
 /**
- * Puts adjacent sibling elements inside one new wrapper (ADR-0055). The wrapper's identity tags are derived from
+ * Puts adjacent sibling elements inside one new wrapper (ADR-0058). The wrapper's identity tags are derived from
  * `id`, so its styles are ordinary style records and later moves can address it.
  */
 export interface StructuralWrap {
