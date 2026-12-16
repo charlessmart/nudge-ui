@@ -210,6 +210,21 @@ describe("runtime identity claims", () => {
 
       expect(document.querySelector("[data-cid]")).toBeNull();
     });
+
+    it("keeps checking refreshed facts when an old path and text match several elements", async () => {
+      document.body.innerHTML = '<ul class="list"><li class="item">Old</li></ul>';
+      applyRuntimeIdentityClaims(document, [claimFor(document.querySelector("li")!, "nudge-ui-runtime-14", null)]);
+
+      // The remount changes text and class; its refreshed facts record that.
+      document.body.innerHTML = '<ul class="list"><li class="item active">New</li></ul>';
+      await flushMutations();
+      expect(document.querySelector(".active")!.getAttribute("data-cid")).toBe("nudge-ui-runtime-14");
+
+      // Two copies match the stale path and text; only the refreshed facts single out one element.
+      document.body.innerHTML = '<ul class="list"><li class="item">Old</li><li class="item">Old</li><li class="item active">New</li></ul>';
+      await flushMutations();
+      expect(document.querySelector(".active")!.getAttribute("data-cid")).toBe("nudge-ui-runtime-14");
+    });
   });
 
   it("collects claims from saved style and text edits", () => {

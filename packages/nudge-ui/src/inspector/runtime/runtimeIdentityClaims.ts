@@ -151,7 +151,10 @@ function findClaimedElement(doc: Document, evidence: readonly RuntimeIdentityCla
     const exact = candidates.filter((element) => (facts.domPath === null || runtimeDomPath(element) === facts.domPath)
       && normalizeRuntimeText(element.textContent) === facts.text);
     if (exact.length === 1) return exact[0]!;
-    if (exact.length > 1) return onlyRendered(exact);
+    if (exact.length > 1) {
+      const rendered = onlyRendered(exact);
+      if (rendered) return rendered;
+    }
   }
   let best: HTMLElement[] = [];
   let bestRank: readonly [number, number] | null = null;
@@ -225,7 +228,11 @@ export function applyRuntimeIdentityClaims(doc: Document, claims: readonly Runti
     state = { claims: new Map(), refreshed: new Map(), observer: null, queued: false };
     states.set(doc, state);
   }
-  state.claims = new Map(claims.map((claim) => [claim.cid, claim]));
+  const nextClaims = new Map(claims.map((claim) => [claim.cid, claim]));
+  for (const cid of state.refreshed.keys()) {
+    if (!nextClaims.has(cid)) state.refreshed.delete(cid);
+  }
+  state.claims = nextClaims;
   attachClaims(doc, state);
   observe(doc, state);
 }
