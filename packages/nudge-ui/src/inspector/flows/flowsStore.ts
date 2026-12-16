@@ -82,12 +82,13 @@ function schedule(): void {
 }
 
 /** A capture this page stored can be newer than the poll that raced it; the later of the two wins. */
-function mergeSnapshots(polled: readonly FlowSnapshotMetadata[], local: readonly FlowSnapshotMetadata[]): FlowSnapshotMetadata[] {
+export function mergeSnapshots(polled: readonly FlowSnapshotMetadata[], local: readonly FlowSnapshotMetadata[]): FlowSnapshotMetadata[] {
   const merged = new Map(polled.map((item) => [statusKey(item.flowId, item.stateId), item]));
   for (const item of local) {
     const key = statusKey(item.flowId, item.stateId);
     const known = merged.get(key);
-    if (known && known.capturedAt < item.capturedAt) merged.set(key, item);
+    // A poll that started before the capture can answer without a snapshot that now exists on disk.
+    if (!known || known.capturedAt < item.capturedAt) merged.set(key, item);
   }
   return [...merged.values()];
 }

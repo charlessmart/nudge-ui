@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlowDefinition } from "../../transport/flows.ts";
 import { addCanvasCard, deselectCard, getCanvasCards, openFlowCards, removeCanvasCard, selectCard, updateCardUrl } from "../canvas/canvasStore.ts";
 import { contentSourceUrl } from "../canvas/frameContent.ts";
-import { editFlowFrameLive, flowFrameSource, getFlowsSnapshot, leaveLiveFlowFrame, recordFlowSnapshot, replayCardFlowState, unexpectedRedirect } from "./flowsStore.ts";
+import { editFlowFrameLive, flowFrameSource, getFlowsSnapshot, leaveLiveFlowFrame, mergeSnapshots, recordFlowSnapshot, replayCardFlowState, unexpectedRedirect } from "./flowsStore.ts";
 
 const base = "https://app.test/chat";
 
@@ -136,6 +136,14 @@ describe("snapshot and live frames", () => {
     editFlowFrameLive(cardId);
     deselectCard();
     expect(getFlowsSnapshot().liveCardId).toBeNull();
+  });
+
+  it("keeps a snapshot this page captured when a poll that started earlier answers without it", () => {
+    const local = { flowId: "connect", stateId: "authenticating", recipe: "r", sourceRevision: "", capturedAt: 42, ok: true };
+    const older = { ...local, capturedAt: 40 };
+    expect(mergeSnapshots([], [local])).toEqual([local]);
+    expect(mergeSnapshots([older], [local])).toEqual([local]);
+    expect(mergeSnapshots([local], [older])).toEqual([local]);
   });
 
   it("never replay a snapshot document", async () => {
