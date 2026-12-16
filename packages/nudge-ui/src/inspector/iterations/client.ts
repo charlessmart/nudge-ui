@@ -44,12 +44,21 @@ export async function commitHtmlArtifact(id: string, expected: HtmlArtifactRevis
   return revision;
 }
 
+/** Artifacts this tab created for frames it places itself; the arrivals watcher leaves them alone. */
+const createdHere = new Set<string>();
+
+export function wasCreatedInThisTab(id: string): boolean {
+  return createdHere.has(id);
+}
+
 export async function createHtmlArtifact(frame: CanvasFrame, sourceUrl: string, title: string, capturedHtml?: string): Promise<string> {
   const html = capturedHtml ?? await captureHtmlIteration(frame);
   let lastError = "The unlinked frame could not be saved.";
   // A short suffix makes an existing directory unlikely, but a retry keeps creation reliable.
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const id = createArtifactId(title);
+    // Recorded before the folder exists, so a listing read while the frame is being added never places it twice.
+    createdHere.add(id);
     const response = await fetch(NUDGE_UI_ARTIFACTS_PATH, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -59,6 +68,8 @@ export async function createHtmlArtifact(frame: CanvasFrame, sourceUrl: string, 
       }),
     });
     if (response.ok) return id;
+    // A 409 means the folder is someone else's, such as an agent's page, which the arrivals watcher must still place.
+    createdHere.delete(id);
     lastError = (await response.text()) || lastError;
     if (response.status !== 409) throw new Error(lastError);
   }

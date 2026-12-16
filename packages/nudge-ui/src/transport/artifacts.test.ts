@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HTML_ARTIFACT_SLUG_MAX_LENGTH, isHtmlArtifactId, isHtmlArtifactMetadata } from "./artifacts.ts";
+import { HTML_ARTIFACT_SLUG_MAX_LENGTH, artifactSourceUrl, isHtmlArtifactId, isHtmlArtifactMetadata } from "./artifacts.ts";
 
 describe("HTML artifact IDs", () => {
   it("accepts legacy UUID directories", () => {
@@ -42,3 +42,16 @@ describe("HTML artifact IDs", () => {
     expect(isHtmlArtifactMetadata({ ...metadata, id: "not/an/id" })).toBe(false);
   });
 });
+
+describe("artifactSourceUrl", () => {
+  const origin = "http://localhost:5173";
+
+  it("falls back to the root for values with no route, so a saved frame always reads back", () => {
+    for (const value of ["localhost:3000/pricing", "mailto:x", "data:text/html,hi", "http://[bad"]) {
+      const url = artifactSourceUrl(value, origin);
+      expect(url).toBe("http://localhost:5173/");
+      expect(() => new URL(url)).not.toThrow();
+    }
+  });
+});
+

@@ -23,6 +23,7 @@ import {
   setCardPosition,
   addCanvasIteration,
   addCanvasArtifact,
+  placeArrivedArtifacts,
   findCardByArtifactId,
   CARD_GAP,
   openComponentSheet,
@@ -40,6 +41,7 @@ import {
   subscribeCanvasView,
 } from "./viewStore.ts";
 import { normalizeUrl } from "./normalizeUrl.ts";
+import { FLOW_TOP_GAP } from "../flows/flowLayout.ts";
 import { clearSessionUndoHistory, sessionTimeline } from "../workspace/timeline.ts";
 
 /** Card sizing rules are tested on the Canvas board; Focus opens new frames at the board width. */
@@ -809,7 +811,8 @@ describe("independent linked live frames", () => {
     };
     const first = addCanvasArtifact(artifact);
     expect(first).toMatchObject({
-      content: { kind: "iteration", artifactId: artifact.id, sourceUrl: artifact.sourceUrl },
+      // The recorded route moves to this page's origin, since agents guess the port.
+      content: { kind: "iteration", artifactId: artifact.id, sourceUrl: `${window.location.origin}/pricing` },
       title: "Pricing draft",
       width: 1024,
       height: 768,
@@ -819,5 +822,26 @@ describe("independent linked live frames", () => {
     expect(second.id).toBe(first.id);
     expect(getCanvasCards()).toHaveLength(1);
     expect(findCardByArtifactId(artifact.id)?.id).toBe(first.id);
+  });
+
+  it("places arrived artifacts in one row below the board, and keeps later arrivals in that row", () => {
+    const page = addCanvasCard("http://localhost:5173/first");
+    resizeCard(page.id, 400, 300);
+    const artifact = (id: string, width: number) => ({
+      id, sourceUrl: "/pricing", title: id, capturedAt: 1, viewport: { width, height: 500 },
+    });
+    const first = placeArrivedArtifacts([artifact("pricing-a-00000001", 600), artifact("pricing-b-00000002", 700)]);
+    expect(first).toMatchObject([
+      { x: page.x, y: page.y + 300 + FLOW_TOP_GAP, width: 600, content: { sourceUrl: `${window.location.origin}/pricing` } },
+      { x: page.x + 600 + CARD_GAP, y: page.y + 300 + FLOW_TOP_GAP, width: 700 },
+    ]);
+    const later = placeArrivedArtifacts([artifact("pricing-c-00000003", 500), artifact("pricing-a-00000001", 600)]);
+    expect(later).toHaveLength(1);
+    expect(later[0]).toMatchObject({ x: page.x + 600 + 700 + 2 * CARD_GAP, y: first[0]!.y });
+    expect(getCanvasCards()).toHaveLength(4);
+
+    // One undo step per arrival, so undo takes back what one listing placed.
+    sessionTimeline.replay("undo", () => undefined);
+    expect(getCanvasCards().map((card) => card.id)).toEqual([page.id, ...first.map((card) => card.id)]);
   });
 });

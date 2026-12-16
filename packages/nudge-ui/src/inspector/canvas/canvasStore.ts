@@ -1,6 +1,6 @@
 import type { FrameContent } from "./frameContent.ts";
 import { applicationTarget } from "../drafts/model.ts";
-import type { HtmlArtifactMetadata } from "../../transport/artifacts.ts";
+import { artifactSourceUrl, type HtmlArtifactMetadata } from "../../transport/artifacts.ts";
 import { iterationId, contentSourceUrl, flowRouteUrl, flowStateOf, type FlowStateBinding } from "./frameContent.ts";
 import type { FlowDefinition, FlowState } from "../../transport/flows.ts";
 import { FLOW_DEFAULT_VIEWPORT, FLOW_FRAME_GAP, FLOW_ROW_GAP, FLOW_TOP_GAP, flowGrid } from "../flows/flowLayout.ts";
@@ -442,28 +442,72 @@ export function findCardByArtifactId(artifactId: string): CanvasCard | undefined
   return cards.find((card) => card.content.kind === "iteration" && card.content.artifactId === artifactId);
 }
 
-/** Adds an existing HTML iteration as its own card, or returns the frame already showing it. */
-export function addCanvasArtifact(artifact: HtmlArtifactMetadata): CanvasCard {
-  const existing = findCardByArtifactId(artifact.id);
-  if (existing) return existing;
-  const before = cards;
-  const pos = nextCardPosition(cards, CARD_GAP);
-  const card: CanvasCard = {
+function artifactCard(artifact: HtmlArtifactMetadata, position: { x: number; y: number }): CanvasCard {
+  return {
     id: `card-${++cardIdCounter}`,
-    content: { kind: "iteration", artifactId: artifact.id, sourceUrl: artifact.sourceUrl },
+    content: { kind: "iteration", artifactId: artifact.id, sourceUrl: artifactSourceUrl(artifact.sourceUrl, window.location.origin) },
     title: artifact.title || null,
-    x: pos.x,
-    y: pos.y,
+    x: position.x,
+    y: position.y,
     width: openingWidth(Math.max(320, Math.round(artifact.viewport.width))),
     height: Math.max(240, Math.round(artifact.viewport.height)),
     entrance: "iteration",
     animateEntrance: false,
   };
+}
+
+/** Adds an existing HTML iteration as its own card, or returns the frame already showing it. */
+export function addCanvasArtifact(artifact: HtmlArtifactMetadata): CanvasCard {
+  const existing = findCardByArtifactId(artifact.id);
+  if (existing) return existing;
+  const before = cards;
+  const card = artifactCard(artifact, nextCardPosition(cards, CARD_GAP));
   cards = [...cards, card];
   lastUsedCardSize = { width: card.width, height: card.height };
   recordCreation(before, [card]);
   notify();
   return card;
+}
+
+/** How long frames that arrive one after another keep joining the same row. */
+const ARRIVAL_ROW_MS = 120_000;
+let arrivalRow: { readonly cardId: string; readonly at: number } | null = null;
+
+/**
+ * Places artifacts that appeared in `.nudge/artifacts` without the person adding them, as one undo step. They line up
+ * in a row below the board, and arrivals within a couple of minutes of each other extend that row, so an agent's
+ * variants of one page sit side by side however it writes them. Selection is left alone; on the Canvas the camera
+ * moves to show the row.
+ */
+export function placeArrivedArtifacts(artifacts: readonly HtmlArtifactMetadata[]): CanvasCard[] {
+  const placing = artifacts.filter((artifact) => !findCardByArtifactId(artifact.id));
+  if (placing.length === 0) return [];
+  const before = cards;
+  const now = Date.now();
+  const previous = arrivalRow && now - arrivalRow.at < ARRIVAL_ROW_MS
+    ? cards.find((card) => card.id === arrivalRow!.cardId)
+    : undefined;
+  const rowCards = previous ? cards.filter((card) => card.y === previous.y && card.content.kind === "iteration") : [];
+  let x = previous ? Math.max(...rowCards.map((card) => card.x + card.width)) + CARD_GAP
+    : cards.length ? Math.min(...cards.map((card) => card.x)) : 0;
+  const y = previous ? previous.y
+    : cards.length ? Math.max(...cards.map((card) => card.y + card.height)) + FLOW_TOP_GAP : 0;
+  const created = placing.map((artifact) => {
+    const card = artifactCard(artifact, { x, y });
+    x += card.width + CARD_GAP;
+    return card;
+  });
+  cards = [...cards, ...created];
+  const last = created.at(-1)!;
+  lastUsedCardSize = { width: last.width, height: last.height };
+  arrivalRow = { cardId: last.id, at: now };
+  recordCreation(before, created);
+  notify();
+  if (getCanvasPresentation() === "canvas") {
+    const bounds = selectedBounds([...rowCards, ...created].map((card) => card.id));
+    if (bounds) placeBoardCamera(fitCamera(bounds, visibleViewport(), FIT_ALL_PADDING) ?? getBoardCamera());
+  }
+  return created;
 }
 
 export function addCanvasIteration(sourceId: string, artifactId: string, position?: { x: number; y: number }, animateEntrance = true): CanvasCard | null {
@@ -606,6 +650,7 @@ export function hydrateCanvasStore(
   restoredPresentation: CanvasPresentation = "focus",
 ): void {
   cards = newCards;
+  arrivalRow = null;
   focusedCardId = newCards.some((card) => card.id === restoredFocusedCardId)
     ? restoredFocusedCardId
     : null;

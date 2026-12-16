@@ -117,6 +117,7 @@ import { setCommentToolActive } from "../comments/store.ts";
 import { InspectorStyle } from "../ui/InspectorStyle.tsx";
 import { mirrorAppRootIntoSheets } from "./sheetRootMirror.ts";
 import { headingRule } from "../ui/headingStyle.ts";
+import { useArtifactArrivals } from "../iterations/arrivals.ts";
 
 const WORKSPACE_STYLES = [
   foundationStyles,
@@ -195,6 +196,8 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   const sketchEnabled = isNudgeUiDev()
     && (runtimeConfig.demo !== true || isNudgeUiFeatureEnabled(runtimeConfig.features, "sketch"));
   const canvasIterationsEnabled = isNudgeUiFeatureEnabled(runtimeConfig.features, "canvasIterations");
+  // Frames an agent writes to `.nudge/artifacts` appear on their own; the extension's page surface has no board for them.
+  useArtifactArrivals(!pageSurface && runtimeConfig.demo !== true);
   useSyncExternalStore(subscribeFrameRegistry, getFrameRegistryVersion);
   const sketchAvailable = sketchEnabled && getActiveCanvasFrame() !== null;
 

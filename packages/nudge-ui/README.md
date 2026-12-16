@@ -72,6 +72,22 @@ an unlinked frame, the prompt menu offers **Copy unlinked frame prompt** to keep
 refining the standalone HTML, or **Copy prompt for live app** to implement the
 design in application source.
 
+### HTML pages from an agent
+
+Ask an agent for HTML designs, such as five variants of a page, and they appear
+on the Canvas side by side while the editor is open. **Copy prompt** in the
+Pages section's **+** menu gives the agent these instructions: write each design
+as one self-contained HTML file in `.nudge/`, then add it:
+
+```sh
+npx nudge-ui add .nudge/pricing-bold-header.html --route /pricing --size 1440x900
+```
+
+The page moves to `.nudge/artifacts/<name>-<id>/document.html`, and its frame
+reloads whenever that file changes. Run `npx nudge-ui add --help` for every
+option. Pages removed from the Canvas stay listed under **+** until they are
+deleted.
+
 ## Manual installation
 
 Install the package as a development dependency:

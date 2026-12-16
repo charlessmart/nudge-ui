@@ -41,6 +41,8 @@ import {
   isDraftLocked,
   persistDrafts,
 } from "../drafts/store.ts";
+import { getKnownArtifactIds, hydrateKnownArtifactIds } from "../iterations/arrivals.ts";
+import { isHtmlArtifactId } from "../../transport/artifacts.ts";
 
 const SCHEMA_VERSION = 17;
 const STORAGE_PREFIX = "nudge-ui";
@@ -84,6 +86,8 @@ export interface DurableSession {
   camera: { x: number; y: number; zoom: number };
   focusedCardId?: string | null;
   clipboardHandoff: ClipboardHandoffSnapshot | null;
+  /** Artifacts in `.nudge/artifacts` this Canvas has seen; any other one is new and gets placed. */
+  knownArtifactIds?: string[];
 }
 
 export interface HydrationResult {
@@ -117,7 +121,19 @@ function buildSession(): DurableSession {
     camera: { x: camera.x, y: camera.y, zoom: camera.zoom },
     focusedCardId: getFocusedCardId(),
     clipboardHandoff: getClipboardHandoffSnapshot(),
+    ...knownArtifacts(),
   };
+}
+
+function knownArtifacts(): Pick<DurableSession, "knownArtifactIds"> {
+  const ids = getKnownArtifactIds();
+  return ids ? { knownArtifactIds: [...ids] } : {};
+}
+
+/** Added after the v17 schema, so a session saved without it, or with a value that does not read, keeps its frames. */
+function readKnownArtifactIds(value: unknown): string[] | null {
+  if (!Array.isArray(value) || !value.every(isHtmlArtifactId)) return null;
+  return value;
 }
 
 export function serializeSession(): DurableSession {
@@ -144,6 +160,8 @@ function persistSessionUnchecked(): boolean {
 }
 
 export function hydrateSession(): HydrationResult {
+  // A session that is missing or discarded below has no seen set either, so the next listing starts it afresh.
+  hydrateKnownArtifactIds(null);
   if (!projectId()) return { restored: false };
 
   let raw: string | null = null;
@@ -266,6 +284,7 @@ export function hydrateSession(): HydrationResult {
     presentation,
   );
   hydrateClipboardHandoff(clipboardHandoff);
+  hydrateKnownArtifactIds(readKnownArtifactIds(s.knownArtifactIds));
   return { restored: true };
 }
 

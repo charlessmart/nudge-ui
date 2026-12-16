@@ -21,6 +21,7 @@ import { applicationTarget, targetKey } from "../drafts/model.ts";
 import { iterationId, contentEditTarget } from "../canvas/frameContent.ts";
 import { setFrameLifecycle } from "../canvas/frameLifecycle.ts";
 import { removeHtmlArtifact } from "../iterations/client.ts";
+import { subscribeKnownArtifacts } from "../iterations/arrivals.ts";
 import {
   hydrateSession,
   enableAutoSave,
@@ -72,6 +73,7 @@ export function startWorkspaceController() {
   const stopView = subscribeCanvasView(save);
   const stopDrafts = subscribeDrafts(save);
   const stopClipboard = subscribeClipboardHandoff(save);
+  const stopArtifacts = subscribeKnownArtifacts(save);
   const beforeunload = () => {
     flushAutoSave();
     releaseLease();
@@ -98,6 +100,7 @@ export function startWorkspaceController() {
       stopView();
       stopDrafts();
       stopClipboard();
+      stopArtifacts();
       window.removeEventListener("beforeunload", beforeunload);
       window.removeEventListener("blur", leaving);
       document.removeEventListener("visibilitychange", leaving);
