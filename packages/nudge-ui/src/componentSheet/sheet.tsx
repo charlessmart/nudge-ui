@@ -23,6 +23,7 @@ import {
   type DocumentPseudos,
 } from "./model.ts";
 import { buildSheetSetupPrompt } from "./setupPrompt.ts";
+import { isPackageComponent } from "../inspector/library/componentLibrary.ts";
 import { headingRule } from "../inspector/ui/headingStyle.ts";
 import { NATIVE_INTERACTION_ATTRIBUTE } from "../inspector/overlay/clickPolicy.ts";
 import { isolateTypingKeys } from "../inspector/shell/shortcuts.ts";
@@ -90,12 +91,15 @@ html, body { margin: 0; }
 .nudge-sheet-title { margin: 0; color: var(--sheet-text); }
 ${headingRule(".nudge-sheet-title")}
 .nudge-sheet-meta { margin: 2px 0 0; font-size: 12px; color: var(--sheet-muted); }
+.nudge-sheet-note { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 12px; color: var(--sheet-muted); }
+.nudge-sheet-note svg { flex-shrink: 0; }
 .nudge-sheet-background { position: relative; display: flex; align-items: center; gap: 8px; width: max-content; margin-bottom: 12px; font-size: 12px; color: var(--sheet-muted); }
 .nudge-sheet-background button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .nudge-sheet-background button:focus-visible { outline: 2px solid var(--sheet-set); outline-offset: 2px; }
 .nudge-sheet-swatch { display: block; width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(127 127 127 / 45%); }
 .nudge-sheet-grid { display: grid; column-gap: 8px; row-gap: 4px; align-items: center; width: max-content; }
 .nudge-sheet-set { position: relative; grid-row: 2 / -1; grid-column: 2 / -1; align-self: stretch; margin: -8px -12px; border: 1px dashed var(--sheet-set); border-radius: 6px; pointer-events: none; }
+.nudge-sheet-set[data-read-only] { --sheet-set: var(--sheet-muted); }
 .nudge-sheet-set-label { position: absolute; bottom: 100%; left: -1px; display: flex; align-items: center; gap: 4px; padding-bottom: 2px; color: var(--sheet-set); font-size: 12px; font-weight: 500; white-space: nowrap; user-select: none; }
 .nudge-sheet-colhead { padding: 0 8px 28px; font-size: 12px; font-weight: 500; color: var(--sheet-muted); text-align: center; user-select: none; }
 .nudge-sheet-rowlabel { padding-right: 40px; font-size: 13px; color: var(--sheet-muted); white-space: nowrap; user-select: none; }
@@ -290,6 +294,70 @@ function useSheetWrapper(options: SheetWrapperOptions | undefined): WrapperState
   }, [load]);
   return state;
 }
+
+const XLINK_NAMESPACE = "http://www.w3.org/1999/xlink";
+
+/**
+ * Sprite symbols that icons in `scope` point at by fragment (`<use href="#id">`) but `document` does not contain. A
+ * missing symbol draws nothing and throws nothing, so it never reaches a cell's error boundary.
+ */
+export function missingSpriteSymbols(scope: ParentNode, document: Document): string[] {
+  const missing = new Set<string>();
+  for (const use of scope.querySelectorAll("use")) {
+    const href = use.getAttribute("href") ?? use.getAttributeNS(XLINK_NAMESPACE, "href");
+    if (!href || !href.startsWith("#") || href.length < 2) continue;
+    let id = href.slice(1);
+    try {
+      id = decodeURIComponent(id);
+    } catch {
+      // A malformed escape is looked up as written.
+    }
+    if (!document.getElementById(id)) missing.add(id);
+  }
+  return [...missing];
+}
+
+const NO_SYMBOLS: readonly string[] = [];
+
+/** Rescans as cells render and as a sprite arrives in the page, so icons that recover clear the banner. */
+function useMissingSpriteSymbols(grid: HTMLElement | null): readonly string[] {
+  const [symbols, setSymbols] = useState<readonly string[]>(NO_SYMBOLS);
+  useEffect(() => {
+    if (!grid) {
+      setSymbols(NO_SYMBOLS);
+      return;
+    }
+    const scope = grid;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    function scan(): void {
+      timer = null;
+      const next = missingSpriteSymbols(scope, document);
+      setSymbols((current) => current.length === next.length && current.every((id, index) => id === next[index])
+        ? current
+        : next.length === 0 ? NO_SYMBOLS : next);
+    }
+    function schedule(): void {
+      if (timer === null) timer = setTimeout(scan, 50);
+    }
+    const observer = new MutationObserver(schedule);
+    observer.observe(scope, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
+    // Applications often inline their sprite at the end of the body once it loads.
+    observer.observe(document.body, { childList: true });
+    schedule();
+    return () => {
+      observer.disconnect();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [grid]);
+  return symbols;
+}
+
+const LOCK_ICON = createElement(
+  "svg",
+  { width: 12, height: 12, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true },
+  createElement("rect", { x: 3, y: 7, width: 10, height: 7, rx: 1.5, stroke: "currentColor", strokeWidth: 1.5 }),
+  createElement("path", { d: "M5.5 7V5a2.5 2.5 0 0 1 5 0v2", stroke: "currentColor", strokeWidth: 1.5 }),
+);
 
 /** Writes through the async clipboard when the frame may, else through a selected textarea. */
 async function copyText(text: string): Promise<boolean> {
@@ -544,6 +612,13 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
   const [background, setBackground] = useSheetBackground();
   const [autoDark, setAutoDark] = useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
+  // State, not only a ref, so the sprite scan restarts on the grid that replaces a loading message.
+  const [gridElement, setGridElement] = useState<HTMLDivElement | null>(null);
+  const gridCallback = useCallback((element: HTMLDivElement | null) => {
+    gridRef.current = element;
+    setGridElement(element);
+  }, []);
+  const missingSymbols = useMissingSpriteSymbols(gridElement);
   // The editor copies the application's root theme attributes in after mount, which repaints every cell.
   const [rootRevision, setRootRevision] = useState(0);
   useEffect(() => {
@@ -608,12 +683,22 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
     );
   }
 
+  // Its source is not in this project, so the inspector has no element of it to select and nowhere to write a style.
+  const fromPackage = isPackageComponent(contract);
   const header = createElement(
     "header",
     { className: "nudge-sheet-header", "data-nudge-ui-sheet-chrome": "" },
     createElement(BackgroundPicker, { background, color: swatchColor, onChange: setBackground }),
     chrome("div", "nudge-sheet-title", contract.name, { role: "heading", "aria-level": 1 }),
     chrome("p", "nudge-sheet-meta", contract.file),
+    fromPackage
+      ? createElement(
+        "p",
+        { className: "nudge-sheet-note", role: "note", "data-nudge-ui-sheet-chrome": "", "data-test": "sheet-read-only" },
+        LOCK_ICON,
+        `${contract.name} comes from an external package, so style edits can't be applied here.`,
+      )
+      : null,
   );
 
   let body: ReactNode;
@@ -626,7 +711,11 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
     const { rows, columns } = planSheetLayout(contract, pseudos);
     totalCells = rows.length * columns.length;
     const cells: ReactNode[] = [
-      chrome("div", "nudge-sheet-set", chrome("span", "nudge-sheet-set-label", `\u2756 ${contract.name}`), { key: "set", "aria-hidden": true }),
+      chrome("div", "nudge-sheet-set", chrome("span", "nudge-sheet-set-label", `\u2756 ${contract.name}`), {
+        key: "set",
+        "aria-hidden": true,
+        ...(fromPackage ? { "data-read-only": "" } : {}),
+      }),
       ...columns.map((column, columnIndex) => chrome("div", "nudge-sheet-colhead", column.label, {
         key: `h-${column.state}-${column.label}`,
         style: { gridRow: 1, gridColumn: columnIndex + 2 },
@@ -663,7 +752,7 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
     body = createElement(
       "div",
       {
-        ref: gridRef,
+        ref: gridCallback,
         className: "nudge-sheet-grid",
         style: {
           gridTemplateColumns: `auto repeat(${columns.length}, auto)`,
@@ -677,7 +766,7 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
   // Cells that fail are usually missing the providers the application's root supplies; a wrapper file supplies them.
   const wrapperError = wrapper.status === "error" ? wrapper.message : null;
   const setup = options.sheetWrapper;
-  const banner = setup && (failures.size > 0 || wrapperError !== null)
+  const banner = setup && (failures.size > 0 || wrapperError !== null || missingSymbols.length > 0)
     ? createElement(
       "div",
       { className: "nudge-sheet-setup", role: "status", "data-nudge-ui-sheet-chrome": "", "data-test": "sheet-setup" },
@@ -686,7 +775,9 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
         null,
         wrapperError !== null
           ? `${setup.file} did not load.`
-          : `${failures.size} of ${totalCells} cells can't render.`,
+          : failures.size > 0
+            ? `${failures.size} of ${totalCells} cells can't render.`
+            : "Icons are blank because their sprite isn't on this page.",
       ),
       createElement(
         "button",
@@ -703,6 +794,7 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
               wrapperFile: setup.file,
               wrapperExists: setup.load !== null,
               wrapperError,
+              missingSymbols,
             });
             void copyText(prompt).then((ok) => setCopied(ok));
           },

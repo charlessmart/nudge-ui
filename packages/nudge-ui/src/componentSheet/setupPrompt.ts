@@ -9,6 +9,8 @@ export interface SheetSetupInput {
   wrapperExists: boolean;
   /** Set when the wrapper file itself would not load. */
   wrapperError?: string | null;
+  /** Sprite symbols that cell icons point at (`<use href="#id">`) but the page does not contain. */
+  missingSymbols?: readonly string[];
 }
 
 const MAX_ERRORS = 5;
@@ -34,23 +36,36 @@ export function summarizeSheetErrors(errors: readonly string[]): string[] {
  */
 export function buildSheetSetupPrompt(input: SheetSetupInput): string {
   const errors = summarizeSheetErrors(input.errors);
+  const symbols = input.missingSymbols ?? [];
+  const subject = `Nudge's component sheet for \`${input.component.name}\` (${input.component.file})`;
   const lines = [
-    `Nudge's component sheet for \`${input.component.name}\` (${input.component.file}) could not render `
-      + `${input.failedCells} of ${input.totalCells} cells.`,
+    input.failedCells > 0 || symbols.length === 0
+      ? `${subject} could not render ${input.failedCells} of ${input.totalCells} cells.`
+      : `${subject} renders, but its icons are blank.`,
     "A sheet mounts each component on its own, outside the application's root. Whatever the component reads from "
       + "context, a provider, a router or a store is missing there.",
     "",
-    "Errors:",
-    ...(errors.length > 0 ? errors.map((error) => `- ${error}`) : ["- (no message)"]),
-    "",
   ];
+  if (input.failedCells > 0 || symbols.length === 0) {
+    lines.push("Errors:", ...(errors.length > 0 ? errors.map((error) => `- ${error}`) : ["- (no message)"]), "");
+  }
+  if (symbols.length > 0) {
+    lines.push(
+      `Icons point at sprite symbols the page does not contain: ${symbols.slice(0, MAX_ERRORS).map((id) => `\`#${id}\``).join(", ")}`
+        + `${symbols.length > MAX_ERRORS ? ` and ${symbols.length - MAX_ERRORS} more` : ""}.`,
+      "Icon components usually read the sprite's URL from a provider (a `spriteHref`-style prop on the design "
+        + "system's provider) or rely on the application's root to inline the sprite. Without it, they point at the "
+        + "page itself and draw nothing.",
+      "",
+    );
+  }
   if (input.wrapperError) {
     lines.push(`\`${input.wrapperFile}\` exists but did not load: ${summarizeSheetErrors([input.wrapperError])[0]}`, "");
   }
   lines.push(
     input.wrapperExists
-      ? `Update \`${input.wrapperFile}\` so the cells above render.`
-      : `Create \`${input.wrapperFile}\` in the project root so the cells above render.`,
+      ? `Update \`${input.wrapperFile}\` so the sheet renders as it does in the application.`
+      : `Create \`${input.wrapperFile}\` in the project root so the sheet renders as it does in the application.`,
     "Nudge loads this file in development only and wraps every sheet cell in its default export. Nothing else imports it.",
     "",
     "Requirements:",
@@ -72,8 +87,8 @@ export function buildSheetSetupPrompt(input: SheetSetupInput): string {
     "}",
     "```",
     "",
-    "The sheet reloads when the file is saved. Check that the cells render and that no \"Can't render\" cell remains "
-      + "that this file could fix.",
+    "The sheet reloads when the file is saved. Check that the cells render, icons show, and that no \"Can't render\" "
+      + "cell remains that this file could fix.",
   );
   return lines.join("\n");
 }
