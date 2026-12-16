@@ -260,6 +260,21 @@ describe("structural wraps", () => {
     ]);
   });
 
+  it("reports an override when the page restyles an unwrapped element", async () => {
+    const { section, heading, first, second, note } = pricing();
+    const group = tracked("div", "src/pages/Pricing.tsx:41:5");
+    group.append(heading, first);
+    section.replaceChildren(group, second, note);
+    createStructuralUnwrap(group, "unwrap-1");
+
+    group.style.setProperty("display", "block", "important");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(getStructuralProjectionReports(document)).toEqual([
+      { changeId: "unwrap-1", status: "overridden", reason: "react-override" },
+    ]);
+  });
+
   it("unwraps an element: its contents take its place, a wrap can regroup them, and revert puts it back", () => {
     const { section, heading, first, second, note } = pricing();
     const group = tracked("div", "src/pages/Pricing.tsx:41:5");

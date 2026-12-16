@@ -666,8 +666,14 @@ function installDocumentObserver(doc: Document, state: DocumentProjectionState):
   const Observer = observerFor(doc);
   if (!Observer || !doc.documentElement) return;
   // A replay hides its elements again before this runs, so its own writes find nothing revealed.
-  state.hiddenObserver = new Observer(() => {
-    if (hasRevealedDelete(state)) scheduleValidation(doc, state);
+  state.hiddenObserver = new Observer((records) => {
+    const touchedUnwrap = records.some((record) => {
+      for (const local of state.applied.values()) {
+        if (local.kind === "unwrap" && local.preview.element === record.target) return true;
+      }
+      return false;
+    });
+    if (touchedUnwrap || hasRevealedDelete(state)) scheduleValidation(doc, state);
   });
   state.observer = new Observer(() => scheduleValidation(doc, state));
   state.observer.observe(doc.documentElement, {
@@ -701,7 +707,7 @@ function watchHiddenElements(state: DocumentProjectionState): void {
   if (!observer) return;
   observer.disconnect();
   for (const local of state.applied.values()) {
-    if (local.kind !== "delete") continue;
+    if (local.kind !== "delete" && local.kind !== "unwrap") continue;
     observer.observe(local.preview.element, { attributes: true, attributeFilter: ["style", DELETE_PREVIEW_ATTR] });
   }
 }
