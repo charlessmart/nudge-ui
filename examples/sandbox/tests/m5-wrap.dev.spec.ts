@@ -6,14 +6,15 @@ test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 const WRAPPER = '[data-cid="nudge-ui-wrapper"]';
 
 /** The demo's flex items lift and grow under the pointer, so measure them with the pointer elsewhere and settled. */
-async function settledBoxes(page: Page, ...items: Locator[]) {
+async function settledBoxes(page: Page, first: Locator, second: Locator) {
   await page.mouse.move(0, 0);
   await page.waitForTimeout(300);
-  return Promise.all(items.map(async (item) => {
-    const box = await item.boundingBox();
-    if (!box) throw new Error("Expected a visible flex item");
-    return box;
-  }));
+  const box = async (item: Locator) => {
+    const rect = await item.boundingBox();
+    if (!rect) throw new Error("Expected a visible flex item");
+    return rect;
+  };
+  return [await box(first), await box(second)] as const;
 }
 
 test("dev: the wrap shortcut puts two flex siblings in one wrapper that keeps their row, and hands it off", async ({ page }) => {
