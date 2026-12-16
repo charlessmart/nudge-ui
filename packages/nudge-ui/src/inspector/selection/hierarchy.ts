@@ -1,5 +1,6 @@
 import { isShadowRootInDocument } from "../runtime/domRealm.ts";
 import { canTagRuntimeSubtree } from "../runtime/staticHtmlRuntimeIdentity.ts";
+import { isDeletePreview } from "../projection/deletePreview.ts";
 
 function isInsideInspector(el: HTMLElement): boolean {
   if (el.id === "nudge-ui-root") return true;
@@ -29,8 +30,9 @@ export interface TrackedChildren {
   hidden: number;
 }
 
+/** An element a delete preview hides is gone from the page as far as the tree is concerned. */
 function isTrackableChild(child: Element, html: typeof HTMLElement | null, svg: typeof SVGElement | null): boolean {
-  return Boolean((html && child instanceof html) || (svg && child instanceof svg));
+  return Boolean((html && child instanceof html) || (svg && child instanceof svg)) && !isDeletePreview(child);
 }
 
 function asTrackedElement(element: Element): HTMLElement {

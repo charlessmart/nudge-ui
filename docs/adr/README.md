@@ -63,3 +63,4 @@ ADRs capture the architectural decisions made on the Design Tool project. Each A
 - [ADR-0057: Flow states show as snapshots until you use them](./0057-flow-states-show-as-snapshots.md) (supersedes ADR-0047's one live frame per state, its steps running after each frame's handshake, and its consequence that every state is a live application instance)
 - [ADR-0058: Wraps add a wrapper the agent writes](./0058-wraps-add-a-wrapper-the-agent-writes.md)
 - [ADR-0059: Agent-written pages appear on the Canvas, added with `nudge-ui add`](./0059-agent-written-pages-appear-on-the-canvas.md) (supersedes ADR-0044's user-only presentation of HTML artifacts and ADR-0051's hand-written artifact folders; amends ADR-0030's absolute `sourceUrl`)
+- [ADR-0060: Deletes preview by hiding the element](./0060-deletes-preview-by-hiding.md)

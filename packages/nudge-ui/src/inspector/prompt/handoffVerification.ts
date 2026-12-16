@@ -28,6 +28,7 @@ import {
   type StructuralWrap,
 } from "../projection/structuralProjection.ts";
 import type { WrappedElement } from "../changes/structuralTypes.ts";
+import { textWithoutDeletes } from "../projection/deletePreview.ts";
 import type { RenderedInstanceRef } from "../changes/editModel.ts";
 import { isWrapperElement, referencesWrapper, wrapIdOfStyleChange } from "../changes/wrapperIdentity.ts";
 import {
@@ -233,7 +234,7 @@ function sourceFileOf(src: string | null): string | null {
 }
 
 function renderedText(element: Element): string | null {
-  return element.textContent?.replace(/\s+/g, " ").trim().slice(0, 120) || null;
+  return textWithoutDeletes(element).replace(/\s+/g, " ").trim().slice(0, 120) || null;
 }
 
 function hasRenderedEvidence(ref: RenderedInstanceRef): boolean {

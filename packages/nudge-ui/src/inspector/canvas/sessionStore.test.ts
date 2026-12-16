@@ -1,6 +1,7 @@
 import { contentSourceUrl } from "./frameContent.ts";
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { isDeletePreview } from "../projection/deletePreview.ts";
 import {
   persistSession,
   hydrateSession,
@@ -556,12 +557,12 @@ describe("sessionStore clear session", () => {
     document.body.append(target);
     createStructuralDelete(target, "delete-1");
     applyStructuralProjection(document, getStructuralChanges());
-    expect(target.isConnected).toBe(false);
+    expect(isDeletePreview(target)).toBe(true);
 
     clearSession();
 
     expect(getStructuralChanges()).toEqual([]);
-    expect(target.isConnected).toBe(true);
+    expect(isDeletePreview(target)).toBe(false);
   });
 
   it("clears all canvas cards", () => {

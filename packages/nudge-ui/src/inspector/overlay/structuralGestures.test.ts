@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
+import { isDeletePreview } from "../projection/deletePreview.ts";
 import {
   canContainElement,
   deleteElement,
@@ -466,7 +467,7 @@ describe("structuralGestures", () => {
     const change = deleteElement(resolveSelectionFromElement(first)!);
     expect(change).toMatchObject({ kind: "delete", target: { sourceSite: { cid: "Item" } } });
     expect(getStructuralChanges()).toEqual([change]);
-    expect(root.querySelector('[data-test="first"]')).toBeNull();
+    expect(isDeletePreview(root.querySelector('[data-test="first"]'))).toBe(true);
   });
 
   it("does not directly project a Canvas-document delete before its renderer message", () => {

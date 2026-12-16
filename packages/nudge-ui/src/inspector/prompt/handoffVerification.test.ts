@@ -13,6 +13,7 @@ import {
   getStructuralChanges,
   resetStructuralDeleteProjection,
 } from "../projection/structuralProjection.ts";
+import { isDeletePreview } from "../projection/deletePreview.ts";
 import {
   captureHandoffOwner,
   verifiedChangeKeys,
@@ -225,20 +226,17 @@ describe("handoff verification", () => {
     createStructuralDelete(applied, "delete-applied");
     createStructuralDelete(pending, "delete-pending");
     applyStructuralProjection(document, getStructuralChanges());
-    expect(applied.isConnected).toBe(false);
-    expect(pending.isConnected).toBe(false);
+    expect(isDeletePreview(applied)).toBe(true);
+    expect(isDeletePreview(pending)).toBe(true);
     const handoff = snapshot([], getStructuralChanges());
 
-    // The source applied only the first delete; placeholders were created in snapshot order.
-    const placeholders = Array.from(document.body.childNodes)
-      .filter((node): node is Comment => node.nodeType === node.COMMENT_NODE);
-    expect(placeholders).toHaveLength(2);
-    placeholders[0]!.remove();
+    // The source applied only the first delete, so the page stops rendering that element.
+    applied.remove();
 
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(1);
     expect(getStructuralChanges().map((change) => change.id)).toEqual(["delete-pending"]);
     expect(applied.isConnected).toBe(false);
-    expect(pending.isConnected).toBe(false);
+    expect(isDeletePreview(pending)).toBe(true);
 
   });
 
@@ -249,10 +247,7 @@ describe("handoff verification", () => {
     const change = createStructuralDelete(target, "delete-other-route")!;
     applyStructuralProjection(document, getStructuralChanges());
     const handoff = snapshot([], getStructuralChanges());
-    const placeholder = Array.from(document.body.childNodes)
-      .find((node): node is Comment => node.nodeType === node.COMMENT_NODE);
-    placeholder?.remove();
-    expect(target.isConnected).toBe(false);
+    target.remove();
     window.history.replaceState({}, "", "/other");
 
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
@@ -266,10 +261,7 @@ describe("handoff verification", () => {
     const change = createStructuralDelete(target, "delete-other-state")!;
     applyStructuralProjection(document, getStructuralChanges());
     const handoff = snapshot([], getStructuralChanges());
-    const placeholder = Array.from(document.body.childNodes)
-      .find((node): node is Comment => node.nodeType === node.COMMENT_NODE);
-    placeholder?.remove();
-    expect(target.isConnected).toBe(false);
+    target.remove();
 
     window.history.replaceState({ panel: "open" }, "", "/authored#second");
 
@@ -311,9 +303,7 @@ describe("handoff verification", () => {
     const change = createStructuralDelete(target, "delete-nested")!;
     applyStructuralProjection(document, getStructuralChanges());
     const handoff = snapshot([], getStructuralChanges());
-    const placeholder = Array.from(parent.childNodes)
-      .find((node): node is Comment => node.nodeType === node.COMMENT_NODE);
-    placeholder?.remove();
+    target.remove();
 
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(1);
     expect(getStructuralChanges()).toEqual([]);
@@ -361,13 +351,13 @@ describe("handoff verification", () => {
     const target = addItem("0.1");
     const change = createStructuralDelete(target, "delete-1")!;
     applyStructuralProjection(document, getStructuralChanges());
-    expect(target.isConnected).toBe(false);
+    expect(isDeletePreview(target)).toBe(true);
     const handoff = snapshot([], getStructuralChanges());
 
     // The source did not apply the delete, so lifting the preview returns the element.
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
     expect(getStructuralChanges()).toEqual([change]);
-    expect(target.isConnected).toBe(false);
+    expect(isDeletePreview(target)).toBe(true);
   });
 });
 

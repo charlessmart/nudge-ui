@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { isDeletePreview } from "./deletePreview.ts";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
@@ -79,8 +80,8 @@ describe("structural delete of a shared component's root", () => {
 
     expect(change.target.locator.invocation).toEqual({ callsiteId: "src/Bento.tsx:207:7", componentName: "Toolbar" });
     expect(applyStructuralProjection(document, getStructuralChanges())).toEqual([{ changeId: "delete-1", status: "applied" }]);
-    expect(first!.isConnected).toBe(true);
-    expect(second!.isConnected).toBe(false);
+    expect(isDeletePreview(first)).toBe(false);
+    expect(isDeletePreview(second)).toBe(true);
   });
 
   it("tells the agent to remove the invocation", () => {

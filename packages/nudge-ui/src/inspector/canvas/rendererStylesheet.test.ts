@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { textWithoutDeletes } from "../projection/deletePreview.ts";
 import {
   validateReplaceStyles,
   handleReplaceStyles,
@@ -356,11 +357,11 @@ describe("handleReplaceStyles", () => {
     }), TEST_PROJECT, TEST_WORKSPACE, TEST_CARD_ID);
 
     expect(applied).toBe(true);
-    expect(document.body.textContent).toContain("One");
-    expect(document.body.textContent).not.toContain("Two");
+    expect(textWithoutDeletes(document.body)).toContain("One");
+    expect(textWithoutDeletes(document.body)).not.toContain("Two");
   });
 
-  it("reports application and a later overridden delete without reapplying it", async () => {
+  it("reports application, and a delete whose element the application replaced as missing", async () => {
     const postMessage = vi.spyOn(window.parent, "postMessage");
     setRendererIdentity({ projectId: TEST_PROJECT, workspaceId: TEST_WORKSPACE, cardId: TEST_CARD_ID });
     startRendererProjectionDiagnostics();
@@ -384,16 +385,15 @@ describe("handleReplaceStyles", () => {
       reports: [{ changeId: "delete-2", status: "applied" }],
     }), window.location.origin);
 
-    const placeholder = Array.from(document.body.childNodes).find((node) => node.nodeType === node.COMMENT_NODE)!;
     const replacement = document.createElement("button");
     replacement.textContent = "Application replacement";
-    placeholder.replaceWith(replacement);
+    document.querySelector("button")!.replaceWith(replacement);
     await Promise.resolve();
 
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
       type: "structural-projection-report",
       revision: 7,
-      reports: [{ changeId: "delete-2", status: "overridden", reason: "react-override" }],
+      reports: [{ changeId: "delete-2", status: "missing", reason: "target" }],
     }), window.location.origin);
     expect(document.body.textContent).toContain("Application replacement");
     postMessage.mockRestore();
@@ -460,8 +460,8 @@ describe("handleReplaceStyles", () => {
       }],
     }), TEST_PROJECT, TEST_WORKSPACE, TEST_CARD_ID)).toBe(true);
 
-    expect(document.body.textContent).toContain("One");
-    expect(document.body.textContent).not.toContain("Two");
+    expect(textWithoutDeletes(document.body)).toContain("One");
+    expect(textWithoutDeletes(document.body)).not.toContain("Two");
     expect(getLastAppliedRevision()).toBe(2);
   });
 

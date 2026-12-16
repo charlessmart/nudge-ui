@@ -12,6 +12,7 @@ import {
   type StructuralWrapProblem,
 } from "../projection/structuralProjection.ts";
 import { isPageTarget } from "../selection/pageTarget.ts";
+import { isDeletePreview } from "../projection/deletePreview.ts";
 import { isWrapperElement, type WrapperDeclaration } from "../changes/wrapperIdentity.ts";
 import { inspectRootInvocations } from "../componentSemantics/adapterRegistry.ts";
 import { resolveSelectionTarget } from "../selection/selectionTarget.ts";
@@ -386,7 +387,10 @@ export function nudgeElement(node: HTMLElement, key: StructuralNudgeKey): Struct
   if (!parent || !node.isConnected) return null;
   if ((key === "ArrowLeft" || key === "ArrowRight") && !isFlexRow(parent) && !isGrid(parent)) return null;
   const moveEarlier = key === "ArrowUp" || key === "ArrowLeft";
-  const sibling = moveEarlier ? node.previousElementSibling : node.nextElementSibling;
+  // Hidden deletes are skipped, or a nudge past one would seem to do nothing.
+  const step = (element: Element | null): Element | null => moveEarlier ? element?.previousElementSibling ?? null : element?.nextElementSibling ?? null;
+  let sibling = step(node);
+  while (sibling && isDeletePreview(sibling)) sibling = step(sibling);
   if (!sibling) return null;
   const before = moveEarlier ? sibling : sibling.nextElementSibling;
   return moveElement(node, { parent, before, ...lineFor(parent, before) });

@@ -120,9 +120,18 @@ function rank(element: HTMLElement, claim: RuntimeIdentityClaim): readonly [numb
 }
 
 /**
+ * Of several equally good candidates, the one the page renders. A responsive layout often keeps a `display: none`
+ * copy of the same markup, and the user only ever picked the copy on screen. Null when that still leaves a tie.
+ */
+function onlyRendered(tied: readonly HTMLElement[]): HTMLElement | null {
+  const rendered = tied.filter((element) => element.getClientRects().length > 0);
+  return rendered.length === 1 ? rendered[0]! : null;
+}
+
+/**
  * Never takes an element that holds authored identity or another claim's identity. Exact evidence wins; otherwise an
  * app that remounts the element with new text or new hashed classes still gets it back when one candidate ranks
- * strictly highest. A tie, as between list items, leaves the claim pending.
+ * strictly highest. A tie, as between list items, leaves the claim pending unless only one of them is rendered.
  */
 function findClaimedElement(doc: Document, evidence: readonly RuntimeIdentityClaim[], claimed: ReadonlySet<string>): HTMLElement | null {
   const claim = evidence[0]!;
@@ -142,11 +151,10 @@ function findClaimedElement(doc: Document, evidence: readonly RuntimeIdentityCla
     const exact = candidates.filter((element) => (facts.domPath === null || runtimeDomPath(element) === facts.domPath)
       && normalizeRuntimeText(element.textContent) === facts.text);
     if (exact.length === 1) return exact[0]!;
-    if (exact.length > 1) return null;
+    if (exact.length > 1) return onlyRendered(exact);
   }
-  let best: HTMLElement | null = null;
+  let best: HTMLElement[] = [];
   let bestRank: readonly [number, number] | null = null;
-  let tied = false;
   for (const element of candidates) {
     let elementRank: readonly [number, number] | null = null;
     for (const facts of evidence) {
@@ -156,14 +164,13 @@ function findClaimedElement(doc: Document, evidence: readonly RuntimeIdentityCla
     if (!elementRank) continue;
     const order = bestRank ? compareRanks(elementRank, bestRank) : 1;
     if (order > 0) {
-      best = element;
+      best = [element];
       bestRank = elementRank;
-      tied = false;
     } else if (order === 0) {
-      tied = true;
+      best.push(element);
     }
   }
-  return tied ? null : best;
+  return best.length > 1 ? onlyRendered(best) : best[0] ?? null;
 }
 
 function compareRanks(a: readonly [number, number], b: readonly [number, number]): number {

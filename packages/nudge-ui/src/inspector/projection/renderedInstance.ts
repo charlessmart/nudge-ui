@@ -8,6 +8,7 @@ import { isRenderedInstanceOverride } from "../changes/editModel.ts";
 import type { RenderedInstanceOverride, RenderedInstanceRef, SourceSiteRef } from "../changes/editModel.ts";
 import { boundRuntimeEvidence, isRuntimeGeneratedSource, normalizeRuntimeTag, runtimeDomPath } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import { isWrapperSource } from "../changes/wrapperIdentity.ts";
+import { textWithoutDeletes } from "./deletePreview.ts";
 
 export { isRenderedInstanceOverride, isRenderedInstanceRef } from "../changes/editModel.ts";
 export type { RenderedInstanceOverride, RenderedInstanceRef, SourceSiteRef } from "../changes/editModel.ts";
@@ -59,8 +60,9 @@ const reportsByCanvasCard = new Map<string, CanvasReports>();
 const diagnosticListeners = new Set<() => void>();
 let diagnosticRevision = 0;
 
+/** Text a delete preview hides is not counted: once the delete is made, the page no longer renders it. */
 function normalizedText(el: HTMLElement): string | null {
-  return el.textContent?.replace(/\s+/g, " ").trim().slice(0, 120) || null;
+  return textWithoutDeletes(el).replace(/\s+/g, " ").trim().slice(0, 120) || null;
 }
 
 function candidates(doc: Document, sourceSite: SourceSiteRef): HTMLElement[] {

@@ -22,6 +22,10 @@ import {
   resetStructuralDeleteProjection,
   revertStructuralChange,
 } from "./structuralProjection.ts";
+import { isDeletePreview, textWithoutDeletes } from "./deletePreview.ts";
+
+/** What the page shows once its hidden deletes are made. */
+const shownText = () => textWithoutDeletes(document.body);
 
 function add(text: string): HTMLElement {
   const el = document.createElement("button");
@@ -64,9 +68,7 @@ describe("structural delete projection", () => {
     });
     const report = applyStructuralDeleteProjection(document, getStructuralDeletes());
     expect(report).toEqual([{ changeId: "delete-1", status: "applied" }]);
-    expect(document.body.textContent).toContain("0.1");
-    expect(document.body.textContent).not.toContain("0.2");
-    expect(document.body.textContent).toContain("0.3");
+    expect(shownText()).toBe("0.10.3");
   });
 
   it("leaves a changed target visible and reports missing", () => {
@@ -243,8 +245,8 @@ describe("structural delete projection", () => {
       { changeId: "delete-applied", status: "applied" },
       { changeId: "delete-missing", status: "missing", reason: "target" },
     ]);
-    expect(appliedTarget.isConnected).toBe(false);
-    expect(missingTarget.isConnected).toBe(true);
+    expect(isDeletePreview(appliedTarget)).toBe(true);
+    expect(isDeletePreview(missingTarget)).toBe(false);
   });
 
   it("captures a null anchor as append-to-end placement", () => {
@@ -376,10 +378,11 @@ describe("structural delete projection", () => {
     add("0.3");
     createStructuralDelete(target, "delete-1");
     applyStructuralProjection(document, getStructuralChanges());
-    expect(document.body.textContent).not.toContain("0.2");
+    expect(shownText()).not.toContain("0.2");
 
     expect(revertStructuralChange("delete-1")).toBe(true);
-    expect(document.body.textContent).toContain("0.2");
+    expect(shownText()).toContain("0.2");
+    expect(target.hasAttribute("style")).toBe(false);
     expect(getStructuralProjectionReports(document)).toEqual([]);
   });
 
@@ -426,11 +429,11 @@ describe("structural delete projection", () => {
     const target = add("0.2");
     createStructuralDelete(target, "delete-1");
     applyStructuralProjection(document, getStructuralChanges());
-    expect(target.isConnected).toBe(false);
+    expect(isDeletePreview(target)).toBe(true);
 
     clearActiveDraft();
     expect(getStructuralChanges()).toEqual([]);
-    expect(document.body.textContent).toContain("0.2");
+    expect(shownText()).toContain("0.2");
     expect(undo()).toBe(false);
     expect(redo()).toBe(false);
   });
@@ -445,7 +448,7 @@ describe("structural delete projection", () => {
     clearActiveDraft();
 
     expect(getStructuralChangeDiagnostics("delete-1")).toEqual([]);
-    expect(target.isConnected).toBe(true);
+    expect(isDeletePreview(target)).toBe(false);
   });
 
   it("hydrates a valid canonical snapshot without creating history and projects it locally", () => {
@@ -457,7 +460,7 @@ describe("structural delete projection", () => {
     replaceActiveDraft([], [captured]);
 
     expect(getStructuralChanges()).toEqual([captured]);
-    expect(document.body.textContent).toBe("0.1");
+    expect(shownText()).toBe("0.1");
     expect(undo()).toBe(false);
     expect(redo()).toBe(false);
   });
@@ -487,19 +490,21 @@ describe("structural delete projection", () => {
     });
   });
 
-  it("reports an overridden delete once without reapplying an identical snapshot", async () => {
+  it("hides the element React renders in place of a deleted one", async () => {
     add("0.1");
     const target = add("0.2");
     const change = createStructuralDelete(target, "delete-1")!;
     applyStructuralProjection(document, [change]);
-    const placeholder = Array.from(document.body.childNodes).find((node) => node.nodeType === node.COMMENT_NODE)!;
-    placeholder.replaceWith(add("React replacement"));
-    await Promise.resolve();
+    const remounted = document.createElement("button");
+    remounted.dataset.cid = "RepeatedItem";
+    remounted.dataset.src = "src/App.tsx:12:5";
+    remounted.textContent = "0.2";
+    target.replaceWith(remounted);
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(getStructuralProjectionReports(document)).toEqual([{ changeId: "delete-1", status: "overridden", reason: "react-override" }]);
-    applyStructuralProjection(document, [change]);
-    expect(document.body.textContent).toContain("React replacement");
-    expect(getStructuralProjectionReports(document)).toEqual([{ changeId: "delete-1", status: "overridden", reason: "react-override" }]);
+    expect(isDeletePreview(remounted)).toBe(true);
+    expect(shownText()).toBe("0.1");
+    expect(getStructuralProjectionReports(document)).toEqual([{ changeId: "delete-1", status: "applied" }]);
   });
 
   it("reports a move as overridden when React changes its evidence in place", async () => {

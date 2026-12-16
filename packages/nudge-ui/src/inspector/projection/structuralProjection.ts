@@ -38,6 +38,15 @@ import {
 import { inspectRootInvocations } from "../componentSemantics/adapterRegistry.ts";
 import { parseDataSrc } from "../selection/resolveSelection.ts";
 import { isRuntimeGeneratedSource } from "../runtime/staticHtmlRuntimeIdentity.ts";
+import {
+  DELETE_PREVIEW_ATTR,
+  type DeletePreview,
+  hideForDelete,
+  isDeletePreview,
+  isStillHidden,
+  revealDeleted,
+  shownElementFrom,
+} from "./deletePreview.ts";
 
 export {
   isStructuralChange,
@@ -122,8 +131,8 @@ export function getStructuralMoveLegality(
   }
   if (before === element) return { valid: false, reason: "anchor" };
 
-  if (sourceParent === destination.parent
-    && (before === element.nextElementSibling || (before === null && element.nextElementSibling === null))) {
+  const next = shownElementFrom(element.nextElementSibling);
+  if (sourceParent === destination.parent && (before === next || (before === null && next === null))) {
     return { valid: false, reason: "illegal-destination" };
   }
 
@@ -161,7 +170,7 @@ export function getStructuralWrapLegality(elements: readonly HTMLElement[]): Str
   const doc = parent.ownerDocument;
   if (parent === doc.documentElement) return illegalWrap("illegal-parent", "source-parent");
 
-  const children = Array.from(parent.children);
+  const children = Array.from(parent.children).filter((child) => !isDeletePreview(child));
   const ordered = unique.sort((left, right) => children.indexOf(left) - children.indexOf(right));
   const start = children.indexOf(ordered[0]!);
   if (ordered.some((element, index) => children[start + index] !== element)) return illegalWrap("not-adjacent", "target");
@@ -184,8 +193,7 @@ export interface StructuralChangeDiagnostic extends StructuralProjectionReport {
 interface AppliedDelete {
   kind: "delete";
   status: StructuralProjectionStatus;
-  element: HTMLElement;
-  placeholder: Comment;
+  preview: DeletePreview;
   reason?: StructuralProjectionReason;
 }
 
@@ -229,6 +237,8 @@ interface DocumentProjectionState {
   snapshot: StructuralChange[];
   snapshotKey: string | null;
   observer: MutationObserver | null;
+  /** Watches hidden elements for a page that rewrites their inline style or attributes. */
+  hiddenObserver: MutationObserver | null;
   validationQueued: boolean;
 }
 
@@ -285,7 +295,7 @@ function stableStateValue(value: unknown, seen = new WeakSet<object>()): StableS
 function textWithoutExcluded(element: HTMLElement, excluded?: HTMLElement): string | null {
   let text = "";
   const visit = (node: Node): void => {
-    if (node === excluded) return;
+    if (node === excluded || isDeletePreview(node)) return;
     if (node.nodeType === node.TEXT_NODE) {
       text += node.nodeValue ?? "";
       return;
@@ -300,7 +310,8 @@ function renderedInstanceState(doc: Document, excluded?: HTMLElement): unknown[]
   try {
     return Array.from(doc.querySelectorAll<HTMLElement>("[data-cid][data-src]"))
       // A wrapper is the preview's own element; the agent's version carries different tags.
-      .filter((element) => element !== excluded && !excluded?.contains(element) && !isWrapperElement(element))
+      .filter((element) => element !== excluded && !excluded?.contains(element) && !isWrapperElement(element)
+        && !element.closest(`[${DELETE_PREVIEW_ATTR}]`))
       .map((element) => ({
         tag: element.tagName.toLowerCase(),
         cid: element.getAttribute("data-cid"),
@@ -377,15 +388,18 @@ export function createStructuralMove(
 ): StructuralMove | null {
   const legality = getStructuralMoveLegality(element, destination);
   if (!legality.valid) return null;
-  const { sourceParent: sourceParentElement, destinationParent, before: beforeElement } = legality;
+  const { sourceParent: sourceParentElement, destinationParent } = legality;
+  // A hidden element is already gone from the agent's point of view, so it is never the anchor.
+  // SAFETY: the next element sibling of an HTMLElement anchor in an HTML parent is an HTMLElement.
+  const beforeElement = shownElementFrom(legality.before) as HTMLElement | null;
 
   const target = captureRenderedInstance(element);
   const sourceParent = captureRenderedInstance(sourceParentElement);
   const parent = captureRenderedInstance(destinationParent);
   const before = beforeElement ? captureRenderedInstance(beforeElement) : null;
   if (!target || !sourceParent || !parent || (beforeElement && !before)) return null;
-  const sourceChildren = Array.from(sourceParentElement.children);
-  const destinationChildren = Array.from(destinationParent.children);
+  const sourceChildren = Array.from(sourceParentElement.children).filter((child) => !isDeletePreview(child));
+  const destinationChildren = Array.from(destinationParent.children).filter((child) => !isDeletePreview(child));
   const fromIndex = sourceChildren.indexOf(element);
   const beforeIndex = beforeElement ? destinationChildren.indexOf(beforeElement) : destinationChildren.length;
   if (fromIndex < 0 || beforeIndex < 0) return null;
@@ -530,6 +544,7 @@ function getDocumentState(doc: Document): DocumentProjectionState {
     snapshot: [],
     snapshotKey: null,
     observer: null,
+    hiddenObserver: null,
     validationQueued: false,
   };
   documentStates.set(doc, state);
@@ -537,12 +552,19 @@ function getDocumentState(doc: Document): DocumentProjectionState {
   return state;
 }
 
-function installDocumentObserver(doc: Document, state: DocumentProjectionState): void {
+function observerFor(doc: Document): typeof MutationObserver | undefined {
   // SAFETY: attaches are read from the document's own realm so cross-origin frames use their own MutationObserver.
   const viewWithObserver = doc.defaultView as ((Window & { MutationObserver?: typeof MutationObserver }) | null | undefined);
-  const Observer = viewWithObserver?.MutationObserver
-    ?? (typeof MutationObserver !== "undefined" ? MutationObserver : undefined);
+  return viewWithObserver?.MutationObserver ?? (typeof MutationObserver !== "undefined" ? MutationObserver : undefined);
+}
+
+function installDocumentObserver(doc: Document, state: DocumentProjectionState): void {
+  const Observer = observerFor(doc);
   if (!Observer || !doc.documentElement) return;
+  // A replay hides its elements again before this runs, so its own writes find nothing revealed.
+  state.hiddenObserver = new Observer(() => {
+    if (hasRevealedDelete(state)) scheduleValidation(doc, state);
+  });
   state.observer = new Observer(() => scheduleValidation(doc, state));
   state.observer.observe(doc.documentElement, {
     childList: true,
@@ -553,11 +575,31 @@ function installDocumentObserver(doc: Document, state: DocumentProjectionState):
   });
 }
 
-function hasUnresolvedAppliedChange(state: DocumentProjectionState): boolean {
+/** A delete whose element the page replaced or restyled must be hidden again. */
+function hasRevealedDelete(state: DocumentProjectionState): boolean {
+  for (const local of state.applied.values()) {
+    if (local.kind === "delete" && !isStillHidden(local.preview)) return true;
+  }
+  return false;
+}
+
+/** An unresolved change may resolve now. */
+function needsReplay(state: DocumentProjectionState): boolean {
   for (const local of state.applied.values()) {
     if (local.kind === "unresolved") return true;
   }
-  return false;
+  return hasRevealedDelete(state);
+}
+
+/** Only the hidden elements themselves are watched, so the page's other style writes cost nothing. */
+function watchHiddenElements(state: DocumentProjectionState): void {
+  const observer = state.hiddenObserver;
+  if (!observer) return;
+  observer.disconnect();
+  for (const local of state.applied.values()) {
+    if (local.kind !== "delete") continue;
+    observer.observe(local.preview.element, { attributes: true, attributeFilter: ["style", DELETE_PREVIEW_ATTR] });
+  }
 }
 
 function scheduleValidation(doc: Document, state: DocumentProjectionState): void {
@@ -566,7 +608,7 @@ function scheduleValidation(doc: Document, state: DocumentProjectionState): void
   queueMicrotask(() => {
     state.validationQueued = false;
     // Retry unresolved records when the tree changes so a late-mounting renderer converges without another controller message.
-    if (hasUnresolvedAppliedChange(state)) {
+    if (needsReplay(state)) {
       rebuildForSnapshot(doc, state, state.snapshot, false);
       // The replay is synchronous, so discarding its records only drops the replay's own mutations.
       state.observer?.takeRecords();
@@ -618,8 +660,9 @@ function restoreWrap(local: AppliedWrap): void {
 }
 
 /**
- * An overridden move or delete belongs to the page now, so it is left alone. A wrapper is always the inspector's own
- * element: it is dissolved even when the page changed what is inside it, and an overridden wrap is not applied again.
+ * An overridden move belongs to the page now, so it is left alone. A wrapper is always the inspector's own element: it
+ * is dissolved even when the page changed what is inside it, and an overridden wrap is not applied again. A delete
+ * never becomes overridden: when the page replaces its element, the replacement is hidden in turn.
  */
 function shouldRestore(local: AppliedStructuralChange): boolean {
   return local.status !== "overridden" || local.kind === "wrap";
@@ -632,8 +675,7 @@ function restoreApplied(local: AppliedStructuralChange): void {
     return;
   }
   if (local.kind === "delete") {
-    // Never reinsert a stale detached node when React already replaced our placeholder.
-    if (local.placeholder.isConnected) local.placeholder.replaceWith(local.element);
+    revealDeleted(local.preview);
     return;
   }
   if (!local.element.isConnected || !local.fromParent.isConnected) return;
@@ -685,6 +727,7 @@ function rebuildForSnapshot(
       local.expectedChildren = Array.from(local.wrapper.children).filter((child) => !child.hasAttribute(INSPECTOR_NODE_ATTR));
     }
   }
+  watchHiddenElements(state);
   if (schedulePostReplayValidation) scheduleValidation(doc, state);
 }
 
@@ -760,9 +803,7 @@ function applyChangeToDocument(doc: Document, state: DocumentProjectionState, ch
   }
 
   if (change.kind === "delete") {
-    const placeholder = doc.createComment("nudge-ui-deleted");
-    target.element.replaceWith(placeholder);
-    state.applied.set(change.id, { kind: "delete", status: "applied", element: target.element, placeholder });
+    state.applied.set(change.id, { kind: "delete", status: "applied", preview: hideForDelete(target.element, change.id) });
     state.appliedOrder.push(change.id);
     return;
   }
@@ -814,7 +855,8 @@ function applyChangeToDocument(doc: Document, state: DocumentProjectionState, ch
 function validationStatus(local: AppliedStructuralChange): StructuralProjectionStatus {
   if (local.kind === "unresolved") return local.status;
   if (local.status === "overridden") return "overridden";
-  if (local.kind === "delete") return local.placeholder.isConnected ? "applied" : "overridden";
+  // A delete the page undid is replayed, not given up: see `needsReplay`.
+  if (local.kind === "delete") return local.status;
   if (local.kind === "wrap") {
     // A drag's drop slot is the inspector's own node, not a change to what the wrapper holds.
     const children = Array.from(local.wrapper.children).filter((child) => !child.hasAttribute(INSPECTOR_NODE_ATTR));
@@ -935,6 +977,7 @@ export function resetStructuralDeleteProjection(): void {
       if (local && shouldRestore(local)) restoreApplied(local);
     }
     state.observer?.disconnect();
+    state.hiddenObserver?.disconnect();
   }
   documentStates.clear();
   reportsByDocument = new WeakMap();
@@ -956,6 +999,7 @@ export function releaseDocumentProjection(doc: Document): void {
     if (local && shouldRestore(local)) restoreApplied(local);
   }
   state.observer?.disconnect();
+  state.hiddenObserver?.disconnect();
   documentStates.delete(doc);
   reportsByDocument.delete(doc);
   notifyDiagnostics();

@@ -118,6 +118,18 @@ describe("runtime identity claims", () => {
     expect(document.querySelectorAll("li")[1]!.getAttribute("data-cid")).toBe("nudge-ui-runtime-5");
   });
 
+  it("re-attaches to the copy on screen when a responsive layout keeps a hidden copy of the same markup", () => {
+    const tile = "<a class=\"tile\"><div class=\"surface\"><div class=\"label\"><span>Photos</span></div></div></a>";
+    document.body.innerHTML = `<div class="desktop">${tile}</div><div class="mobile" hidden>${tile}</div>`;
+    const shown = document.querySelector("span")!;
+    // jsdom lays nothing out; only the copy on screen has boxes in a browser.
+    Object.defineProperty(shown, "getClientRects", { value: () => [new DOMRect(0, 0, 40, 20)] });
+
+    applyRuntimeIdentityClaims(document, [claimFor(shown, "nudge-ui-runtime-8", null)]);
+
+    expect(shown.getAttribute("data-cid")).toBe("nudge-ui-runtime-8");
+  });
+
   describe("an element the app remounts", () => {
     const prompt = (text: string, variant: string) => [
       "<main class=\"ds-a1b2c3d4e\"><section class=\"ds-k9x8w7v6u\">",
