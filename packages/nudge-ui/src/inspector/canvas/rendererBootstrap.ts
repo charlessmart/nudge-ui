@@ -480,7 +480,8 @@ function installRendererPanProxy(owner: RendererBootstrapOwner): void {
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (!ownsRendererBootstrap(owner) || isInspectorUiEvent(event)) return;
-    if (event.code === APP_INTERACTION_KEY && !event.repeat && !isEditableTarget(event.target)) sendAppInteractionModifier(true);
+    // Shift+A adds flex, so only A on its own lets the app take the pointer.
+    if (event.code === APP_INTERACTION_KEY && !event.shiftKey && !event.repeat && !isEditableTarget(event.target)) sendAppInteractionModifier(true);
     const zoomStep = canvasZoomStepForEvent(event);
     const identity = zoomStep === null ? null : getRendererIdentity();
     if (zoomStep !== null && identity) {

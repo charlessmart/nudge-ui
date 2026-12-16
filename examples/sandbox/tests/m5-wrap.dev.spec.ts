@@ -27,7 +27,7 @@ test("dev: the wrap shortcut puts two flex siblings in one wrapper that keeps th
   await expect(page.locator('[data-test="selection"]')).toHaveAttribute("data-selected-count", "2");
   const [aBefore, bBefore] = await settledBoxes(page, a, b);
 
-  await b.press("Control+Alt+KeyG");
+  await b.press("Shift+KeyA");
 
   const wrapper = container.locator(WRAPPER);
   await expect(wrapper).toHaveCount(1);
@@ -120,7 +120,7 @@ test("dev: wrapping elements that are not next to each other explains why nothin
   await expect(page.locator('[data-test="wrap-selection"]')).toBeDisabled();
   await expect(page.locator('[data-test="wrap-selection"]')).toHaveAttribute("data-rejection", "Select elements that sit next to each other to wrap them");
 
-  await c.press("Control+Alt+KeyG");
+  await c.press("Shift+KeyA");
 
   await expect(page.locator('[data-test="toast"]')).toContainText("Select elements that sit next to each other to wrap them");
   await expect(appLocator(page, WRAPPER)).toHaveCount(0);
@@ -139,7 +139,7 @@ test("dev: an element dragged into a new wrapper stays there and is handed off a
   const c = appLocator(page, '[data-test="flex-child-c"]');
   await a.click();
   await b.click({ modifiers: ["Shift"] });
-  await b.press("Control+Alt+KeyG");
+  await b.press("Shift+KeyA");
   const wrapper = container.locator(WRAPPER);
   await expect(wrapper).toHaveCount(1);
 

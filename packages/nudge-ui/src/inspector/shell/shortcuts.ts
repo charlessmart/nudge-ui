@@ -67,12 +67,12 @@ export function isOriginalPreviewShortcut(event: KeyboardEvent): boolean {
   return !isEditableEvent(event);
 }
 
-/** ⌘⌥G (Ctrl+Alt+G elsewhere), the chord design tools use to frame a selection. */
+/** Shift+A, the key design tools use to add auto layout. */
 export function isWrapShortcut(event: KeyboardEvent): boolean {
-  if (event.repeat || event.shiftKey || !event.altKey || !(event.metaKey || event.ctrlKey)) return false;
-  return event.code === "KeyG" && !isEditableEvent(event);
+  if (event.repeat || !event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return false;
+  return event.code === "KeyA" && !isEditableEvent(event);
 }
 
 export function getWrapShortcutLabel(): string {
-  return isMacPlatform() ? "⌘⌥G" : "Ctrl+Alt+G";
+  return isMacPlatform() ? "⇧A" : "Shift+A";
 }

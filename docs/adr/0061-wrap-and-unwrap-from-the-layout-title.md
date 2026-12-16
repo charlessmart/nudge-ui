@@ -2,9 +2,9 @@
 
 Date: 2026-12-17
 Status: Proposed
-Supersedes: ADR-0058's "Add wrapper" button in the selection panel, its rule
-that removing a wrapper is not offered, and its rule that a wrapper outside a
-flex parent starts without a layout.
+Supersedes: ADR-0058's "Add wrapper" button in the selection panel, its ⌘⌥G
+shortcut, its rule that removing a wrapper is not offered, and its rule that a
+wrapper outside a flex parent starts without a layout.
 
 ## Context
 
@@ -27,12 +27,14 @@ use, works as their auto layout toggle does. On a single selected element that
 already lays out what it holds, a flex or grid container or a wrapper Nudge
 added, it shows as active, and clicking it removes that element and keeps its
 contents. Otherwise clicking it wraps the element in a new flex wrapper. A
-block container is wrapped, not removed; ⌘⌥G always wraps. The page target has
+block container is wrapped, not removed. Shift+A, the key design tools use
+for auto layout, always wraps; it replaces ADR-0058's ⌘⌥G, and holding A
+without Shift still lets the app take the pointer on the Canvas. The page target has
 no toggle.
 
 **Several selected elements get a full-width button.** With more than one
-element selected, the Layout section starts with an "Add flex wrapper" button
-that shows ⌘⌥G, since users don't expect a browser inspector to add elements.
+element selected, the Layout section starts with an "Add flex" button that
+shows Shift+A, since users don't expect a browser inspector to add elements.
 Once the wrapper exists it is selected, and the title's toggle takes over.
 
 **Every wrapper starts as flex.** A flex parent's flow still carries into it.
@@ -48,7 +50,7 @@ section is about how an element arranges its children.
 anything is committed. When they fail, the button is disabled and its tooltip
 says why, as the toast used to. A check that only fails at commit, when
 elements can't be told apart from identical ones, keeps its toast. A refused
-⌘⌥G still explains itself in a toast.
+Shift+A still explains itself in a toast.
 
 **An unwrap is a structural change.** `StructuralUnwrap` records the element,
 its parent, and each element it holds with where that element is written, as a

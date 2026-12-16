@@ -738,7 +738,8 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === APP_INTERACTION_KEY && !event.repeat && !isEditableEvent(event)) setTemporaryAppInteraction(true);
+      // Shift+A adds flex, so only A on its own lets the app take the pointer.
+      if (event.code === APP_INTERACTION_KEY && !event.shiftKey && !event.repeat && !isEditableEvent(event)) setTemporaryAppInteraction(true);
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.code === APP_INTERACTION_KEY) setTemporaryAppInteraction(false);

@@ -35,7 +35,7 @@ interface WrapSelectionActionProps {
 /**
  * The auto layout toggle on the Layout title, for a single element. On one that already lays out its contents it
  * shows as active, and clicking it removes that element and keeps what it holds; otherwise clicking wraps the element
- * in a new flex wrapper. It says up front why it can't act. The checks are cheap enough to run on every render, which
+ * in a new flex wrapper ("Add flex"). It says up front why it can't act. The checks are cheap enough to run on every render, which
  * the Layout section repeats when the page or the draft changes.
  */
 export function WrapToggle({ element }: { readonly element: HTMLElement }): ReactElement {
@@ -52,8 +52,8 @@ export function WrapToggle({ element }: { readonly element: HTMLElement }): Reac
   }
   const reason = wrapRejection([element]);
   return (
-    <Tooltip content={reason ?? "Add flex wrapper"} shortcut={reason ? undefined : getWrapShortcutLabel()}>
-      <IconButton variant="quiet" label="Add flex wrapper" disabled={reason !== null} data-test="wrap-selection"
+    <Tooltip content={reason ?? "Add flex"} shortcut={reason ? undefined : getWrapShortcutLabel()}>
+      <IconButton variant="quiet" label="Add flex" disabled={reason !== null} data-test="wrap-selection"
         data-rejection={reason ?? undefined} onClick={() => { wrapSelectedElements(); }}>
         <AutoLayoutIcon />
       </IconButton>
@@ -68,7 +68,7 @@ export function AddFlexWrapperButton({ elements }: WrapSelectionActionProps): Re
     <Tooltip content={reason ?? undefined} inactive={reason === null} triggerClassName="layout__add-flex-trigger">
       <Button className="layout__add-flex" disabled={reason !== null} data-test="wrap-selection"
         data-rejection={reason ?? undefined} onClick={() => { wrapSelectedElements(); }}>
-        Add flex wrapper
+        Add flex
         <span className="layout__add-flex-shortcut" aria-hidden="true">{getWrapShortcutLabel()}</span>
       </Button>
     </Tooltip>
