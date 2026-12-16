@@ -17,7 +17,7 @@ export interface DropGuide {
   orientation: DropLocation["orientation"];
   line: DropGuideRect;
   target: DropGuideRect;
-  /** The box the dropped element would fill, when a drag preview reflows the page around it; it replaces the line. */
+  /** The box the dropped element would fill, when a drag preview reflows the page around it; the line then runs across it. */
   slot?: DropGuideRect;
 }
 
@@ -44,6 +44,21 @@ function sameRect(left: DropGuideRect, right: DropGuideRect): boolean {
     && left.height === right.height;
 }
 
+const LINE_THICKNESS = 4;
+
+/**
+ * The insertion line drawn in the gap a drag preview opens: centred along the flow and spanning the gap across it, so
+ * it marks where the element slots in. A slot with no extent across the flow keeps the drop's own span.
+ */
+function lineAcrossSlot(drop: DropLocation, slot: DropGuideRect): DropGuideRect {
+  if (drop.orientation === "vertical") {
+    const [top, height] = slot.height > 0 ? [slot.top, slot.height] : [drop.top, drop.height];
+    return { left: slot.left + (slot.width - LINE_THICKNESS) / 2, top, width: LINE_THICKNESS, height };
+  }
+  const [left, width] = slot.width > 0 ? [slot.left, slot.width] : [drop.left, drop.width];
+  return { left, top: slot.top + (slot.height - LINE_THICKNESS) / 2, width, height: LINE_THICKNESS };
+}
+
 export function showDropGuide(owner: DropGuideOwner, document: Document, drop: DropLocation, slot?: DropGuideRect | null): void {
   const target = dropTargetRect(drop.parent);
   const slotBox = slot && (slot.width > 0 || slot.height > 0)
@@ -53,7 +68,7 @@ export function showDropGuide(owner: DropGuideOwner, document: Document, drop: D
     owner,
     document,
     orientation: drop.orientation,
-    line: { left: drop.left, top: drop.top, width: drop.width, height: drop.height },
+    line: slotBox ? lineAcrossSlot(drop, slotBox) : { left: drop.left, top: drop.top, width: drop.width, height: drop.height },
     target: { left: target.left, top: target.top, width: target.width, height: target.height },
     ...(slotBox ? { slot: slotBox } : {}),
   };

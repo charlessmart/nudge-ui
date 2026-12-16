@@ -28,9 +28,9 @@ async function reloadCanvasCard(page: import("@playwright/test").Page): Promise<
   )?.__beforeReload)).toBeUndefined();
 }
 
-/** A drag lifts its element and reflows the page around an invisible slot; that empty space is the drop cue. */
+/** A drag lifts its element and reflows the page around an invisible slot; the drop line runs across that gap. */
 function dropIndicator(page: import("@playwright/test").Page): import("@playwright/test").Locator {
-  return page.locator('[data-test="canvas-dom-drop-slot"], [data-test="canvas-dom-drop-line"]');
+  return page.locator('[data-test="canvas-dom-drop-line"]');
 }
 
 /**
@@ -167,11 +167,12 @@ async function dragIntoFlexGap(
     };
   });
   await expect(dropLine).toBeVisible();
-  const [slotBox, leftAfter, rightAfter] = await Promise.all([dropLine.boundingBox(), leftItem.boundingBox(), rightItem.boundingBox()]);
-  if (!slotBox || !leftAfter || !rightAfter) throw new Error("Expected a visible slot between the neighbours");
-  // The neighbours reflow apart and the slot sits between them.
-  expect(slotBox.x).toBeGreaterThanOrEqual(leftAfter.x + leftAfter.width - 1);
-  expect(slotBox.x + slotBox.width).toBeLessThanOrEqual(rightAfter.x + 1);
+  const [lineBox, leftAfter, rightAfter] = await Promise.all([dropLine.boundingBox(), leftItem.boundingBox(), rightItem.boundingBox()]);
+  if (!lineBox || !leftAfter || !rightAfter) throw new Error("Expected a visible drop line between the neighbours");
+  // The neighbours reflow apart and the line stands in the gap they leave.
+  await expect(dropLine).toHaveAttribute("data-orientation", "vertical");
+  expect(lineBox.x).toBeGreaterThanOrEqual(leftAfter.x + leftAfter.width - 1);
+  expect(lineBox.x + lineBox.width).toBeLessThanOrEqual(rightAfter.x + 1);
   await page.mouse.up();
   // The slot is a copy of the element, so wait for the drop to commit before reading the page.
   await expect(dropLine).toHaveCount(0);

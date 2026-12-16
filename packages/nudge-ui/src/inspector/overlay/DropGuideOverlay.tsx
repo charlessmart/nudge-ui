@@ -5,7 +5,7 @@ export interface ViewportDropGuide {
   orientation: "horizontal" | "vertical";
   line: DropGuideRect;
   target?: DropGuideRect;
-  /** Where the dropped element would sit; shown in place of the line when present. */
+  /** Where the dropped element would sit, when the page has reflowed around it; the line then runs across it. */
   slot?: DropGuideRect;
 }
 
@@ -47,15 +47,14 @@ export function DropGuideOverlay({
       ) : null}
       {guide.slot && slotClassName && slotTestId ? (
         <div className={slotClassName} data-test={slotTestId} style={fixedRect(guide.slot)} aria-hidden="true" />
-      ) : (
-        <div
-          className={lineClassName}
-          data-test={lineTestId}
-          data-orientation={guide.orientation}
-          style={fixedRect(guide.line)}
-          aria-hidden="true"
-        />
-      )}
+      ) : null}
+      <div
+        className={lineClassName}
+        data-test={lineTestId}
+        data-orientation={guide.orientation}
+        style={fixedRect(guide.line)}
+        aria-hidden="true"
+      />
     </>
   );
 }

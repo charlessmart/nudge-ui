@@ -142,8 +142,8 @@
 }
 
 /*
- * The slot a dragged element would fill. The page has already reflowed around it, so the empty space is the cue and
- * this box paints nothing; it stays mounted (and measurable) so the drop line keeps yielding to it.
+ * The slot a dragged element would fill. The page has already reflowed around it, so this box paints nothing: the
+ * drop line drawn across it marks the insertion point. It stays mounted so the slot itself remains measurable.
  */
 .canvas-dom-drop-slot {
   pointer-events: none;
