@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
-import { IconArrowUpRight, IconBrandChrome, IconBrandNpm, IconPlayerPlayFilled } from "@tabler/icons-react";
+import { createPortal } from "react-dom";
+import { IconArrowUpRight, IconBrandChrome, IconBrandNpm, IconMenu2, IconPlayerPlayFilled, IconX } from "@tabler/icons-react";
 import { FeatureGrid } from "./components/FeatureGrid";
 import { HeroDepthReveal } from "./hero-depth/HeroDepthReveal";
 import { LandingButton } from "./components/LandingButton";
@@ -272,36 +273,115 @@ function useCurrentSection(): SectionId {
   return current;
 }
 
+function NavLinks({ current, onNavigate }: { current: SectionId; onNavigate?: () => void }): ReactNode {
+  return (
+    <ul>
+      {sections.map(({ id, label }) => (
+        <li key={id}>
+          <a href={`#${id}`} aria-current={current === id ? "location" : undefined} onClick={onNavigate}>{label}</a>
+        </li>
+      ))}
+      <li>
+        <a href={githubUrl} target="_blank" rel="noreferrer" onClick={onNavigate}>
+          GitHub
+          <IconArrowUpRight className="lp-nav-external" size={14} stroke={1.6} aria-hidden="true" />
+        </a>
+      </li>
+      <li>
+        <a href={packageUrl} target="_blank" rel="noreferrer" onClick={onNavigate}>
+          v{__NUDGE_UI_VERSION__}
+          <IconArrowUpRight className="lp-nav-external" size={14} stroke={1.6} aria-hidden="true" />
+        </a>
+      </li>
+    </ul>
+  );
+}
+
 function Rail(): ReactNode {
   const current = useCurrentSection();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    closeRef.current?.focus();
+
+    const closeMenu = () => {
+      setMenuOpen(false);
+      toggleRef.current?.focus();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", onKeyDown);
+
+    // The sheet is a small-screen treatment; close it if the viewport grows past the mobile breakpoint.
+    const mobile = window.matchMedia("(max-width: 860px)");
+    const onBreakpointChange = (event: MediaQueryListEvent) => {
+      if (!event.matches) setMenuOpen(false);
+    };
+    mobile.addEventListener("change", onBreakpointChange);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+      mobile.removeEventListener("change", onBreakpointChange);
+    };
+  }, [menuOpen]);
 
   return (
-    <header className="lp-rail">
-      <a className="lp-logo" href="#top" aria-label="Nudge UI">
-        <NudgeMark />
-      </a>
-      <nav className="lp-nav" aria-label="Page">
-        <ul>
-          {sections.map(({ id, label }) => (
-            <li key={id}>
-              <a href={`#${id}`} aria-current={current === id ? "location" : undefined}>{label}</a>
-            </li>
-          ))}
-          <li>
-            <a href={githubUrl} target="_blank" rel="noreferrer">
-              GitHub
-              <IconArrowUpRight className="lp-nav-external" size={14} stroke={1.6} aria-hidden="true" />
+    <>
+      <header className="lp-rail">
+        <div className="lp-rail-bar">
+          <a className="lp-logo" href="#top" aria-label="Nudge UI">
+            <NudgeMark />
+          </a>
+          <button
+            ref={toggleRef}
+            type="button"
+            className="lp-menu-toggle"
+            aria-label="Open menu"
+            aria-expanded={menuOpen}
+            aria-controls="lp-menu"
+            onClick={() => setMenuOpen(true)}
+          >
+            <IconMenu2 size={22} stroke={1.8} aria-hidden="true" />
+          </button>
+        </div>
+        <nav className="lp-nav" aria-label="Page">
+          <NavLinks current={current} />
+        </nav>
+      </header>
+      {createPortal(
+        <div className="lp-sheet" id="lp-menu" data-open={menuOpen || undefined}>
+          <div className="lp-sheet-bar">
+            <a className="lp-logo" href="#top" aria-label="Nudge UI" onClick={() => setMenuOpen(false)}>
+              <NudgeMark />
             </a>
-          </li>
-          <li>
-            <a href={packageUrl} target="_blank" rel="noreferrer">
-              v{__NUDGE_UI_VERSION__}
-              <IconArrowUpRight className="lp-nav-external" size={14} stroke={1.6} aria-hidden="true" />
-            </a>
-          </li>
-        </ul>
-      </nav>
-    </header>
+            <button
+              ref={closeRef}
+              type="button"
+              className="lp-menu-toggle"
+              aria-label="Close menu"
+              onClick={() => {
+                setMenuOpen(false);
+                toggleRef.current?.focus();
+              }}
+            >
+              <IconX size={22} stroke={1.8} aria-hidden="true" />
+            </button>
+          </div>
+          <nav className="lp-sheet-nav" aria-label="Page">
+            <NavLinks current={current} onNavigate={() => setMenuOpen(false)} />
+          </nav>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 
