@@ -25,7 +25,7 @@ function sourceBytes(): Record<string, string> {
 
 async function inspectorReady(page: Page, path = "/"): Promise<Frame> {
   await page.goto(path);
-  await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible({ timeout: 45_000 });
   await expect.poll(() => page.frames().find((frame) => frame !== page.mainFrame()
     && frame.url().startsWith("http")

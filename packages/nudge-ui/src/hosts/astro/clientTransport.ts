@@ -1,4 +1,5 @@
 import { createReservedRoutes } from "../../project/routes.ts";
+import { createSourceRevision, watchSourceRevision } from "../../project/sourceRevision.ts";
 import {
   createNudgeUiClientManifest,
   type NudgeUiClientManifest,
@@ -27,9 +28,12 @@ export function createAstroClientTransportPlugin(): Plugin {
     enforce: "pre",
     apply: "serve",
     configureServer(server) {
+      const sourceRevision = createSourceRevision(() => server.config.root);
+      watchSourceRevision(server.watcher, sourceRevision);
       const reservedRoutes = createReservedRoutes({
         root: () => server.config.root,
         manifest: () => createManifest(server),
+        sourceRevision: () => sourceRevision.value(),
       });
       server.middlewares.use((request, response, next) => {
         void reservedRoutes(request, response)

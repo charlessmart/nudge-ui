@@ -26,7 +26,7 @@ type ApplicationSurface = Page | Frame;
 
 export async function openEditor(page: Page, path: string): Promise<FrameLocator> {
   await page.goto(path);
-  await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
   const app = page.frameLocator('[data-test^="canvas-card-iframe-"]').first();
   await expect(app.locator("body")).toBeVisible();
   return app;

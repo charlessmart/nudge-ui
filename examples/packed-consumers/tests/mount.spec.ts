@@ -30,7 +30,7 @@ test(`${adapter}: the packed Adapter mounts the versioned browser bridge`, async
 
   await page.goto(url);
   try {
-    await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+    await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
     await expect.poll(() => page.evaluate(() => {
       const host = document.getElementById("nudge-ui-root");
       const bridge = (window as NudgeUiWindow).__nudgeUi;

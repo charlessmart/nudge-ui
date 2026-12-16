@@ -69,7 +69,7 @@ test("loads the inspector only when a visitor opens Nudge", async ({ page }) => 
   expect(inspectorRequests).toEqual([]);
 
   await page.locator("section#top").getByRole("button", { name: "Try it here" }).click();
-  await expect.poll(() => new URL(page.url()).searchParams.getAll("nudge-ui")).toContain("editor");
+  await expect.poll(() => new URL(page.url()).searchParams.getAll("nudge-ui")).toContain("on");
   await expect.poll(() => inspectorRequests.length).toBeGreaterThan(0);
 });
 
@@ -77,7 +77,7 @@ test("opens the restricted demo in the shared iframe editor from Try it here", a
   await page.goto("/");
   await page.locator("section#top").getByRole("button", { name: "Try it here" }).click();
 
-  await expect.poll(() => new URL(page.url()).searchParams.getAll("nudge-ui")).toContain("editor");
+  await expect.poll(() => new URL(page.url()).searchParams.getAll("nudge-ui")).toContain("on");
   await expect(page.locator("html")).toHaveAttribute("data-nudge-ui-editor", "");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
   const inspectorHost = page.locator("#nudge-ui-root");
@@ -98,7 +98,7 @@ test("opens the restricted demo in the shared iframe editor from Try it here", a
   const app = appFrame.contentFrame();
   await expect(page.getByRole("heading", { name: "Nudge is a design panel for your codebase" })).toHaveCount(0);
   await expect(app.getByRole("heading", { name: "Nudge is a design panel for your codebase" })).toBeVisible();
-  await expect.poll(async () => (await appFrame.getAttribute("src")) ?? "").not.toContain("nudge-ui=editor");
+  await expect.poll(async () => (await appFrame.getAttribute("src")) ?? "").not.toContain("nudge-ui=");
   const sources = await frames.evaluateAll((elements) => elements.map((element) => (
     (element as HTMLIFrameElement).src
   )));
@@ -147,7 +147,7 @@ test("opens the restricted demo in the shared iframe editor from Try it here", a
 });
 
 test("opens a refreshed editor collapsed until the page asks for the panel", async ({ page }) => {
-  await page.goto("/?nudge-ui=editor");
+  await page.goto("/?nudge-ui=on");
   const inspectorHost = page.locator("#nudge-ui-root");
   await expect.poll(() => inspectorHost.evaluate((host) => host.shadowRoot !== null)).toBe(true);
   await expect.poll(() => panelOpen(inspectorHost)).toBe("false");
@@ -156,7 +156,7 @@ test("opens a refreshed editor collapsed until the page asks for the panel", asy
   const app = inspectorHost.locator("iframe[data-nudge-ui-canvas-renderer]").first().contentFrame();
   await app.locator("section#top").getByRole("button", { name: "Try it here" }).click();
   await expect.poll(() => panelOpen(inspectorHost)).toBe("true");
-  expect(new URL(page.url()).searchParams.getAll("nudge-ui")).toEqual(["editor"]);
+  expect(new URL(page.url()).searchParams.getAll("nudge-ui")).toEqual(["on"]);
 });
 
 test("does not undo the seeded landing versions", async ({ page }) => {
@@ -219,7 +219,7 @@ test("opens the editor from an explicit direct application view", async ({ page 
       state: url.searchParams.get("state"),
       hash: url.hash,
     };
-  }).toEqual({ direct: null, editor: "editor", state: "one", hash: "#features" });
+  }).toEqual({ direct: null, editor: "on", state: "one", hash: "#features" });
   await expect(page.locator("html")).toHaveAttribute("data-nudge-ui-editor", "");
   await expect.poll(() => panelOpen(page.locator("#nudge-ui-root"))).toBe("true");
 });

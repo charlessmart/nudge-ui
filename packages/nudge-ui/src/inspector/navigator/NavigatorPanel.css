@@ -43,7 +43,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: var(--control-height-small);
+  /* As tall as a Styles section title, so the first heading sits at the same height on every tab. */
+  min-height: var(--control-height-large);
   padding-left: var(--space-8);
 }
 

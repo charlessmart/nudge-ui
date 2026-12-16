@@ -2,6 +2,8 @@
 export const NUDGE_FLOWS_DIRECTORY = "nudge/flows";
 /** What the browser last saw when it replayed each state; agents read this to repair a recipe. */
 export const NUDGE_FLOWS_STATUS_FILE = ".nudge/flows-status.json";
+/** Where the Canvas keeps a static capture of each flow state, as `<flowId>/<stateId>.html` beside its metadata. */
+export const NUDGE_FLOWS_SNAPSHOT_DIRECTORY = ".nudge/flows-snapshots";
 /** Marks a frame's `window.name` as carrying a scenario. Spelled out again in the serialized head script. */
 export const FLOW_SCENARIO_NAME_PREFIX = "nudge-ui-flow-state:";
 
@@ -102,11 +104,29 @@ export interface FlowStateStatus {
   readonly heldConnections?: readonly string[];
 }
 
+/** What a stored snapshot of one state was captured from, so the Canvas can tell when it is out of date. */
+export interface FlowSnapshotMetadata {
+  readonly flowId: string;
+  readonly stateId: string;
+  /** `flowRecipeHash` of the recipe the capture replayed. */
+  readonly recipe: string;
+  /** The host's source revision when the capture started. */
+  readonly sourceRevision: string;
+  readonly capturedAt: number;
+  /** False when the replay failed and the snapshot shows where the page ended up instead. */
+  readonly ok: boolean;
+  readonly viewport?: { readonly width: number; readonly height: number };
+}
+
 export interface FlowsResponse {
   readonly flows: readonly FlowDefinition[];
   /** Files that could not be used, so the panel and the agent can see why. */
   readonly errors: readonly { readonly file: string; readonly message: string }[];
   readonly status: readonly FlowStateStatus[];
+  /** Stored snapshots of the flows' states. Absent from hosts older than ADR-0057. */
+  readonly snapshots?: readonly FlowSnapshotMetadata[];
+  /** Changes whenever the host sees application source change; absent when the host cannot tell. */
+  readonly sourceRevision?: string;
 }
 
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -322,4 +342,39 @@ export function pruneFlowStatus(status: readonly FlowStateStatus[], flows: reado
 
 export function flowScenarioName(scenario: FlowScenario): string {
   return `${FLOW_SCENARIO_NAME_PREFIX}${JSON.stringify(scenario)}`;
+}
+
+/** Flow and state ids are safe path segments, which is what lets a snapshot be stored by them. */
+export function isFlowId(value: unknown): value is string {
+  return typeof value === "string" && ID.test(value);
+}
+
+/** Accepts snapshot metadata read from disk or posted by the browser. */
+export function parseFlowSnapshotMetadata(value: unknown): FlowSnapshotMetadata | null {
+  if (!isRecord(value)) return null;
+  const { flowId, stateId, recipe, sourceRevision, capturedAt, ok, viewport } = value;
+  if (!isFlowId(flowId) || !isFlowId(stateId)) return null;
+  if (typeof recipe !== "string" || recipe.length === 0 || recipe.length > 128) return null;
+  if (typeof sourceRevision !== "string" || sourceRevision.length > 256) return null;
+  if (typeof capturedAt !== "number" || !Number.isFinite(capturedAt) || typeof ok !== "boolean") return null;
+  const size = isRecord(viewport) && typeof viewport.width === "number" && typeof viewport.height === "number"
+    && viewport.width > 0 && viewport.height > 0 ? { width: viewport.width, height: viewport.height } : undefined;
+  return { flowId, stateId, recipe, sourceRevision, capturedAt, ok, ...(size ? { viewport: size } : {}) };
+}
+
+/**
+ * A short stable fingerprint of what a state's replay depends on: its route, expected route, scenario and steps.
+ * FNV-1a over the JSON, twice with different seeds, so it is synchronous and identical in the browser and in Node.
+ */
+export function flowRecipeHash(recipe: Pick<FlowState, "route" | "expectRoute" | "steps"> & { readonly scenario: FlowScenario }): string {
+  const text = JSON.stringify([recipe.route, recipe.expectRoute ?? null, recipe.scenario, recipe.steps ?? []]);
+  const hash = (seed: number): string => {
+    let value = seed >>> 0;
+    for (let index = 0; index < text.length; index += 1) {
+      value ^= text.charCodeAt(index);
+      value = Math.imul(value, 0x01000193) >>> 0;
+    }
+    return value.toString(16).padStart(8, "0");
+  };
+  return `${hash(0x811c9dc5)}${hash(0x01000193)}`;
 }

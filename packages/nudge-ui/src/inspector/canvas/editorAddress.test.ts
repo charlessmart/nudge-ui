@@ -8,7 +8,7 @@ describe("mirrorEditorAddress", () => {
   it("puts a same-origin page in the address bar as an editor URL", () => {
     const replaceState = vi.spyOn(window.history, "replaceState");
     mirrorEditorAddress(`${window.location.origin}/playground`);
-    expect(replaceState).toHaveBeenCalledWith(window.history.state, "", `${window.location.origin}/playground?nudge-ui=editor`);
+    expect(replaceState).toHaveBeenCalledWith(window.history.state, "", `${window.location.origin}/playground?nudge-ui=on`);
   });
 
   it("skips a page captured on another origin, such as a previous dev port", () => {

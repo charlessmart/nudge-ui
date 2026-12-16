@@ -78,6 +78,11 @@ export interface ReservedRouteOptions {
   reload?: ReloadStream;
   /** Replaces the packaged client bundle. */
   clientPath?: string;
+  /**
+   * Changes whenever the host sees application source change, so flow snapshots taken before it count as out of date.
+   * Hosts that cannot tell omit it, and only a changed recipe makes a snapshot stale.
+   */
+  sourceRevision?(): string;
 }
 
 /**
@@ -95,13 +100,17 @@ export function createReservedRoutes(
     const root = options.root();
     const requestUrl = request.url ?? "/";
     const transformHtml = options.transformHtml;
+    const sourceRevision = options.sourceRevision?.bind(options);
     if (await handleHtmlArtifactRequest(
       request,
       response,
       root,
       transformHtml ? (html) => transformHtml(requestUrl, html) : undefined,
     )) return true;
-    if (await handleFlowsRequest(request, response, root)) return true;
+    if (await handleFlowsRequest(request, response, root, {
+      ...(sourceRevision ? { sourceRevision } : {}),
+      ...(transformHtml ? { transformHtml: (html: string) => transformHtml(requestUrl, html) } : {}),
+    })) return true;
     if (options.library?.() && await handleLibraryVisibilityRequest(request, response, root)) return true;
 
     const pathname = new URL(requestUrl, "http://nudge-ui.local").pathname;

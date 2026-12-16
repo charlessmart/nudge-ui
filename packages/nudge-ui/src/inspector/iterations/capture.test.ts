@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { captureHtmlIteration } from "./capture.ts";
 
 describe("HTML iteration capture", () => {
@@ -57,4 +57,52 @@ describe("HTML iteration capture", () => {
     frame.remove();
   });
 
+  it("keeps identity attributes and leaves pending edits out of a flow snapshot, so previews project onto it live", async () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const doc = frame.contentDocument!;
+    doc.open();
+    doc.write(`<html><head><style>.card { color: black; }</style>
+      <style id="nudge-ui-styles" data-nudge-ui="managed">[data-cid="card-1"] { color: purple; }</style>
+      <style data-nudge-ui="interaction-preview">.card { outline: 1px solid red; }</style>
+    </head><body><section class="card" data-cid="card-1" data-src="src/Card.tsx:4:7" data-cprops='{"tone":"info"}' style="background: url(/bg.png)">Card</section>
+      <img src="/logo.png"></body></html>`);
+    doc.close();
+    const fetch = vi.fn(async () => new Response("x"));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const html = await captureHtmlIteration(frame, { inlineAssets: false, keepManagedStyles: false });
+      const snapshot = new DOMParser().parseFromString(html, "text/html");
+      const card = snapshot.querySelector<HTMLElement>("section")!;
+      expect(card.getAttribute("data-cid")).toBe("card-1");
+      expect(card.getAttribute("data-src")).toBe("src/Card.tsx:4:7");
+      expect(card.getAttribute("data-cprops")).toBe('{"tone":"info"}');
+      // Pending edits are not baked in: the renderer in the snapshot projects them like in any frame.
+      expect(html).not.toContain("purple");
+      expect(html).not.toContain("outline");
+      expect(html).toContain("color: black");
+      // Assets stay on the dev server instead of being embedded, and nothing was fetched to embed them.
+      expect(snapshot.querySelector("img")!.getAttribute("src")).toMatch(/\/logo\.png$/);
+      expect(card.getAttribute("style")).toContain("bg.png");
+      expect(html).not.toContain("data:");
+      expect(fetch).not.toHaveBeenCalled();
+
+      // The managed stylesheet's selectors target the identity attributes, so a pending edit reaches the snapshot.
+      const view = document.createElement("iframe");
+      document.body.append(view);
+      const shown = view.contentDocument!;
+      shown.open();
+      shown.write(html);
+      shown.close();
+      const managed = shown.createElement("style");
+      managed.id = "nudge-ui-styles";
+      managed.textContent = '[data-cid="card-1"] { color: rgb(1, 2, 3); }';
+      shown.head.append(managed);
+      expect(view.contentWindow!.getComputedStyle(shown.querySelector("section")!).color).toBe("rgb(1, 2, 3)");
+      view.remove();
+    } finally {
+      vi.unstubAllGlobals();
+      frame.remove();
+    }
+  });
 });

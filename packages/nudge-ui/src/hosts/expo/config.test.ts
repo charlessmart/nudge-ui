@@ -131,7 +131,7 @@ describe("withNudgeUi for Expo", () => {
     expect(manifest.runtime.framework).toBe("React Native");
     expect(manifest.runtime.componentContracts.map((contract) => contract.name)).toContain("RideCard");
 
-    const editor = await fetch(`${origin}/rides?nudge-ui=editor`, { headers: { accept: "text/html" } });
+    const editor = await fetch(`${origin}/rides?nudge-ui=on`, { headers: { accept: "text/html" } });
     expect(await editor.text()).toContain("data-nudge-ui-editor");
 
     expect(await (await fetch(`${origin}/index.bundle?platform=web`)).text()).toBe("metro");

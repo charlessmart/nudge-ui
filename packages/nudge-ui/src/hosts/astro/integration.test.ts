@@ -101,7 +101,7 @@ describe("nudgeUiAstro", () => {
 
     body = "";
     middleware?.({
-      url: "/about?lang=en&nudge-ui=editor",
+      url: "/about?lang=en&nudge-ui=on",
       method: "GET",
       headers: { accept: "text/html" },
     }, response, vi.fn());

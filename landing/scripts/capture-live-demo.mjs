@@ -44,7 +44,7 @@ const origin = await new Promise((done, fail) => {
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport, deviceScaleFactor: 1 });
-  await page.goto(new URL("?nudge-ui=editor", origin).href);
+  await page.goto(new URL("?nudge-ui=on", origin).href);
   const shadow = page.locator("#nudge-ui-root");
   const app = page.frameLocator("iframe.canvas-card__iframe").first();
   await shadow.locator(".panel").waitFor();

@@ -4,7 +4,7 @@ test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 async function openPreview(page: Page): Promise<Frame> {
   await page.goto("/");
-  await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
   await expect(page.locator('[data-test^="canvas-card-iframe-"]')).toHaveCount(1);
   await expect.poll(() => page.frames().find((frame) => frame !== page.mainFrame()
     && frame.url().startsWith("http")

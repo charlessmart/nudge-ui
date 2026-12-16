@@ -1,4 +1,5 @@
 import { createReservedRoutes } from "../../project/routes.ts";
+import { createSourceRevision, watchSourceRevision } from "../../project/sourceRevision.ts";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import {
@@ -768,11 +769,14 @@ export function createVitePlugins(
       server.watcher?.on("add", refreshSheets);
       server.watcher?.on("unlink", refreshSheets);
       server.httpServer?.once("close", () => framework?.dispose());
+      const sourceRevision = createSourceRevision(() => root);
+      watchSourceRevision(server.watcher, sourceRevision);
       const reservedRoutes = createReservedRoutes({
         root: () => root ?? process.cwd(),
         manifest: buildClientManifest,
         transformHtml: (url, html) => server.transformIndexHtml(url, html),
         library: componentSheetEnabled,
+        sourceRevision: () => sourceRevision.value(),
       });
       server.middlewares?.use(async (request, response, next) => {
         try {

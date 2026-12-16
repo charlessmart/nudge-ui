@@ -11,6 +11,7 @@ import { isCanvasRenderer } from "./canvas/roleDetection.ts";
 import {
   hasNudgeUiDirectTabIntent,
   hasNudgeUiForcedTabIntent,
+  isCapturedDocumentPath,
   readNudgeUiQuerySwitch,
   rememberNudgeUiTabSwitch,
   resolveNudgeUiClientEntry,
@@ -30,7 +31,9 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
   const editorDocument = document.documentElement.hasAttribute("data-nudge-ui-editor");
   const canvasRenderer = isCanvasRenderer();
   const urlSwitch = readNudgeUiQuerySwitch(window.location.href);
-  if (urlSwitch) rememberNudgeUiTabSwitch(urlSwitch);
+  // Only the editor document proves that the host honored `?nudge-ui=on`; a plain document with that marker
+  // must not remember it, or every later navigation would try the same unsupported URL.
+  if (urlSwitch === "off" || (urlSwitch === "on" && editorDocument)) rememberNudgeUiTabSwitch(urlSwitch);
   const entry = resolveNudgeUiClientEntry(window.location.href, {
     editorDocument,
     canvasRenderer,
@@ -41,7 +44,7 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
   const manifestUrl = script?.dataset.nudgeUiManifest ?? DEFAULT_MANIFEST_PATH;
   if (entry.kind === "direct") {
     // A direct page keeps one Nudge button. Artifact captures render inside a Canvas frame and must stay untouched.
-    if (!window.location.pathname.startsWith(`${NUDGE_UI_ARTIFACTS_PATH}/`)) mountClosedNudge();
+    if (!isCapturedDocumentPath(window.location.pathname)) mountClosedNudge();
     return;
   }
   if (entry.kind === "automated") {
@@ -49,9 +52,11 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
       window.location.replace(entry.href);
       return;
     }
+    // Automated browsers start on the plain app too; the floating button and ?nudge-ui=on still open the editor.
+    if (!isCapturedDocumentPath(window.location.pathname)) mountClosedNudge();
     console.info(
       "[nudge-ui] Automated browser detected; the inspector is off. "
-        + "Add ?nudge-ui=on to the URL or start the dev server with NUDGE_UI=1 to use it.",
+        + "Use the Nudge button, add ?nudge-ui=on to the URL, or start the dev server with NUDGE_UI=1.",
     );
     return;
   }

@@ -58,3 +58,6 @@ ADRs capture the architectural decisions made on the Design Tool project. Each A
 - [ADR-0052: Expo web host Adapter](./0052-expo-web-host-adapter.md)
 - [ADR-0053: Editable inline styles with source provenance](./0053-editable-inline-styles.md) (supersedes ADR-0036's rule that managed declarations are never `!important` and that inline-style conflicts remain reported conflicts)
 - [ADR-0054: The tab in use owns the workspace](./0054-the-tab-in-use-owns-the-workspace.md)
+- [ADR-0055: Drafts follow same-document navigation](./0055-drafts-follow-same-document-navigation.md) (supersedes ADR-0030's rule that navigating a frame always switches it to the destination page's draft)
+- [ADR-0056: Previews follow page state and outrank important page rules](./0056-previews-follow-page-state-and-important-rules.md) (supersedes ADR-0036's rule that `!important` page rules do not compete and that the boost is computed only at projection)
+- [ADR-0057: Flow states show as snapshots until you use them](./0057-flow-states-show-as-snapshots.md) (supersedes ADR-0047's one live frame per state, its steps running after each frame's handshake, and its consequence that every state is a live application instance)

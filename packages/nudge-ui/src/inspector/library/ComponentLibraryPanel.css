@@ -8,7 +8,7 @@
 
 .component-library__search {
   position: relative;
-  padding: var(--space-12) var(--space-8) var(--space-8);
+  padding: var(--space-16) var(--space-8) var(--space-8);
 }
 
 .component-library__search .text-input {

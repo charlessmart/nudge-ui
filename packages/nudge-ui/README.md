@@ -20,7 +20,8 @@ npm create nudge-ui@latest
 
 The initializer installs `nudge-ui`, configures your framework, and offers to
 connect a coding agent. Start your app with its usual development command and
-open the local URL to use the editor.
+open the local URL. Nudge starts closed: click the floating Nudge button in the
+top-right corner, or add `?nudge-ui=on`, to open the editor.
 
 Requires Node.js 20 or later. Your framework or build tool may require a newer
 version. Supported host versions are Vite 5+, Next.js 15.3–16.x, Astro 5+, and
@@ -161,17 +162,20 @@ changes. Dot-prefixed files and directories, including `.env`, are not served.
 
 ## Development and automated tests
 
-Nudge is enabled by default in development. Standard production builds exclude
-the inspector bootstrap, identity attributes, and token data.
+Nudge is installed in development by default, but the editor starts closed.
+Standard production builds exclude the inspector bootstrap, identity attributes,
+and token data.
 
+- **Open the editor:** Click the floating Nudge button, or add `?nudge-ui=on` to
+  the URL. The editor keeps the app's path, query, and hash.
 - **Disable for one tab:** Add `?nudge-ui=off`. The setting persists as you
-  navigate in that tab. Add `?nudge-ui=on` to enable it again.
+  navigate in that tab and cancels a tab that opened the editor.
 - **Disable for one server run:** Start the server with `NUDGE_UI=0`, for example
   `NUDGE_UI=0 npm run dev`.
 - **Disable in framework configuration:** Pass `enabled: false`, for example
   `withNudgeUi(config, { enabled: false })` or `nudgeUiAstro({ enabled: false })`.
 
-Automated browsers with `navigator.webdriver` enabled get the plain app by
+Automated browsers with `navigator.webdriver` enabled also get the plain app by
 default. To test the editor, add `?nudge-ui=on` to the first URL or start the
 development server with `NUDGE_UI=1`.
 

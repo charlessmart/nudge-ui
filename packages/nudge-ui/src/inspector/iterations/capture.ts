@@ -2,7 +2,26 @@ import type { CanvasFrame } from "../canvas/canvasFrame.ts";
 import { HTML_ARTIFACT_REVISION_ATTRIBUTE } from "../../transport/artifacts.ts";
 import { FRAME_SCROLLBAR_STYLE_ID } from "../canvas/frameScrollbarStyles.ts";
 
-export async function captureHtmlIteration(frame: CanvasFrame): Promise<string> {
+export interface HtmlCaptureOptions {
+  /**
+   * Embeds images, fonts and other `url()` assets as data URLs so the copy stands alone. Flow snapshots are only ever
+   * shown by the same dev server, so they keep absolute URLs instead: smaller files, and assets the browser has cached.
+   */
+  readonly inlineAssets?: boolean;
+  /**
+   * Keeps Nudge's managed preview stylesheet as plain CSS, which makes pending edits part of an unlinked frame's base.
+   * A flow snapshot drops it instead: the edits stay pending and are projected onto the snapshot like any frame.
+   */
+  readonly keepManagedStyles?: boolean;
+}
+
+/**
+ * Copies a rendered document as static HTML: no scripts, inert links and forms, live CSSOM written out in cascade order.
+ * Identity attributes such as `data-cid` and `data-src` are kept, which is what lets a copy be inspected and previewed.
+ */
+export async function captureHtmlIteration(frame: CanvasFrame, options: HtmlCaptureOptions = {}): Promise<string> {
+  const inline = options.inlineAssets !== false;
+  const keepManaged = options.keepManagedStyles !== false;
   const source = frame.contentDocument;
   const view = frame.contentWindow;
   if (!source || !view?.document.documentElement) throw new Error("The frame is not ready to capture.");
@@ -42,9 +61,9 @@ export async function captureHtmlIteration(frame: CanvasFrame): Promise<string> 
       } catch { /* Tainted canvases remain empty. */ }
     }
     // Keep authored inline values (percentages, variables, calc) instead of computed dimensions.
-    const inline = captured.getAttribute("style");
-    if (inline) {
-      inlineStyles.set(captured, resolveCssUrls(inline, source.baseURI, assets).then((resolved) => {
+    const authored = captured.getAttribute("style");
+    if (authored) {
+      inlineStyles.set(captured, resolveCssUrls(authored, source.baseURI, assets, inline).then((resolved) => {
         captured.setAttribute("style", resolved);
       }));
     }
@@ -66,12 +85,12 @@ export async function captureHtmlIteration(frame: CanvasFrame): Promise<string> 
   });
   const images = [...copy.querySelectorAll("img")].map(async (image) => {
     const url = image.getAttribute("src");
-    if (url) image.src = await inlineAsset(url, base.href, assets);
+    if (url) image.src = await inlineAsset(url, base.href, assets, inline);
   });
   await Promise.all([
     ...inlineStyles.values(),
     ...images,
-    captureStylesheets(source, copy, sourceElements, copiedElements, assets, inlineStyles),
+    captureStylesheets(source, copy, sourceElements, copiedElements, assets, inlineStyles, inline, keepManaged),
   ]);
   return `<!doctype html>\n${copy.outerHTML}`;
 }
@@ -84,6 +103,8 @@ async function captureStylesheets(
   copiedElements: Element[],
   assets: Map<string, Promise<string>>,
   inlineStyles: ReadonlyMap<Element, Promise<void>>,
+  inline: boolean,
+  keepManaged: boolean,
 ): Promise<void> {
   // Each sheet replaces only its own node, so the sheets are fetched and resolved concurrently.
   const owned = [...document.styleSheets].map(async (sheet) => {
@@ -93,7 +114,9 @@ async function captureStylesheets(
     const index = sourceNode ? sourceElements.indexOf(sourceNode as Element) : -1;
     const copiedNode = index >= 0 ? copiedElements[index] : undefined;
     if (!copiedNode?.parentNode) return;
-    if (sheet.disabled) {
+    // Without managed styles, every stylesheet the inspector owns goes: its previews are projected again on load.
+    // SAFETY: an element node is checked before it is read as one.
+    if (sheet.disabled || (!keepManaged && copiedNode.nodeType === 1 && (copiedNode as Element).hasAttribute("data-nudge-ui"))) {
       copiedNode.remove();
       return;
     }
@@ -113,7 +136,7 @@ async function captureStylesheets(
     }
     const style = document.createElement("style");
     const [text] = await Promise.all([
-      resolveCssUrls(css, sheet.href ?? document.baseURI, assets),
+      resolveCssUrls(css, sheet.href ?? document.baseURI, assets, inline),
       inlineStyles.get(copiedNode),
     ]);
     for (const attribute of [...copiedNode.attributes]) {
@@ -135,25 +158,25 @@ async function captureStylesheets(
     const style = document.createElement("style");
     (copy.querySelector("head") ?? copy).append(style);
     style.textContent = await resolveCssUrls(
-      [...sheet.cssRules].map((rule) => rule.cssText).join("\n"), document.baseURI, assets,
+      [...sheet.cssRules].map((rule) => rule.cssText).join("\n"), document.baseURI, assets, inline,
     );
   });
   await Promise.all([...owned, ...adopted]);
 }
 
-async function resolveCssUrls(css: string, base: string, assets: Map<string, Promise<string>>): Promise<string> {
+async function resolveCssUrls(css: string, base: string, assets: Map<string, Promise<string>>, inline: boolean): Promise<string> {
   const matches = [...css.matchAll(/url\(\s*(["']?)([^)"']+)\1\s*\)/g)];
-  const values = await Promise.all(matches.map((match) => inlineAsset(match[2]!, base, assets)));
+  const values = await Promise.all(matches.map((match) => inlineAsset(match[2]!, base, assets, inline)));
   let index = 0;
   return css.replace(/url\(\s*(["']?)([^)"']+)\1\s*\)/g, () => `url("${values[index++]}")`);
 }
 
-async function inlineAsset(path: string, base: string, assets: Map<string, Promise<string>>): Promise<string> {
+async function inlineAsset(path: string, base: string, assets: Map<string, Promise<string>>, inline: boolean): Promise<string> {
   if (path.trim().startsWith("#")) return path;
   let url: string;
   try { url = new URL(path, base).href; }
   catch { return path; }
-  if (!/^https?:/.test(url)) return url;
+  if (!inline || !/^https?:/.test(url)) return url;
   const existing = assets.get(url);
   if (existing) return existing;
   const value = (async () => {

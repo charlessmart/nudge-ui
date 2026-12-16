@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flowScenarioName, FLOW_SCENARIO_NAME_PREFIX, parseFlowDefinition, parseFlowStateStatus, pruneFlowStatus, type FlowDefinition, type FlowStateStatus } from "./flows.ts";
+import { flowRecipeHash, flowScenarioName, FLOW_SCENARIO_NAME_PREFIX, parseFlowDefinition, parseFlowSnapshotMetadata, parseFlowStateStatus, pruneFlowStatus, type FlowDefinition, type FlowStateStatus } from "./flows.ts";
 
 const valid = {
   version: 1,
@@ -103,5 +103,27 @@ describe("pruneFlowStatus", () => {
 
   it("drops nothing when no flow could be read", () => {
     expect(pruneFlowStatus([status("chat", "list")], [], false)).toHaveLength(1);
+  });
+});
+
+describe("flow snapshots", () => {
+  const recipe = { route: "/cart", scenario: { seed: { localStorage: { cart: "[1]" } } }, steps: [{ click: { role: "button", name: "Pay" } }] };
+
+  it("fingerprint a recipe by what its replay depends on", () => {
+    expect(flowRecipeHash(recipe)).toMatch(/^[0-9a-f]{16}$/);
+    expect(flowRecipeHash({ ...recipe })).toBe(flowRecipeHash(recipe));
+    expect(flowRecipeHash({ ...recipe, route: "/checkout" })).not.toBe(flowRecipeHash(recipe));
+    expect(flowRecipeHash({ ...recipe, expectRoute: "/login" })).not.toBe(flowRecipeHash(recipe));
+    expect(flowRecipeHash({ ...recipe, scenario: {} })).not.toBe(flowRecipeHash(recipe));
+    expect(flowRecipeHash({ ...recipe, steps: [] })).not.toBe(flowRecipeHash(recipe));
+  });
+
+  it("accept only well-formed metadata", () => {
+    const metadata = { flowId: "shop", stateId: "cart", recipe: "abc", sourceRevision: "x:1", capturedAt: 1, ok: true };
+    expect(parseFlowSnapshotMetadata(metadata)).toEqual(metadata);
+    expect(parseFlowSnapshotMetadata({ ...metadata, viewport: { width: 390, height: 844 } })?.viewport).toEqual({ width: 390, height: 844 });
+    expect(parseFlowSnapshotMetadata({ ...metadata, stateId: "../x" })).toBeNull();
+    expect(parseFlowSnapshotMetadata({ ...metadata, recipe: "" })).toBeNull();
+    expect(parseFlowSnapshotMetadata({ ...metadata, ok: "yes" })).toBeNull();
   });
 });

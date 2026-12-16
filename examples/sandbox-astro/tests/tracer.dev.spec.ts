@@ -3,7 +3,7 @@ import type { Frame, Page } from "@playwright/test";
 
 async function inspectorReady(page: Page): Promise<Frame> {
   await page.goto("/");
-  await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
   await expect
     .poll(() => page.evaluate(() => Boolean((window as unknown as { __nudgeUi?: unknown }).__nudgeUi)))
     .toBe(true);

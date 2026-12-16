@@ -8,7 +8,7 @@ function previewFrame(page: Page): Frame | undefined {
 
 async function openEditor(page: Page): Promise<Frame> {
   await page.goto("/");
-  await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => previewFrame(page)?.url() ?? "", { timeout: 30_000 }).toMatch(/\/$/);
   const frame = previewFrame(page);

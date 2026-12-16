@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 test("dev: opens a pure editor shell with one fitted application iframe", async ({ page }) => {
   await page.goto("/playground");
 
-  await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
   const iframe = page.locator('[data-test^="canvas-card-iframe-"]');
   await expect(iframe).toHaveCount(1);
   await expect(page.locator('[data-test^="canvas-card-open-app-"]')).toHaveCount(0);
@@ -212,7 +212,7 @@ test("dev: selecting another card makes its exact route the reload target", asyn
   await expect.poll(() => {
     const url = new URL(page.url());
     return `${url.pathname}${url.search}${url.hash}`;
-  }).toBe("/conformance?probe=route&nudge-ui=editor#example");
+  }).toBe("/conformance?probe=route&nudge-ui=on#example");
 
   await page.reload();
   await expect(page.locator(".canvas-card")).toHaveCount(2);
@@ -312,7 +312,7 @@ test("dev: navigates the focused iframe without replacing the editor", async ({ 
   await expect(iframe).toHaveCount(1);
   await expect.poll(() => app.locator("body").evaluate(() => location.pathname)).toBe("/conformance");
   await expect(app.locator("body")).toBeVisible();
-  await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
 
   await page.reload();
   await expect(iframe).toHaveCount(1);

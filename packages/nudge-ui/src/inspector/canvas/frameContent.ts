@@ -16,8 +16,12 @@ export interface FlowStateBinding {
   readonly steps: readonly FlowStep[];
 }
 
+/**
+ * `editUrl` is the page whose draft a route frame keeps editing after the app moved the frame elsewhere without
+ * loading a new document, such as with `history.pushState` (ADR-0055). Absent, the frame edits its own URL's draft.
+ */
 export type FrameContent =
-  | { kind: "route"; url: string; navigationUrl?: string; flowState?: FlowStateBinding }
+  | { kind: "route"; url: string; navigationUrl?: string; editUrl?: string; flowState?: FlowStateBinding }
   | { kind: "iteration"; artifactId: string; sourceUrl: string }
   | { kind: "component"; componentId: string; name: string };
 
@@ -53,7 +57,11 @@ export function contentDocumentUrl(content: FrameContent): string {
 
 export function contentEditTarget(content: FrameContent): DraftTarget {
   if (content.kind === "component") return componentsTarget();
-  return content.kind === "route" ? applicationTarget(content.url) : htmlTarget(content.artifactId);
+  return content.kind === "route" ? applicationTarget(content.editUrl ?? content.url) : htmlTarget(content.artifactId);
+}
+
+export function contentEditUrl(content: FrameContent): string | undefined {
+  return content.kind === "route" ? content.editUrl : undefined;
 }
 
 export function getLinkedFrameIds(
@@ -82,6 +90,10 @@ export function isFrameContent(value: unknown, origin: string): value is FrameCo
   try { if (new URL(url).origin !== origin) return false; } catch { return false; }
   if (content.kind === "iteration") return isHtmlArtifactId(content.artifactId);
   if (content.flowState !== undefined && !isFlowStateBinding(content.flowState)) return false;
+  if (content.editUrl !== undefined) {
+    if (typeof content.editUrl !== "string") return false;
+    try { if (new URL(content.editUrl).origin !== origin) return false; } catch { return false; }
+  }
   return content.kind === "route" && content.navigationUrl === undefined;
 }
 

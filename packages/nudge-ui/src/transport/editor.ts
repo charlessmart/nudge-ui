@@ -1,10 +1,12 @@
 import {
   NUDGE_UI_CLIENT_PATH,
   NUDGE_UI_ARTIFACTS_PATH,
+  NUDGE_UI_FLOW_SNAPSHOTS_PATH,
   NUDGE_UI_DIRECT_QUERY_PARAM,
   NUDGE_UI_EDITOR_QUERY_PARAM,
   NUDGE_UI_EDITOR_QUERY_VALUE,
   NUDGE_UI_EDITOR_PATH,
+  NUDGE_UI_LEGACY_EDITOR_QUERY_VALUE,
   NUDGE_UI_MANIFEST_PATH,
   NUDGE_UI_MOUNT_ID,
   NUDGE_UI_OFF_QUERY_VALUE,
@@ -24,12 +26,10 @@ export function createNudgeUiEditorUrl(applicationHref: string): string {
     const value = entry.get(NUDGE_UI_EDITOR_QUERY_PARAM);
     return entry.get(NUDGE_UI_DIRECT_QUERY_PARAM) !== "1"
       && value !== NUDGE_UI_OFF_QUERY_VALUE
-      && value !== NUDGE_UI_ON_QUERY_VALUE;
+      && value !== NUDGE_UI_ON_QUERY_VALUE
+      && value !== NUDGE_UI_LEGACY_EDITOR_QUERY_VALUE;
   });
   applicationUrl.search = retainedSegments.join("&");
-  if (applicationUrl.searchParams.getAll(NUDGE_UI_EDITOR_QUERY_PARAM).includes(NUDGE_UI_EDITOR_QUERY_VALUE)) {
-    return applicationUrl.href;
-  }
   const hash = applicationUrl.hash;
   applicationUrl.hash = "";
   applicationUrl.search = `${applicationUrl.search}${applicationUrl.search ? "&" : "?"}${NUDGE_UI_EDITOR_QUERY_PARAM}=${NUDGE_UI_EDITOR_QUERY_VALUE}`;
@@ -40,12 +40,10 @@ export function createNudgeUiEditorUrl(applicationHref: string): string {
 export function readNudgeUiEditorTarget(editorHref: string): string | null {
   const editorUrl = new URL(editorHref);
   if (editorUrl.pathname !== NUDGE_UI_EDITOR_PATH) {
-    if (!editorUrl.searchParams.getAll(NUDGE_UI_EDITOR_QUERY_PARAM).includes(NUDGE_UI_EDITOR_QUERY_VALUE)) {
-      return null;
-    }
+    if (!hasNudgeUiEditorMarker(editorUrl)) return null;
     const retainedSegments = editorUrl.search.slice(1).split("&").filter((segment) => {
-      const entry = new URLSearchParams(segment);
-      return entry.get(NUDGE_UI_EDITOR_QUERY_PARAM) !== NUDGE_UI_EDITOR_QUERY_VALUE;
+      const value = new URLSearchParams(segment).get(NUDGE_UI_EDITOR_QUERY_PARAM);
+      return value !== NUDGE_UI_ON_QUERY_VALUE && value !== NUDGE_UI_LEGACY_EDITOR_QUERY_VALUE;
     });
     editorUrl.search = retainedSegments.join("&");
     return isApplicationUrl(editorUrl) ? editorUrl.href : null;
@@ -74,7 +72,7 @@ export function isNudgeUiEditorDocumentRequest(
   const url = new URL(requestHref, "http://nudge-ui.local");
   if (url.pathname === NUDGE_UI_EDITOR_PATH) return true;
   if (!isApplicationUrl(url)) return false;
-  if (!url.searchParams.getAll(NUDGE_UI_EDITOR_QUERY_PARAM).includes(NUDGE_UI_EDITOR_QUERY_VALUE)) return false;
+  if (!hasNudgeUiEditorMarker(url)) return false;
   const header = (name: string): string => {
     const value = headers?.[name] ?? headers?.[name.toLowerCase()];
     return typeof value === "string" ? value : value?.join(",") ?? "";
@@ -96,7 +94,17 @@ export function readNudgeUiQuerySwitch(href: string): "off" | "on" | null {
   if (values.includes(NUDGE_UI_OFF_QUERY_VALUE) || url.searchParams.get(NUDGE_UI_DIRECT_QUERY_PARAM) === "1") {
     return "off";
   }
-  return values.includes(NUDGE_UI_ON_QUERY_VALUE) ? "on" : null;
+  return values.includes(NUDGE_UI_ON_QUERY_VALUE) || values.includes(NUDGE_UI_LEGACY_EDITOR_QUERY_VALUE)
+    ? "on"
+    : null;
+}
+
+function hasNudgeUiEditorMarker(url: URL): boolean {
+  const values = url.searchParams.getAll(NUDGE_UI_EDITOR_QUERY_PARAM);
+  if (values.includes(NUDGE_UI_OFF_QUERY_VALUE) || url.searchParams.get(NUDGE_UI_DIRECT_QUERY_PARAM) === "1") {
+    return false;
+  }
+  return values.includes(NUDGE_UI_ON_QUERY_VALUE) || values.includes(NUDGE_UI_LEGACY_EDITOR_QUERY_VALUE);
 }
 
 export function isNudgeUiDirectUrl(href: string): boolean {
@@ -150,20 +158,28 @@ export interface NudgeUiClientEntryContext {
   readonly automated?: boolean;
 }
 
+/** Unlinked frames and flow snapshots are captured HTML that only a Canvas frame inspects. */
+export function isCapturedDocumentPath(pathname: string): boolean {
+  return pathname.startsWith(`${NUDGE_UI_ARTIFACTS_PATH}/`) || pathname.startsWith(`${NUDGE_UI_FLOW_SNAPSHOTS_PATH}/`);
+}
+
 /** Resolved before any runtime manifest is fetched. */
 export function resolveNudgeUiClientEntry(
   href: string,
   context: NudgeUiClientEntryContext,
 ): NudgeUiClientEntry {
   if (context.editorDocument || context.canvasRenderer) return { kind: "bootstrap" };
-  if (new URL(href).pathname.startsWith(`${NUDGE_UI_ARTIFACTS_PATH}/`)) return { kind: "direct" };
+  if (isCapturedDocumentPath(new URL(href).pathname)) return { kind: "direct" };
   const urlSwitch = readNudgeUiQuerySwitch(href);
   if (urlSwitch === "off") return { kind: "direct" };
-  const forced = urlSwitch === "on" || context.forcedTab === true;
-  if (!forced && context.directTab === true) return { kind: "direct" };
+  // `?nudge-ui=on` is the editor document's own URL. A development host serves it; a plain document here means
+  // the host ignored the marker, and reloading the same URL would only repeat that document.
+  if (urlSwitch === "on") return { kind: "direct" };
+  if (context.directTab === true) return { kind: "direct" };
   const editorHref = createNudgeUiEditorUrl(href);
-  if (context.automated === true && !forced) return { kind: "automated", href: editorHref };
-  return { kind: "redirect", href: editorHref };
+  if (context.forcedTab === true) return { kind: "redirect", href: editorHref };
+  if (context.automated === true) return { kind: "automated", href: editorHref };
+  return { kind: "direct" };
 }
 
 function isApplicationUrl(url: URL): boolean {
@@ -179,17 +195,24 @@ function assertApplicationUrl(url: URL): void {
   }
 }
 
+const EDITOR_FILL = "width:100%;height:100%;margin:0";
+
+/**
+ * The editor is served at the application's own URL. Its layout is in style attributes, not a `<style>` element:
+ * Vite's dev HTML transform turns an inline stylesheet into an `html-proxy` module named after the page path, which
+ * resolves to a source file when that path is also a directory with an `index.tsx`, and a JSX plugin then parses
+ * the CSS as script.
+ */
 export function createNudgeUiEditorDocument(): string {
   return `<!doctype html>
-<html lang="en" data-nudge-ui-editor>
+<html lang="en" data-nudge-ui-editor style="${EDITOR_FILL}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title></title>
-  <style>html,body,#${NUDGE_UI_MOUNT_ID}{width:100%;height:100%;margin:0}body{overflow:hidden}</style>
 </head>
-<body>
-  <div id="${NUDGE_UI_MOUNT_ID}"></div>
+<body style="${EDITOR_FILL};overflow:hidden">
+  <div id="${NUDGE_UI_MOUNT_ID}" style="${EDITOR_FILL}"></div>
   <script type="module" src="${NUDGE_UI_CLIENT_PATH}" data-nudge-ui-client data-nudge-ui-manifest="${NUDGE_UI_MANIFEST_PATH}"></script>
 </body>
 </html>`;

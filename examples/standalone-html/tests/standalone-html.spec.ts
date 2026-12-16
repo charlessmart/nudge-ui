@@ -13,7 +13,7 @@ function projectPath(file: string): string {
 }
 
 async function waitForInspector(page: Page): Promise<Frame> {
-  await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
   await expect(page.locator('[data-test="inspect-tab"]')).toBeAttached();
   await expect.poll(() => page.frames().find((frame) => frame !== page.mainFrame()
     && frame.url().startsWith("http")

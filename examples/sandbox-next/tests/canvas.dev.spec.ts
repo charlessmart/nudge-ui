@@ -9,7 +9,7 @@ function previewFrame(page: Page): Frame | undefined {
 
 async function openEditor(page: Page, path = "/"): Promise<Frame> {
   await page.goto(path);
-  await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible({ timeout: 45_000 });
   await expect(page.locator('[data-test^="canvas-card-iframe-"]')).toHaveCount(1);
   await expect.poll(() => previewFrame(page)?.url() ?? "", { timeout: 45_000 }).toContain(path);
@@ -77,7 +77,7 @@ test("dev: App Router links navigate the focused renderer without replacing the 
   await frame.locator('a[href="/second"]').click();
   await expect(page.locator('[data-test^="canvas-card-iframe-"]')).toHaveCount(1);
   await expect.poll(() => previewFrame(page)?.url() ?? "", { timeout: 45_000 }).toMatch(/\/second$/);
-  await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
 });
 
 test("dev: duplicate keeps a comparison renderer live", async ({ page }) => {
@@ -127,7 +127,7 @@ test("dev: a second editor waits quietly while the first is in use", async ({ pa
   await openEditor(page);
   const second = await context.newPage();
   await second.goto("/second");
-  await expect(second).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(second).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
   await expect(second.locator('[data-nudge-workspace="inactive"]')).toBeAttached({ timeout: 30_000 });
   await expect(second.locator('[data-test="canvas-workspace"]')).toHaveCount(0);
   await second.close();

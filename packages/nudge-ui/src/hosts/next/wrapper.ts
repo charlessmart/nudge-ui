@@ -12,6 +12,7 @@ import { isNudgeUiEnabled } from "../environment.ts";
 import {
   NUDGE_UI_EDITOR_QUERY_PARAM,
   NUDGE_UI_EDITOR_QUERY_VALUE,
+  NUDGE_UI_LEGACY_EDITOR_QUERY_VALUE,
   NUDGE_UI_ROUTE_PREFIX,
 } from "../../transport/index.ts";
 
@@ -347,14 +348,20 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
       destination: `http://127.0.0.1:${port}${NUDGE_UI_ROUTE_PREFIX}:path*`,
     };
 
-  const editorRewrite = (port: number, header: { key: string; value: string }): RewritesSource => ({
+  const editorRewrite = (port: number, value: string, header: { key: string; value: string }): RewritesSource => ({
     source: "/:path*",
     has: [
-      { type: "query", key: NUDGE_UI_EDITOR_QUERY_PARAM, value: NUDGE_UI_EDITOR_QUERY_VALUE },
+      { type: "query", key: NUDGE_UI_EDITOR_QUERY_PARAM, value },
       { type: "header", ...header },
     ],
     destination: `http://127.0.0.1:${port}/:path*`,
   });
+
+  const editorRewrites = (port: number): RewritesSource[] => [NUDGE_UI_EDITOR_QUERY_VALUE, NUDGE_UI_LEGACY_EDITOR_QUERY_VALUE]
+    .flatMap((value) => [
+      editorRewrite(port, value, { key: "accept", value: ".*text/html.*" }),
+      editorRewrite(port, value, { key: "sec-fetch-dest", value: "document" }),
+    ]);
 
   const resolveRewrites = async (): Promise<RewritesShape> => {
     const [port, userRewrites] = await Promise.all([
@@ -379,8 +386,7 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
       // Port 0 (failed sidecar) yields a dead destination: an honest fetch failure beats silently pretending to work.
       beforeFiles: [
         proxyRewrite(port),
-        editorRewrite(port, { key: "accept", value: ".*text/html.*" }),
-        editorRewrite(port, { key: "sec-fetch-dest", value: "document" }),
+        ...editorRewrites(port),
         ...(shape.beforeFiles ?? []),
       ],
       afterFiles: shape.afterFiles ?? [],

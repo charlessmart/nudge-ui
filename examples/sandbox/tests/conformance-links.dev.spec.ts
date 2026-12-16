@@ -54,6 +54,6 @@ test("dev: the Select tool leaves Command-click on a link to the browser", async
   await appLocator(page, '[data-conformance-route="/conformance"]').click({ modifiers: ["Meta"] });
   const destination = await destinationPage;
 
-  await expect(destination).toHaveURL(/\/conformance\?nudge-ui=editor(?:&|#|$)/);
+  await expect(destination).toHaveURL(/\/conformance\?nudge-ui=(?:on|editor)(?:&|#|$)/);
   await destination.close();
 });

@@ -14,7 +14,7 @@ const landingDemoBuild = import.meta.env.MODE === "nudge-demo";
 const editorDocument = (import.meta.env.DEV || landingDemoBuild)
   && window.self === window.top
   && params.get("__nudge_ui_direct") !== "1"
-  && params.getAll("nudge-ui").includes("editor");
+  && params.getAll("nudge-ui").some((value) => value === "on" || value === "editor");
 const landingVersion = params.get("landing-version");
 const layoutsRoute = window.location.pathname.match(/^\/layouts(?:\/([a-z0-9-]+))?\/?$/);
 // The demo Canvas seeds layout iterations by query, like `landing-version`, so they load from the root document on any host.

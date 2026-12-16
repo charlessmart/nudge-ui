@@ -3,7 +3,7 @@ import { notifyBrowserStylesheetChange } from "../inspection/browserCssInspectio
 import type { StyleRuleContext } from "../changes/editModel.ts";
 import { escapeAttrValue, escapeCssString } from "./cssEscapes.ts";
 import { adoptStylesheet, allowsStyleElements, getAdoptedStylesheet, releaseAdoptedStylesheet } from "../runtime/ownedStylesheets.ts";
-import { boostManagedStylesheet } from "./managedSpecificity.ts";
+import { boostManagedStylesheet, managedStylesheetTargets } from "./managedSpecificity.ts";
 import { invalidateOwnedStyleResolution } from "../tokens/resolution/cssomCollector.ts";
 
 export { escapeAttrValue, escapeCssString } from "./cssEscapes.ts";
@@ -53,51 +53,146 @@ function changesPageCss(record: MutationRecord): boolean {
   return isPageStylesheet(record.target) || Array.from(record.addedNodes).some(bringsPageStylesheet);
 }
 
+/** The managed element lives directly in the head, body or root, never inside markup that the page owns and removes. */
+function isTopLevel(doc: Document, element: Element): boolean {
+  const parent = element.parentElement;
+  return parent === doc.head || parent === doc.body || parent === doc.documentElement;
+}
+
 /**
  * Selectors are raised only to tie the page's strongest rule, and a tie goes to the later stylesheet, so the managed
- * style element follows every page stylesheet. Moving it re-parses it, so its selectors must be raised again.
- * Adopted sheets already cascade after every stylesheet in the document.
+ * style element follows every page stylesheet. A stylesheet that a component renders sits inside the app's markup,
+ * so the managed element follows the top-level element holding it; inside, the app would remove it on its next
+ * route change. Moving it re-parses it, so its selectors must be raised again. Adopted sheets already cascade after
+ * every stylesheet in the document.
  */
 function keepManagedSheetLast(doc: Document): boolean {
   const managed = doc.getElementById(SHEET_ID);
   if (!managed) return false;
   const last = Array.from(doc.querySelectorAll(PAGE_STYLESHEET)).filter(isPageStylesheet).at(-1);
-  if (!last || !(managed.compareDocumentPosition(last) & managed.DOCUMENT_POSITION_FOLLOWING)) return false;
-  last.after(managed);
+  const follows = !last || !(managed.compareDocumentPosition(last) & managed.DOCUMENT_POSITION_FOLLOWING);
+  if (follows && isTopLevel(doc, managed)) return false;
+  if (!last) {
+    doc.head.appendChild(managed);
+    return true;
+  }
+  let anchor: Element = last;
+  while (anchor.parentElement && !isTopLevel(doc, anchor)) anchor = anchor.parentElement;
+  anchor.after(managed);
   return true;
 }
 
-const pageCssGuards = new WeakMap<Document, () => void>();
+/** The style element each document's managed CSS is written to, so it can be put back when the page removes it. */
+const managedElements = new WeakMap<Document, HTMLStyleElement>();
+
+function restoreManagedElement(doc: Document): boolean {
+  const managed = managedElements.get(doc);
+  if (!managed || managed.isConnected || doc.getElementById(SHEET_ID)) return false;
+  doc.head.appendChild(managed);
+  return true;
+}
+
+interface PageGuard {
+  /** Watches the elements the managed rules preview on, and their ancestors, for state that selectors key on. */
+  watchTargets(): void;
+  dispose(): void;
+}
+
+const pageGuards = new WeakMap<Document, PageGuard>();
+
+/** Inspector-owned and identity attributes, and inline styles, never change which page rules match. */
+function changesSelectorMatching(record: MutationRecord): boolean {
+  const name = record.attributeName;
+  if (!name || name === "style" || name === "data-cid" || name === "data-src" || name === "data-cprops" || name === "data-cstyle") return false;
+  return !name.startsWith("data-nudge-ui");
+}
+
+function addsPageElements(record: MutationRecord): boolean {
+  return record.type === "childList" && Array.from(record.addedNodes).some((node) => node.nodeType === node.ELEMENT_NODE
+    && !(node as Element).hasAttribute("data-nudge-ui"));
+}
+
+/** Bounds the per-element observations on a page that renders many instances of one edited component. */
+const MAX_WATCHED_ELEMENTS = 400;
 
 /**
  * Page CSS that arrives after an edit, such as a lazily loaded chunk, can land after the managed sheet or outrank the
- * boost the edit was written with. Once per frame after the page inserts, rewrites, or finishes loading a stylesheet,
- * the managed sheet moves back to the end and is raised again. Rules a library adds with `insertRule`, as Emotion and
+ * boost the edit was written with. So can page state: a class, `data-state` or `aria-*` attribute that an edited
+ * element or one of its ancestors gains later, or an edited element that mounts later, can make a stronger rule match.
+ * Once per frame after any of these, the managed sheet moves back to the end and is raised again. Only the edited
+ * elements and their ancestors are watched for attributes; rules a library adds with `insertRule`, as Emotion and
  * styled-components do in production, make no mutation and fire no load, so they are only seen at the next projection.
  */
-function guardAgainstLaterPageCss(doc: Document): void {
-  if (pageCssGuards.has(doc)) return;
+function guardPage(doc: Document): PageGuard | null {
+  const existing = pageGuards.get(doc);
+  if (existing) return existing;
   const view = doc.defaultView;
   const Observer = view?.MutationObserver;
-  if (!view || !Observer || !doc.documentElement) return;
+  if (!view || !Observer || !doc.documentElement) return null;
   let scheduled = false;
+  let cssChanged = false;
+  let stateChanged = false;
+  let elementsAdded = false;
+  let watched = new Set<Element>();
+  const stateObserver = new Observer((records) => {
+    if (records.some(changesSelectorMatching)) {
+      stateChanged = true;
+      schedule();
+    }
+  });
+  /** Returns whether an element the rules preview on was not watched before. */
+  const watchTargets = (): boolean => {
+    const sheet = managedSheet(doc);
+    const next = new Set<Element>();
+    if (sheet) {
+      for (const target of managedStylesheetTargets(doc, sheet)) {
+        for (let current: Element | null = target; current && !next.has(current); current = current.parentElement) next.add(current);
+        if (next.size >= MAX_WATCHED_ELEMENTS) break;
+      }
+    }
+    const gained = [...next].some((element) => !watched.has(element));
+    if (!gained && next.size === watched.size) return false;
+    stateObserver.disconnect();
+    for (const element of next) stateObserver.observe(element, { attributes: true });
+    watched = next;
+    return gained;
+  };
   const settle = (): void => {
     scheduled = false;
+    const reread = cssChanged;
     // A loaded sheet or one inside an inserted wrapper changes the rules without a mutation the collector counts.
-    invalidateOwnedStyleResolution(doc);
-    const moved = keepManagedSheetLast(doc);
+    if (reread) invalidateOwnedStyleResolution(doc);
+    const retarget = elementsAdded && watchTargets();
+    const remeasure = reread || stateChanged || retarget;
+    cssChanged = false;
+    stateChanged = false;
+    elementsAdded = false;
+    const restored = restoreManagedElement(doc);
+    const moved = keepManagedSheetLast(doc) || restored;
     const sheet = managedSheet(doc);
-    const boosted = sheet ? boostManagedStylesheet(doc, sheet) : false;
+    // Moving the style element re-parses it, which drops its boosts.
+    const boosted = (remeasure || moved) && sheet ? boostManagedStylesheet(doc, sheet) : false;
     if (moved || boosted) notifyBrowserStylesheetChange(doc);
   };
-  const schedule = (): void => {
+  const frameScheduler = view;
+  function schedule(): void {
     if (scheduled) return;
     scheduled = true;
-    if (view.requestAnimationFrame) view.requestAnimationFrame(settle);
+    if (typeof frameScheduler.requestAnimationFrame === "function") frameScheduler.requestAnimationFrame(settle);
     else queueMicrotask(settle);
-  };
+  }
   const observer = new Observer((records) => {
-    if (records.some(changesPageCss)) schedule();
+    if (managedElements.get(doc)?.isConnected === false) {
+      // The page removed the managed element, as an app does with markup it replaces; it goes back next frame.
+      schedule();
+    }
+    if (records.some(changesPageCss)) {
+      cssChanged = true;
+      schedule();
+    } else if (records.some(addsPageElements)) {
+      elementsAdded = true;
+      schedule();
+    }
   });
   observer.observe(doc.documentElement, {
     childList: true,
@@ -108,30 +203,40 @@ function guardAgainstLaterPageCss(doc: Document): void {
   });
   // Load does not bubble, so it is caught on the way down; a link is inserted before its rules arrive.
   const onLoad = (event: Event): void => {
-    if (event.target instanceof view.Node && isPageStylesheet(event.target)) schedule();
+    if (event.target instanceof view.Node && isPageStylesheet(event.target)) {
+      cssChanged = true;
+      schedule();
+    }
   };
   doc.addEventListener("load", onLoad, true);
-  pageCssGuards.set(doc, () => {
-    observer.disconnect();
-    doc.removeEventListener("load", onLoad, true);
-  });
+  const guard: PageGuard = {
+    watchTargets: () => void watchTargets(),
+    dispose: () => {
+      observer.disconnect();
+      stateObserver.disconnect();
+      doc.removeEventListener("load", onLoad, true);
+    },
+  };
+  pageGuards.set(doc, guard);
+  return guard;
 }
 
 function releasePageCssGuard(doc: Document): void {
-  pageCssGuards.get(doc)?.();
-  pageCssGuards.delete(doc);
+  pageGuards.get(doc)?.dispose();
+  pageGuards.delete(doc);
 }
 
 /** The one writer of the managed stylesheet. The renderer calls it with the CSS of the draft it was sent. */
 export function writeManagedStylesheet(doc: Document, css: string): void {
-  if (css) guardAgainstLaterPageCss(doc);
-  else releasePageCssGuard(doc);
+  const guard = css ? guardPage(doc) : null;
+  if (!css) releasePageCssGuard(doc);
   if (!allowsStyleElements(doc)) {
     // Structural and text projections resend unchanged CSS; rewriting it would discard cached resolutions.
     const adopted = getAdoptedStylesheet(doc, SHEET_ID);
     if (adopted && adoptedCss.get(doc) === css && doc.adoptedStyleSheets.includes(adopted)) return;
     const sheet = adoptStylesheet(doc, SHEET_ID, css);
     if (sheet) boostManagedStylesheet(doc, sheet);
+    guard?.watchTargets();
     adoptedCss.set(doc, css);
     notifyBrowserStylesheetChange(doc);
     return;
@@ -145,9 +250,11 @@ export function writeManagedStylesheet(doc: Document, css: string): void {
     el.setAttribute("data-nudge-ui", "managed");
     doc.head.appendChild(el);
   }
+  managedElements.set(doc, el);
   el.textContent = css;
   keepManagedSheetLast(doc);
   if (el.sheet) boostManagedStylesheet(doc, el.sheet);
+  guard?.watchTargets();
   notifyBrowserStylesheetChange(doc);
 }
 
@@ -188,7 +295,10 @@ function commaListIncludes(value: string, property: string): boolean {
 function hasImportantAuthorRule(el: HTMLElement, property: string): boolean {
   const StyleRule = el.ownerDocument.defaultView?.CSSStyleRule;
   if (!StyleRule) return false;
+  const managed = managedSheet(el.ownerDocument);
   for (const sheet of Array.from(el.ownerDocument.styleSheets)) {
+    // The managed sheet raises a declaration to `!important` only to beat the page's.
+    if (sheet === managed) continue;
     let rules: CSSRuleList;
     try { rules = sheet.cssRules; } catch { continue; }
     for (const rule of Array.from(rules)) {
@@ -239,6 +349,7 @@ export function verifyPreview(el: HTMLElement | null, property: string, requeste
 
 export function removeManagedSheet(doc: Document = document): void {
   releasePageCssGuard(doc);
+  managedElements.delete(doc);
   doc.getElementById(SHEET_ID)?.remove();
   releaseAdoptedStylesheet(doc, SHEET_ID);
   adoptedCss.delete(doc);

@@ -9,7 +9,7 @@ type GlobalWithHostRuntime = typeof globalThis & {
 
 test("dev: prebuilt client and host React Adapter meet at the runtime seam", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
   await expect.poll(() => page.frames().find((frame) => frame !== page.mainFrame()
     && frame.url().startsWith("http")
     && !frame.url().includes("/__nudge_ui__/editor"))?.url() ?? "").toMatch(/\/$/);

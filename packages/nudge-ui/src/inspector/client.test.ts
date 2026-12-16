@@ -191,14 +191,11 @@ describe("subscribeToManifestReloads", () => {
 describe("resolveNudgeUiClientEntry", () => {
   const application = { editorDocument: false, canvasRenderer: false };
 
-  it("sends a top-level app into the editor while bootstrapping shell and renderer documents", () => {
+  it("leaves a plain application on the app and bootstraps shell and renderer documents", () => {
     expect(resolveNudgeUiClientEntry(
       "https://example.test/catalog?category=chairs#oak",
       application,
-    )).toEqual({
-      kind: "redirect",
-      href: createExpectedEditorUrl("/catalog?category=chairs#oak"),
-    });
+    )).toEqual({ kind: "direct" });
     expect(resolveNudgeUiClientEntry(
       "https://example.test/__nudge_ui__/editor?url=%2Fcatalog",
       { editorDocument: true, canvasRenderer: false },
@@ -213,7 +210,15 @@ describe("resolveNudgeUiClientEntry", () => {
     )).toEqual({ kind: "bootstrap" });
   });
 
-  it("leaves an explicitly direct application view unmounted", () => {
+  it("treats the editor URL and every direct view as already resolved", () => {
+    expect(resolveNudgeUiClientEntry(
+      "https://example.test/catalog?nudge-ui=on",
+      application,
+    )).toEqual({ kind: "direct" });
+    expect(resolveNudgeUiClientEntry(
+      "https://example.test/catalog?nudge-ui=editor",
+      application,
+    )).toEqual({ kind: "direct" });
     expect(resolveNudgeUiClientEntry(
       "https://example.test/catalog?__nudge_ui_direct=1",
       application,
@@ -228,7 +233,14 @@ describe("resolveNudgeUiClientEntry", () => {
     )).toEqual({ kind: "direct" });
   });
 
-  it("keeps automated browsers on the plain app unless the tab or URL turns the editor on", () => {
+  it("follows a tab that already opened the editor", () => {
+    expect(resolveNudgeUiClientEntry(
+      "https://example.test/catalog",
+      { ...application, forcedTab: true },
+    )).toEqual({ kind: "redirect", href: createExpectedEditorUrl("/catalog") });
+  });
+
+  it("keeps automated browsers on the plain app unless the host opts in", () => {
     expect(resolveNudgeUiClientEntry(
       "https://example.test/catalog",
       { ...application, automated: true },
@@ -236,7 +248,7 @@ describe("resolveNudgeUiClientEntry", () => {
     expect(resolveNudgeUiClientEntry(
       "https://example.test/catalog?nudge-ui=on",
       { ...application, automated: true, directTab: true },
-    )).toEqual({ kind: "redirect", href: createExpectedEditorUrl("/catalog") });
+    )).toEqual({ kind: "direct" });
     expect(resolveNudgeUiClientEntry(
       "https://example.test/catalog",
       { ...application, automated: true, forcedTab: true },
@@ -246,7 +258,7 @@ describe("resolveNudgeUiClientEntry", () => {
 
 function createExpectedEditorUrl(target: string): string {
   const url = new URL(target, "https://example.test");
-  url.searchParams.append("nudge-ui", "editor");
+  url.searchParams.append("nudge-ui", "on");
   return url.href;
 }
 

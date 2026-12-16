@@ -1,6 +1,7 @@
 import { flowScenarioName } from "../../transport/flows.ts";
 import { FlowFrameStatus } from "../flows/FlowFrameStatus.tsx";
-import { replayCardFlowState } from "../flows/flowsStore.ts";
+import { flowFrameSource, replayCardFlowState, useFlowsState } from "../flows/flowsStore.ts";
+import { createVisibleDeadline } from "../flows/visibleDeadline.ts";
 import { SketchMarks } from "./sketch/SketchMarks.tsx";
 import { componentId, componentSheetUrl, contentDocumentUrl, contentNavigationUrl, contentStartUrl, flowStateOf, flowStateRevision, iterationId } from "./frameContent.ts";
 import { refreshHtmlIteration } from "../iterations/coordinator.ts";
@@ -47,7 +48,7 @@ import {
   resizeFocusWidth,
   type CanvasResizeDirection,
 } from "./canvasResize.ts";
-import { getDraftContentsForCard } from "../drafts/store.ts";
+import { followSameDocumentNavigation, getDraftContentsForCard } from "../drafts/store.ts";
 import { removeFrame } from "../workspace/commands.ts";
 import { artifactDocumentUrl } from "../iterations/client.ts";
 import { CanvasCardHeader } from "./CanvasCardHeader.tsx";
@@ -83,6 +84,10 @@ const RESIZE_HANDLES: readonly CanvasResizeHandleDefinition[] = [
   { direction: "left", cursor: "ew-resize", transformOrigin: "left center", label: "Resize card from the left edge" },
 ];
 
+/** How long a frame may take, in visible time, to load its document, and then to answer the renderer handshake. */
+const FRAME_START_TIMEOUT_MS = 60_000;
+const FRAME_HANDSHAKE_TIMEOUT_MS = 15_000;
+
 /** Focus only resizes the width: the frame already fills the board's height. */
 const FOCUS_RESIZE_HANDLES = RESIZE_HANDLES.filter((handle) => handle.direction === "left" || handle.direction === "right");
 
@@ -105,6 +110,12 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     flowRevisionRef.current = flowRevision;
     initialUrlRef.current = contentStartUrl(card.content);
   }
+  const flows = useFlowsState();
+  // A flow frame shows its stored snapshot unless it is the one live frame (ADR-0057).
+  const flowSource = flowState ? flowFrameSource(flows, card.id, flowState) : null;
+  const flowMode = flowSource?.mode ?? null;
+  // A new document element per recipe and per mode, so a frame never carries a scenario or a renderer across them.
+  const frameKey = iterationId(card.content) ?? (flowState ? `${flowRevision ?? ""}:${flowMode ?? ""}` : "live");
   const navigationUrlRef = useRef(contentNavigationUrl(card.content));
   const sheetComponentId = componentId(card.content);
   const sheetComponentIdRef = useRef(sheetComponentId);
@@ -170,7 +181,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
       disposeDocumentSession();
       unregisterCardFrame(card.id);
     };
-  }, [bindDocumentSession, card.id, iterationId(card.content), flowRevision, disposeDocumentSession]);
+  }, [bindDocumentSession, card.id, frameKey, disposeDocumentSession]);
 
   useEffect(() => {
     if (card.content.kind !== "iteration" || loadState !== "ready") return;
@@ -251,7 +262,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     invalidateCanvasPreviewDocument(card.id);
     setLoadState("loading");
     setErrorMessage(null);
-  }, [flowRevision]);
+  }, [frameKey]);
 
   useEffect(() => {
     return subscribeCanvasRendererMessages(({ frame, message: data }) => {
@@ -282,7 +293,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
       }
 
       if (data.type === "frame-metadata") {
-        if (data.url && !iterationId(card.content)) updateCardUrl(card.id, data.url);
+        if (data.url && !iterationId(card.content)) followSameDocumentNavigation(card.id, data.url);
         return;
       }
 
@@ -311,14 +322,30 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     loadFrame(componentSheetUrl(sheetComponentId));
   }, [sheetComponentId, loadFrame]);
 
+  // Timed in visible time from when the frame exists, and again from its load event: a hidden tab or a frame waiting its
+  // turn behind others has not failed to load.
   useEffect(() => {
-    if (loadState !== "loading") return;
-    const timeout = setTimeout(() => {
+    const iframe = iframeRef.current;
+    if (loadState !== "loading" || !iframe) return;
+    let loaded = false;
+    let deadline = createVisibleDeadline(document, FRAME_START_TIMEOUT_MS);
+    const onLoad = (): void => {
+      if (loaded) return;
+      loaded = true;
+      deadline = createVisibleDeadline(document, FRAME_HANDSHAKE_TIMEOUT_MS);
+    };
+    iframe.addEventListener("load", onLoad);
+    const timer = window.setInterval(() => {
+      if (!deadline.expired()) return;
+      window.clearInterval(timer);
       setLoadState("error");
-      setErrorMessage("Frame load timed out");
-    }, 15000);
-    return () => clearTimeout(timeout);
-  }, [loadState]);
+      setErrorMessage(loaded ? "Frame load timed out" : `The page did not load within ${FRAME_START_TIMEOUT_MS / 1000} s`);
+    }, 500);
+    return () => {
+      window.clearInterval(timer);
+      iframe.removeEventListener("load", onLoad);
+    };
+  }, [loadState, frameKey]);
   // A late handshake still recovers: the message listener stays installed in the error state.
 
   useEffect(() => {
@@ -337,7 +364,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     }
     iframe.addEventListener("load", onLoad);
     return () => iframe.removeEventListener("load", onLoad);
-  }, [bindDocumentSession, card.id, iterationId(card.content), disposeDocumentSession]);
+  }, [bindDocumentSession, card.id, frameKey, disposeDocumentSession]);
 
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef({ startX: 0, startY: 0, cardX: 0, cardY: 0 });
@@ -576,7 +603,8 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
         />
       ) : null}
       <div className="canvas-card__frame">
-        {loadState === "loading" ? (
+        {/* A snapshot is static HTML that paints at once; only its inspector is still starting. */}
+        {loadState === "loading" && flowMode !== "pending" && flowMode !== "snapshot" ? (
           <div className="canvas-card__loading" data-test={`canvas-card-loading-${card.id}`}>
             Loading preview...
           </div>
@@ -589,18 +617,21 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
             </div>
           </div>
         ) : null}
-        <iframe
-          key={iterationId(card.content) ?? flowRevision ?? "live"}
-          {...(flowState ? { name: flowScenarioName(flowState.scenario) } : {})}
+        {flowMode === "pending" ? null : <iframe
+          key={frameKey}
+          {...(flowState && flowMode === "live" ? { name: flowScenarioName(flowState.scenario) } : {})}
+          {...(flowMode === "snapshot" ? { "data-flow-snapshot": "" } : {})}
           ref={iframeRef}
           className="canvas-card__iframe"
-          src={card.content.kind === "iteration" ? contentDocumentUrl(card.content) : initialUrlRef.current}
+          src={card.content.kind === "iteration"
+            ? contentDocumentUrl(card.content)
+            : flowSource?.mode === "snapshot" ? flowSource.src : initialUrlRef.current}
           title={frameLabel}
           {...{ [CANVAS_RENDERER_ATTR]: "" }}
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
           data-test={`canvas-card-iframe-${card.id}`}
-        />
-        {flowState ? <FlowFrameStatus binding={flowState} /> : null}
+        />}
+        {flowState && flowSource ? <FlowFrameStatus cardId={card.id} binding={flowState} source={flowSource} /> : null}
         <SketchMarks cardId={card.id} host={loadState === "ready" ? iframeRef.current : null} placement="card" />
       </div>
       {(presentation === "canvas" ? RESIZE_HANDLES : isFocusPresentationCard ? FOCUS_RESIZE_HANDLES : []).map((handle) => (

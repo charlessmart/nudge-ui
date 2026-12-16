@@ -191,6 +191,11 @@
   padding-block: var(--space-8);
 }
 
+/* With no margin, position or inset after it, the section's own padding sets the space below. */
+.layout__display-group:last-child {
+  padding-bottom: 0;
+}
+
 .layout__mode {
   display: flex;
   min-width: 0;

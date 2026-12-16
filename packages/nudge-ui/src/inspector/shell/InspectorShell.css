@@ -364,7 +364,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  padding: var(--space-8) 0;
+  padding: var(--space-8) 0 var(--space-16);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -487,15 +487,22 @@
   color: var(--text-muted-subtle);
 }
 
+/* The last control sits the panel gutter (16px) above the divider. The title row is 32px with its text centred, so its 8px top padding already reads as about 16px to the text. */
 .editor {
   margin: 0;
-  padding: var(--space-8) 0;
+  padding: var(--space-8) 0 var(--space-16);
   border: 0;
   border-bottom: 1px solid var(--border-subtle);
   border-radius: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
+}
+
+/* A section that is only its title row is centred in its padding, like the title of any other section. */
+.editor:has(> .editor__title-row:only-child, > .editor__title:only-child),
+.selection:has(> .editor__title-row:only-child) {
+  padding-bottom: var(--space-8);
 }
 
 .editor__title {

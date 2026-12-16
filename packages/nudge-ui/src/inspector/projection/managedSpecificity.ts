@@ -79,45 +79,90 @@ function boostFor(own: Specificity, competitor: Specificity): string {
   return ID_BOOST.repeat(ids) + CLASS_BOOST.repeat(classes);
 }
 
-/** Raises a selector branch to tie the strongest author rule for the same properties; the managed sheet cascades last. */
-function boostBranch(doc: Document, branch: string, properties: readonly string[], rules: MatchedRule[]): string {
-  if (branch.includes("::")) return branch;
-  const state = stateOf(branch);
-  const targetSelector = branchForState(branch, state);
-  if (!targetSelector) return branch;
-  let targets: HTMLElement[];
+interface BranchBoost {
+  readonly selector: string;
+  /** Managed properties that a matching page `!important` declaration competes with. */
+  readonly important: ReadonlySet<string>;
+}
+
+/** The elements a managed branch previews on, read the way its boost reads them. */
+function branchTargets(doc: Document, branch: string): HTMLElement[] {
+  if (branch.includes("::")) return [];
+  const targetSelector = branchForState(branch, stateOf(branch));
+  if (!targetSelector) return [];
   try {
-    targets = Array.from(doc.querySelectorAll<HTMLElement>(targetSelector));
+    return Array.from(doc.querySelectorAll<HTMLElement>(targetSelector));
   } catch {
-    return branch;
+    return [];
   }
-  if (targets.length === 0) return branch;
+}
+
+/**
+ * Raises a selector branch to tie the strongest author rule for the same properties; the managed sheet cascades last.
+ * A page `!important` declaration outranks any specificity, so its properties are reported for `!important` (ADR-0056).
+ */
+function boostBranch(doc: Document, branch: string, properties: readonly string[], rules: MatchedRule[]): BranchBoost {
+  const targets = branchTargets(doc, branch);
+  if (targets.length === 0) return { selector: branch, important: new Set() };
+  const state = stateOf(branch);
   const matcher = createRuleMatcher(rules, state);
   let strongest: Specificity = [0, 0, 0];
+  const important = new Set<string>();
   for (const target of targets) {
     for (const match of matcher.matchesForElement(target).matched) {
       const { rule } = match;
+      // Layered `!important` outranks unlayered `!important`, so a layered rule cannot be beaten from here.
       if (rule.source === MANAGED_SOURCE || rule.layer) continue;
-      const competes = rule.declarations.some((declaration) => !declaration.important
-        && properties.some((property) => overlaps(doc, property, declaration.property)));
+      let competes = false;
+      for (const declaration of rule.declarations) {
+        for (const property of properties) {
+          if (!overlaps(doc, property, declaration.property)) continue;
+          competes = true;
+          if (declaration.important) important.add(property);
+        }
+      }
       if (!competes) continue;
       const specificity = competingSpecificity(rule, target, state);
       if (compare(specificity, strongest) > 0) strongest = specificity;
     }
   }
-  return branch + boostFor(specificityOf(branch), strongest);
+  return { selector: branch + boostFor(specificityOf(branch), strongest), important };
 }
 
-/** Null when every branch already outranks its competitors. */
-function boostSelector(doc: Document, selector: string, properties: readonly string[], rules: MatchedRule[]): string | null {
+/** Null selector when every branch already outranks its competitors. */
+function boostSelector(doc: Document, selector: string, properties: readonly string[], rules: MatchedRule[]): { selector: string | null; important: ReadonlySet<string> } {
   const branches = splitSelectorAtTopLevel(selector, ",").map((branch) => branch.trim());
   const boosted = branches.map((branch) => boostBranch(doc, branch, properties, rules));
-  return boosted.every((branch, index) => branch === branches[index]) ? null : boosted.join(", ");
+  const important = new Set(boosted.flatMap((branch) => [...branch.important]));
+  const unchanged = boosted.every((branch, index) => branch.selector === branches[index]);
+  return { selector: unchanged ? null : boosted.map((branch) => branch.selector).join(", "), important };
+}
+
+/** Every element the managed sheet's rules preview on, so the writer can watch the page state those rules compete in. */
+export function managedStylesheetTargets(doc: Document, sheet: CSSStyleSheet): Set<Element> {
+  const view = doc.defaultView;
+  const targets = new Set<Element>();
+  if (!view) return targets;
+  const visit = (list: CSSRuleList): void => {
+    for (const rule of Array.from(list)) {
+      if (rule instanceof view.CSSStyleRule) {
+        for (const branch of splitSelectorAtTopLevel(rule.selectorText, ",")) {
+          for (const target of branchTargets(doc, branch.trim())) targets.add(target);
+        }
+      } else if ("cssRules" in rule) {
+        // SAFETY: grouping rules (@media, @supports, @container, @layer) expose their children as cssRules.
+        visit((rule as CSSGroupingRule).cssRules);
+      }
+    }
+  };
+  visit(sheet.cssRules);
+  return targets;
 }
 
 /**
  * The renderer receives serialized CSS, so it raises the inserted sheet's selectors in place. Boosts only ever grow,
- * so raising an already-raised sheet again after the page's CSS changes is safe. Returns whether any selector changed.
+ * so raising an already-raised sheet again after the page's CSS or state changes is safe. Returns whether any selector
+ * or priority changed.
  */
 export function boostManagedStylesheet(doc: Document, sheet: CSSStyleSheet): boolean {
   const view = doc.defaultView;
@@ -127,9 +172,14 @@ export function boostManagedStylesheet(doc: Document, sheet: CSSStyleSheet): boo
   const visit = (list: CSSRuleList): void => {
     for (const rule of Array.from(list)) {
       if (rule instanceof view.CSSStyleRule) {
-        const selector = boostSelector(doc, rule.selectorText, declarationsFromCssom(rule.style).map(({ property }) => property), collected);
+        const { selector, important } = boostSelector(doc, rule.selectorText, declarationsFromCssom(rule.style).map(({ property }) => property), collected);
         if (selector && selector !== rule.selectorText) {
           rule.selectorText = selector;
+          changed = true;
+        }
+        for (const property of important) {
+          if (rule.style.getPropertyPriority(property) === "important") continue;
+          rule.style.setProperty(property, rule.style.getPropertyValue(property), "important");
           changed = true;
         }
       } else if ("cssRules" in rule) {

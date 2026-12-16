@@ -105,14 +105,21 @@ describe("sidecar transport", () => {
   it("serves marked document routes while leaving non-document requests alone", async () => {
     const { handle } = await sidecar();
     const editor = await fetch(
-      `http://127.0.0.1:${handle.port}/pricing?plan=pro&nudge-ui=editor`,
+      `http://127.0.0.1:${handle.port}/pricing?plan=pro&nudge-ui=on`,
       { headers: { Accept: "text/html" } },
     );
     expect(editor.status).toBe(200);
     expect(await editor.text()).toContain("data-nudge-ui-editor");
 
-    const data = await fetch(
+    const legacy = await fetch(
       `http://127.0.0.1:${handle.port}/pricing?plan=pro&nudge-ui=editor`,
+      { headers: { Accept: "text/html" } },
+    );
+    expect(legacy.status).toBe(200);
+    expect(await legacy.text()).toContain("data-nudge-ui-editor");
+
+    const data = await fetch(
+      `http://127.0.0.1:${handle.port}/pricing?plan=pro&nudge-ui=on`,
       { headers: { Accept: "application/json" } },
     );
     expect(data.status).toBe(404);

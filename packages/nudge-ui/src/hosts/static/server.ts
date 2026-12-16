@@ -1,4 +1,5 @@
 import { createReloadStream, createReservedRoutes } from "../../project/routes.ts";
+import { createSourceRevision } from "../../project/sourceRevision.ts";
 import { createHash } from "node:crypto";
 import {
   createServer,
@@ -95,13 +96,17 @@ export function createStandaloneServer(options: StandaloneServerOptions): Standa
   let changeQueue = Promise.resolve();
 
   const getManifest = (): StandaloneRuntimeManifest => manifest;
+  const sourceRevision = createSourceRevision(() => rootDirectory);
   const reservedRoutes = createReservedRoutes({
     root: () => rootDirectory,
     manifest: getManifest,
     reload,
+    sourceRevision: () => sourceRevision.value(),
     ...(clientPath === undefined ? {} : { clientPath }),
   });
-  const processSettledChanges = (_changes: readonly ProjectFileChange[]): void => {
+  const processSettledChanges = (changes: readonly ProjectFileChange[]): void => {
+    // Nudge's own writes, such as flow snapshots, are not application changes.
+    for (const change of changes) sourceRevision.observe(change.absolutePath);
     changeQueue = changeQueue.then(async () => {
       // fs.watch can omit a filename, so CSS changes cannot be identified by extension: rebuild once per settled batch to keep the manifest coherent before reload.
       const tokens = await createProjectTokenSnapshot({ rootDirectory, generationLabel: "static-html" });

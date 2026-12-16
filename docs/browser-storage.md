@@ -19,11 +19,12 @@ Sketch marks are not stored. They live in memory in the page and are lost on
 reload. The screenshot button copies the marked-up page to the clipboard and keeps
 no copy of it.
 
-The **Open app** action also sets `nudge-ui:direct-tab` in `sessionStorage`.
-This tab-scoped flag keeps application navigation and reloads outside the editor
-after the initial bypass URL marker is gone. It lasts until the tab closes or
-the key is removed. Explicit editor URLs and renderer frames still enter their
-assigned roles.
+Opening the editor, through the floating button or `?nudge-ui=on`, sets
+`nudge-ui:forced-tab` in `sessionStorage`; **Close Nudge** sets
+`nudge-ui:direct-tab` and clears the other. These tab-scoped flags keep the
+choice across navigation after the URL marker is gone, and last until the tab
+closes or the key is removed. Explicit editor URLs and renderer frames still
+enter their assigned roles.
 
 ## Clear stored data
 

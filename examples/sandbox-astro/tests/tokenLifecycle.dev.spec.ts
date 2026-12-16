@@ -28,7 +28,7 @@ function findEntry(catalog: CatalogEntry[], cssName: string): CatalogEntry | und
 }
 
 async function waitForInspector(page: Page): Promise<Frame> {
-  await expect(page).toHaveURL(/[?&]nudge-ui=editor(?:&|#|$)/);
+  await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
   await expect
     .poll(() => page.evaluate(() => Boolean((window as unknown as { __nudgeUi?: unknown }).__nudgeUi)))
     .toBe(true);

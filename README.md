@@ -62,7 +62,9 @@ The initializer detects Next.js, Astro, Vite with React, or static HTML,
 installs `nudge-ui`, and configures the integration.
 
 Start your app with its usual development command and open the local URL.
-For static HTML, use the `nudge-ui serve` command printed by setup.
+Nudge starts closed: the app keeps its URL, and a Nudge button appears in the
+top-right corner. Click it to open the editor. For static HTML, use the
+`nudge-ui serve` command printed by setup.
 
 In a monorepo, run setup inside the app directory. If detection is ambiguous,
 select `nextjs`, `astro`, `vite-react`, or `standalone` with `--framework`:
@@ -95,15 +97,19 @@ handoff.
 
 ## Development and automated tests
 
-Nudge is enabled by default in development. Standard production builds contain
-no inspector bootstrap, identity attributes, or token data.
+Nudge is installed in development by default, but the editor starts closed.
+Standard production builds contain no inspector bootstrap, identity attributes,
+or token data.
 
-- **One tab:** Add `?nudge-ui=off`. Add `?nudge-ui=on` to enable it again.
+- **Open the editor:** Click the floating Nudge button, or add `?nudge-ui=on` to
+  the URL. The button adds the parameter for you.
+- **Keep one tab closed:** Add `?nudge-ui=off`. The setting persists as you
+  navigate in that tab and cancels a tab that opened the editor.
 - **One server run:** Start with `NUDGE_UI=0`, for example `NUDGE_UI=0 pnpm dev`.
 - **Framework configuration:** Pass `enabled: false`, for example
   `withNudgeUi(config, { enabled: false })` or `nudgeUiAstro({ enabled: false })`.
 
-Automated browsers with `navigator.webdriver` enabled get the plain app.
+Automated browsers with `navigator.webdriver` enabled also get the plain app.
 To test the editor, add `?nudge-ui=on` to the first URL or start the development
 server with `NUDGE_UI=1`.
 

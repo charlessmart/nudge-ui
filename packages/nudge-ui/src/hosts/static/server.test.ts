@@ -204,7 +204,7 @@ describe("createStandaloneServer", () => {
     expect(editorHtml).not.toContain("prototype/index.html");
 
     const markedEditorResponse = await fetch(
-      address.url + "prototype/index.html?theme=dark&nudge-ui=editor",
+      address.url + "prototype/index.html?theme=dark&nudge-ui=on",
       { headers: { Accept: "text/html" } },
     );
     expect(markedEditorResponse.status).toBe(200);

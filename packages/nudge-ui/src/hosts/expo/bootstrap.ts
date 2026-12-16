@@ -6,6 +6,7 @@ import {
   NUDGE_UI_EDITOR_PATH,
   NUDGE_UI_EDITOR_QUERY_PARAM,
   NUDGE_UI_EDITOR_QUERY_VALUE,
+  NUDGE_UI_LEGACY_EDITOR_QUERY_VALUE,
   NUDGE_UI_MANIFEST_PATH,
 } from "../../transport/index.ts";
 import { REACT_RENDERER_CAPTURE_SCRIPT } from "../reactRendererCapture.ts";
@@ -32,13 +33,16 @@ export function createExpoBootstrapScript(): string {
   if (typeof window === "undefined" || typeof document === "undefined" || !document.documentElement) return;
   if (document.documentElement.hasAttribute("data-nudge-ui-editor")) return;
   try {
+    var params = ${JSON.stringify([NUDGE_UI_EDITOR_QUERY_VALUE, NUDGE_UI_LEGACY_EDITOR_QUERY_VALUE])};
     var url = new URL(window.location.href);
-    if (url.searchParams.getAll(${JSON.stringify(NUDGE_UI_EDITOR_QUERY_PARAM)}).indexOf(${JSON.stringify(NUDGE_UI_EDITOR_QUERY_VALUE)}) !== -1) {
+    var values = url.searchParams.getAll(${JSON.stringify(NUDGE_UI_EDITOR_QUERY_PARAM)});
+    if (params.some(function (marker) { return values.indexOf(marker) !== -1; })) {
       // Expo answered an editor request with the app's own document (its root route is served before Metro's
       // middleware), so hand over to the editor route, which names the page in its query.
       var kept = new URLSearchParams();
+      var editorKey = ${JSON.stringify(NUDGE_UI_EDITOR_QUERY_PARAM)};
       url.searchParams.forEach(function (value, key) {
-        if (key !== ${JSON.stringify(NUDGE_UI_EDITOR_QUERY_PARAM)} || value !== ${JSON.stringify(NUDGE_UI_EDITOR_QUERY_VALUE)}) kept.append(key, value);
+        if (key !== editorKey || params.indexOf(value) === -1) kept.append(key, value);
       });
       url.search = kept.toString();
       window.location.replace(${JSON.stringify(`${NUDGE_UI_EDITOR_PATH}?url=`)} + encodeURIComponent(url.pathname + url.search + url.hash));

@@ -19,7 +19,7 @@ for (const navigation of ["document", "client-side"]) {
     }
     await frame.locator('a[href="/conformance"]').first().click();
     await expect.poll(() => frame.locator("body").evaluate(() => location.pathname)).toBe("/conformance");
-    await expect(page).toHaveURL(/\/conformance\?nudge-ui=editor$/);
+    await expect(page).toHaveURL(/\/conformance\?nudge-ui=on$/);
     await showCanvas(page);
     await waitForCanvasTransition(page);
     await expect(cards).toHaveCount(1);

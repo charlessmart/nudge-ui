@@ -15,8 +15,9 @@ npm create nudge-ui@latest
 ```
 
 Follow the prompts, then start your app with its usual development command and
-open the local URL. For static HTML, run the `nudge-ui serve` command printed by
-the initializer.
+open the local URL. Nudge starts closed: click the floating Nudge button in the
+top-right corner to open the editor. For static HTML, run the `nudge-ui serve`
+command printed by the initializer.
 
 Requires Node.js 20 or later and a supported app. Your framework or build tool
 may require a newer Node.js version.
