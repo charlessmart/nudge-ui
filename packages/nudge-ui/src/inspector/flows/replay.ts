@@ -253,13 +253,13 @@ function pressPointer(win: FrameEvents, element: Element, types: readonly string
   }
 }
 
-function setNativeValue(win: FrameEvents, element: Element, value: string): void {
+function setNativeValue(win: FrameEvents, element: Element, value: string, focus: boolean): void {
   // Rich-text editors keep their text in the DOM rather than a value property.
   const editable = (element as HTMLElement).isContentEditable === true
     || element.getAttribute("contenteditable") === "true"
     || element.getAttribute("contenteditable") === "plaintext-only";
   if (editable) {
-    setEditableText(win, element, value);
+    setEditableText(win, element, value, focus);
     return;
   }
   const prototype = element.tagName === "TEXTAREA"
@@ -272,8 +272,8 @@ function setNativeValue(win: FrameEvents, element: Element, value: string): void
 }
 
 /** Replaces a contenteditable's text the way typing does, so editors that read the DOM notice the change. */
-function setEditableText(win: FrameEvents, element: Element, value: string): void {
-  (element as HTMLElement).focus?.();
+function setEditableText(win: FrameEvents, element: Element, value: string, focus: boolean): void {
+  if (focus) (element as HTMLElement).focus?.();
   const document = element.ownerDocument;
   const range = document.createRange();
   range.selectNodeContents(element);
@@ -302,9 +302,9 @@ async function runStep(win: FrameEvents, step: FlowStep, timeoutMs: number, focu
   } else if ("fill" in step) {
     const element = await waitForElement(win, step.fill, timeoutMs, true);
     if (focus) (element as HTMLElement).focus?.();
-    setNativeValue(win, element, step.value);
+    setNativeValue(win, element, step.value, focus);
   } else if ("select" in step) {
-    setNativeValue(win, await waitForElement(win, step.select, timeoutMs, true), step.value);
+    setNativeValue(win, await waitForElement(win, step.select, timeoutMs, true), step.value, focus);
   } else if ("press" in step) {
     const target = step.on ? await waitForElement(win, step.on, timeoutMs) : win.document.activeElement ?? win.document.body;
     for (const type of ["keydown", "keyup"]) {

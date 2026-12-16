@@ -69,6 +69,16 @@ describe("replayFlowSteps", () => {
     expect(events).toEqual(["/"]);
   });
 
+  it("does not take focus when filling a contenteditable for a hidden capture frame", async () => {
+    document.body.innerHTML = `<div id="editor" contenteditable="true"></div>`;
+    const editor = document.getElementById("editor") as HTMLElement;
+    const focus = vi.spyOn(editor, "focus");
+    const result = await replayFlowSteps(window, [{ fill: { selector: "#editor" }, value: "/" }], 500, { waitForReady: false, focus: false });
+    expect(result).toMatchObject({ ok: true });
+    expect(editor.textContent).toBe("/");
+    expect(focus).not.toHaveBeenCalled();
+  });
+
   it("reports which step failed and stops there", async () => {
     let clicked = false;
     document.body.innerHTML = `<button id="later">Later</button>`;
