@@ -5,6 +5,8 @@ import type {
   StructuralMove,
   StructuralProjectionReason,
   StructuralProjectionReport,
+  StructuralWrap,
+  WrappedElement,
 } from "../changes/structuralTypes.ts";
 
 export function isStructuralProjectionReport(value: unknown): value is StructuralProjectionReport {
@@ -69,8 +71,36 @@ export function isStructuralMove(value: unknown): value is StructuralMove {
     && Number.isSafeInteger(presentation.toIndex) && (presentation.toIndex as number) >= 0;
 }
 
+const MAX_WRAPPED_ELEMENTS = 500;
+
+function isWrappedElement(value: unknown): value is WrappedElement {
+  if (!value || typeof value !== "object") return false;
+  // SAFETY: a non-null object; every field read below is validated before use.
+  const candidate = value as Record<string, unknown>;
+  return hasOnlyKeys(candidate, ["target", "name", "site"])
+    && isRenderedInstanceRef(candidate.target)
+    && typeof candidate.name === "string" && candidate.name.length > 0 && candidate.name.length <= 256
+    && (candidate.site === undefined
+      || (typeof candidate.site === "string" && candidate.site.length > 0 && candidate.site.length <= 1024));
+}
+
+export function isStructuralWrap(value: unknown): value is StructuralWrap {
+  if (!value || typeof value !== "object") return false;
+  // SAFETY: a non-null object; every field read below is validated before use.
+  const candidate = value as Record<string, unknown>;
+  if (!hasOnlyKeys(candidate, ["id", "kind", "targets", "parent", "parentTag", "childrenOf"])) return false;
+  return candidate.kind === "wrap"
+    && typeof candidate.id === "string" && candidate.id.length > 0
+    && Array.isArray(candidate.targets)
+    && candidate.targets.length > 0 && candidate.targets.length <= MAX_WRAPPED_ELEMENTS
+    && candidate.targets.every(isWrappedElement)
+    && isRenderedInstanceRef(candidate.parent)
+    && typeof candidate.parentTag === "string" && candidate.parentTag.length > 0 && candidate.parentTag.length <= 256
+    && (candidate.childrenOf === undefined || isInvocationRef(candidate.childrenOf));
+}
+
 export function isStructuralChange(value: unknown): value is StructuralChange {
-  return isStructuralDelete(value) || isStructuralMove(value);
+  return isStructuralDelete(value) || isStructuralMove(value) || isStructuralWrap(value);
 }
 
 function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {

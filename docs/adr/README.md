@@ -61,3 +61,4 @@ ADRs capture the architectural decisions made on the Design Tool project. Each A
 - [ADR-0055: Drafts follow same-document navigation](./0055-drafts-follow-same-document-navigation.md) (supersedes ADR-0030's rule that navigating a frame always switches it to the destination page's draft)
 - [ADR-0056: Previews follow page state and outrank important page rules](./0056-previews-follow-page-state-and-important-rules.md) (supersedes ADR-0036's rule that `!important` page rules do not compete and that the boost is computed only at projection)
 - [ADR-0057: Flow states show as snapshots until you use them](./0057-flow-states-show-as-snapshots.md) (supersedes ADR-0047's one live frame per state, its steps running after each frame's handshake, and its consequence that every state is a live application instance)
+- [ADR-0058: Wraps add a wrapper the agent writes](./0058-wraps-add-a-wrapper-the-agent-writes.md)

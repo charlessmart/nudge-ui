@@ -19,6 +19,7 @@ import { targetElements, type EditTarget } from "../selection/editTarget.ts";
 import { changeKey } from "../changes/model.ts";
 import { isPageTarget, PAGE_TARGET_CID } from "../selection/pageTarget.ts";
 import { inlineStyleSource } from "../styleEditors/inlineAuthored.ts";
+import { isWrapperElement, wrapperEvidence } from "../changes/wrapperIdentity.ts";
 
 function elementCid(el: HTMLElement): string {
   return isPageTarget(el) ? PAGE_TARGET_CID : el.getAttribute("data-cid") ?? "";
@@ -39,6 +40,8 @@ interface SourceFields {
 function sourceFields(el: HTMLElement): SourceFields {
   // The page has no authored location; prompts route it to global styles by its cid.
   if (isPageTarget(el)) return { file: "", line: 0, column: 0 };
+  // A wrapper has no source until the agent writes it; prompts describe its styles with its wrap.
+  if (isWrapperElement(el)) return { file: "", line: 0, column: 0, runtimeEvidence: wrapperEvidence() };
   const src = el.getAttribute("data-src") ?? "";
   const parsed = parseDataSrc(src);
   const evidence = (reason: NonNullable<

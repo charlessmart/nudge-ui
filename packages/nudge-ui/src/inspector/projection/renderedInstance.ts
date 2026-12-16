@@ -7,6 +7,7 @@ import { relocateSourceSite, sourceSiteSelector } from "../selection/sourceSite.
 import { isRenderedInstanceOverride } from "../changes/editModel.ts";
 import type { RenderedInstanceOverride, RenderedInstanceRef, SourceSiteRef } from "../changes/editModel.ts";
 import { boundRuntimeEvidence, isRuntimeGeneratedSource, normalizeRuntimeTag, runtimeDomPath } from "../runtime/staticHtmlRuntimeIdentity.ts";
+import { isWrapperSource } from "../changes/wrapperIdentity.ts";
 
 export { isRenderedInstanceOverride, isRenderedInstanceRef } from "../changes/editModel.ts";
 export type { RenderedInstanceOverride, RenderedInstanceRef, SourceSiteRef } from "../changes/editModel.ts";
@@ -79,6 +80,10 @@ export function captureRenderedInstance(el: HTMLElement): RenderedInstanceRef | 
   const sourceCandidates = candidates(el.ownerDocument, sourceSite);
   const occurrence = sourceCandidates.indexOf(el);
   if (!cid || occurrence < 0) return null;
+  // A wrapper's tags already name one element, and its copy changes as elements move in and out of it.
+  if (isWrapperSource(src)) {
+    return { sourceSite, locator: { kind: "evidence", occurrence: 0, props: null, text: null, ariaLabel: null } };
+  }
   return {
     sourceSite,
     locator: {
@@ -99,6 +104,10 @@ export function captureRenderedInstance(el: HTMLElement): RenderedInstanceRef | 
 /** Occurrence documents captured placement, but structural previews can change it; evidence must identify exactly one current candidate. */
 export function resolveRenderedInstance(doc: Document, ref: RenderedInstanceRef): ResolutionResult {
   const sourceCandidates = candidates(doc, ref.sourceSite);
+  if (isWrapperSource(ref.sourceSite.src)) {
+    if (sourceCandidates.length === 0) return { status: "missing" };
+    return sourceCandidates.length === 1 ? { status: "resolved", element: sourceCandidates[0]! } : { status: "ambiguous" };
+  }
   const { props, text, ariaLabel = null, invocation } = ref.locator;
   if (!invocation && sourceCandidates.length > 1 && props === null && text === null && ariaLabel === null) {
     return { status: "ambiguous" };
@@ -150,8 +159,10 @@ export function captureStructuralTarget(el: HTMLElement): RenderedInstanceRef | 
 /** Ignores the ordinal, which is not identity after a move. */
 export function matchesRenderedInstanceEvidence(el: HTMLElement, ref: RenderedInstanceRef): boolean {
   const { props, text, ariaLabel = null } = ref.locator;
-  return (el.getAttribute("data-cid") ?? "") === ref.sourceSite.cid
-    && (el.getAttribute("data-src") ?? "") === ref.sourceSite.src
+  const sameSite = (el.getAttribute("data-cid") ?? "") === ref.sourceSite.cid
+    && (el.getAttribute("data-src") ?? "") === ref.sourceSite.src;
+  if (isWrapperSource(ref.sourceSite.src)) return sameSite;
+  return sameSite
     && el.getAttribute("data-cprops") === props
     && normalizedText(el) === text
     && el.getAttribute("aria-label") === ariaLabel;

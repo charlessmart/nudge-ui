@@ -224,6 +224,19 @@ export function CopyPromptButton({
 
   return (
     <div className="copy-prompt__stack" data-test="copy-prompt-control">
+      {showImplemented ? (
+        <p className="copy-prompt__hint copy-prompt__hint--centered copy-prompt__hint--implemented" data-test="handoff-implemented-hint" role="status">
+          Changes implemented.
+          {remainingCount > 0 ? (
+            <>
+              {" "}
+              <button type="button" className="copy-prompt__hint-action" data-test="handoff-clear-remaining" onClick={clearRemaining}>
+                Clear stale edits
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       <PromptActionRow changes={<ChangesMenu />} onClear={onClearChanges} hasChanges={changeCount > 0}>
       {hasMenu ? (
         <Menu.Root key={activeDraftCardId} modal={false}>
@@ -278,19 +291,6 @@ export function CopyPromptButton({
         </Menu.Root>
       ) : promptButton}
       </PromptActionRow>
-      {showImplemented ? (
-        <p className="copy-prompt__hint copy-prompt__hint--centered copy-prompt__hint--implemented" data-test="handoff-implemented-hint" role="status">
-          Changes implemented.
-          {remainingCount > 0 ? (
-            <>
-              {" "}
-              <button type="button" className="copy-prompt__hint-action" data-test="handoff-clear-remaining" onClick={clearRemaining}>
-                Clear stale edits
-              </button>
-            </>
-          ) : null}
-        </p>
-      ) : null}
       {saveMessage ? (
         <p className="copy-prompt__hint copy-prompt__hint--centered" data-test="iteration-save-hint" role="status">
           {saveMessage}

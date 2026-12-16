@@ -23,6 +23,7 @@ import { deleteElement, moveElement, nudgeElement } from "../overlay/structuralG
 import { startDragPreview, type DragPreview } from "../overlay/dragPreview.ts";
 import { shake } from "../ui/shake.ts";
 import { showToast } from "../ui/Toast.tsx";
+import { wrapSelectedElements } from "../overlay/wrapSelection.ts";
 import { changeKey } from "../changes/model.ts";
 import { getActiveDraftChanges, redo, subscribeActiveDraftChanges, undo } from "../drafts/store.ts";
 import type { ElementChangeRecord } from "../changes/types.ts";
@@ -1004,6 +1005,13 @@ export function CanvasElementOverlay(): ReactElement | null {
         const record = element ? nudgeElement(element, data.key) : null;
         if (element && record) {
           selectGestureElement(element);
+        }
+      } else if (data.type === "wrap-request") {
+        // The chord acts on the selection only when it lives in the frame that asked.
+        const frameDocument = frame.document();
+        const current = getSelectedElements();
+        if (current.length > 0 && current.every((selected) => selected.domElement.ownerDocument === frameDocument)) {
+          wrapSelectedElements();
         }
       } else if (data.type === "history-request") {
         const msg = data;

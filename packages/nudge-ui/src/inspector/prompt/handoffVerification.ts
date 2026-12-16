@@ -6,6 +6,7 @@ import { changeKey, tokenReference } from "../changes/model.ts";
 import { selectorForManagedChange } from "../changes/managedStyleProjection.ts";
 import {
   isComponentChange,
+  isElementChange,
   isTextContentChange,
   isTokenChange,
   type ChangeRecord,
@@ -24,7 +25,11 @@ import {
   type StructuralChange,
   type StructuralDelete,
   type StructuralMove,
+  type StructuralWrap,
 } from "../projection/structuralProjection.ts";
+import type { WrappedElement } from "../changes/structuralTypes.ts";
+import type { RenderedInstanceRef } from "../changes/editModel.ts";
+import { isWrapperElement, referencesWrapper, wrapIdOfStyleChange } from "../changes/wrapperIdentity.ts";
 import {
   resolveTextProjectionTarget,
   resolveTextProjectionTextNode,
@@ -211,10 +216,112 @@ function verifiedStructuralChangeIds(
 ): Set<string> {
   const verified = new Set<string>();
   for (const change of eligible) {
+    // Wraps verify together with their wrappers' styles in `verifiedWraps`.
+    if (change.kind === "wrap") continue;
     const applied = change.kind === "delete"
       ? verifyStructuralDelete(change, doc)
       : verifyStructuralMove(change, doc);
     if (applied) verified.add(change.id);
+  }
+  return verified;
+}
+
+const SOURCE_FILE = /^(.*):\d+:\d+$/;
+
+function sourceFileOf(src: string | null): string | null {
+  return src ? SOURCE_FILE.exec(src)?.[1] ?? null : null;
+}
+
+function renderedText(element: Element): string | null {
+  return element.textContent?.replace(/\s+/g, " ").trim().slice(0, 120) || null;
+}
+
+function hasRenderedEvidence(ref: RenderedInstanceRef): boolean {
+  return ref.locator.text !== null || ref.locator.props !== null || (ref.locator.ariaLabel ?? null) !== null;
+}
+
+/** Same component, file, tag and rendered evidence. Lines and columns are not compared: writing a wrapper shifts them. */
+function matchesShiftedSite(element: Element, ref: RenderedInstanceRef, tagName: string | null): boolean {
+  const file = sourceFileOf(ref.sourceSite.src);
+  return file !== null
+    && element.getAttribute("data-cid") === ref.sourceSite.cid
+    && sourceFileOf(element.getAttribute("data-src")) === file
+    && (tagName === null || element.localName === tagName)
+    && element.getAttribute("data-cprops") === ref.locator.props
+    && renderedText(element) === ref.locator.text
+    && element.getAttribute("aria-label") === (ref.locator.ariaLabel ?? null);
+}
+
+/** A wrapped element after the agent's edit: at its recorded site if that still renders it, otherwise the one match for its evidence. */
+function writtenTarget(doc: Document, element: WrappedElement): HTMLElement | null {
+  // An element written at its own site is that tag; a component's root keeps its definition's site, which the wrap does not move.
+  const tagName = element.site === element.target.sourceSite.src ? element.name : null;
+  const exact = resolveMovedRenderedInstance(doc, element.target);
+  if (exact.status === "resolved" && (tagName === null || exact.element.localName === tagName)) return exact.element;
+  if (!hasRenderedEvidence(element.target)) return null;
+  const matches = Array.from(doc.querySelectorAll<HTMLElement>("[data-cid][data-src]"))
+    .filter((candidate) => matchesShiftedSite(candidate, element.target, tagName));
+  return matches.length === 1 ? matches[0]! : null;
+}
+
+/**
+ * The element the agent put the wrapped elements in. They must share it, still adjacent and in order, and the wrap's
+ * parent must still be around it. A component used as the wrapper may render more around them.
+ */
+function writtenWrapper(wrap: StructuralWrap, doc: Document): HTMLElement | null {
+  const elements: HTMLElement[] = [];
+  for (const element of wrap.targets) {
+    const written = writtenTarget(doc, element);
+    if (!written) return null;
+    elements.push(written);
+  }
+  const wrapper = elements[0]!.parentElement;
+  if (!wrapper || isWrapperElement(wrapper) || elements.some((element) => element.parentElement !== wrapper)) return null;
+  const children = Array.from(wrapper.children);
+  const start = children.indexOf(elements[0]!);
+  if (!elements.every((element, index) => children[start + index] === element)) return null;
+  const parent = resolveMovedRenderedInstance(doc, wrap.parent);
+  const isParent = (candidate: Element): boolean => parent.status === "resolved"
+    ? candidate === parent.element
+    : hasRenderedEvidence(wrap.parent) && matchesShiftedSite(candidate, wrap.parent, wrap.parentTag);
+  for (let ancestor = wrapper.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    if (isParent(ancestor)) return wrapper;
+  }
+  return null;
+}
+
+export interface VerifiedWraps {
+  structuralIds: Set<string>;
+  changeKeys: Set<string>;
+}
+
+/**
+ * A wrap is done once its elements sit inside one new element within their old parent and that element paints every
+ * style the wrapper was given. The wrap and its styles reconcile together, so a style never outlives the wrapper it
+ * addressed; a newer unsent style, an interaction state, or another change that addresses the wrapper keeps it pending.
+ */
+export function verifiedWraps(
+  eligibleStructural: readonly StructuralChange[],
+  eligibleChanges: readonly ChangeRecord[],
+  current: { readonly changes: readonly ChangeRecord[]; readonly structuralChanges: readonly StructuralChange[] },
+  doc: Document,
+): VerifiedWraps {
+  const verified: VerifiedWraps = { structuralIds: new Set(), changeKeys: new Set() };
+  const eligibleKeys = new Set(eligibleChanges.map(changeKey));
+  for (const wrap of eligibleStructural) {
+    if (wrap.kind !== "wrap") continue;
+    const self = new Set([wrap.id]);
+    if (current.structuralChanges.some((change) => change.id !== wrap.id && referencesWrapper(change, self))) continue;
+    const styles = current.changes.filter((change): change is ElementChangeRecord =>
+      isElementChange(change) && wrapIdOfStyleChange(change) === wrap.id);
+    if (styles.some((style) => !eligibleKeys.has(changeKey(style)) || (style.state ?? "base") !== "base")) continue;
+    const wrapper = writtenWrapper(wrap, doc);
+    if (!wrapper || !styles.every((style) => {
+      const requested = requestedStyleValue(style);
+      return requested.length > 0 && verifyPreview(wrapper, style.property, requested).status === "applied";
+    })) continue;
+    verified.structuralIds.add(wrap.id);
+    for (const style of styles) verified.changeKeys.add(changeKey(style));
   }
   return verified;
 }
@@ -227,6 +334,8 @@ export function verifiedChangeKeys(
   const verified = new Set<string>();
   for (const change of sentChanges) {
     if (isComponentChange(change)) continue;
+    // A wrapper's styles are only verified with its wrap.
+    if (isElementChange(change) && wrapIdOfStyleChange(change) !== null) continue;
     const applied = isTextContentChange(change)
       ? verifyText(change, doc)
       : verifyStyle(change, doc);
@@ -296,6 +405,9 @@ export async function verifyAndReconcileHandoff(
     if (!isCanvasProjectionRevisionCurrent(doc, previewRevision)) return 0;
     const verified = verifiedChangeKeys(eligible, doc);
     const verifiedStructural = verifiedStructuralChangeIds(eligibleStructural, doc);
+    const wraps = verifiedWraps(eligibleStructural, eligible, getDraftChanges(snapshot.owner.draftId), doc);
+    for (const id of wraps.structuralIds) verifiedStructural.add(id);
+    for (const key of wraps.changeKeys) verified.add(key);
     // Recheck byte identity before reconciling; a user edit can land while the two-frame window is open.
     const currentByKey = new Map(
       getDraftChanges(snapshot.owner.draftId).changes.map((change) => [changeKey(change), handoffChangeFingerprint(change)]),

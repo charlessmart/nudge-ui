@@ -66,3 +66,13 @@ export function isOriginalPreviewShortcut(event: KeyboardEvent): boolean {
   if (event.code !== "Backslash") return false;
   return !isEditableEvent(event);
 }
+
+/** ⌘⌥G (Ctrl+Alt+G elsewhere), the chord design tools use to frame a selection. */
+export function isWrapShortcut(event: KeyboardEvent): boolean {
+  if (event.repeat || event.shiftKey || !event.altKey || !(event.metaKey || event.ctrlKey)) return false;
+  return event.code === "KeyG" && !isEditableEvent(event);
+}
+
+export function getWrapShortcutLabel(): string {
+  return isMacPlatform() ? "⌘⌥G" : "Ctrl+Alt+G";
+}

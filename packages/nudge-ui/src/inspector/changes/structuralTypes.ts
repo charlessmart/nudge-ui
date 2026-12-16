@@ -32,7 +32,35 @@ export interface StructuralMove {
   };
 }
 
-export type StructuralChange = StructuralDelete | StructuralMove;
+/** One element a wrap goes around, with where it is written so the prompt can point at that JSX. */
+export interface WrappedElement {
+  target: RenderedInstanceRef;
+  /** The tag or component as written at `site`, such as `p` or `PlanCard`. */
+  name: string;
+  /**
+   * `file:line:column` of the JSX the wrapper goes around: the element's own tag, or the callsite of the
+   * outermost component it is the root of. Absent when the element is not traced to source.
+   */
+  site?: string;
+}
+
+/**
+ * Puts adjacent sibling elements inside one new wrapper (ADR-0058). The wrapper's identity tags are derived from
+ * `id`, so its styles are ordinary style records and later moves can address it.
+ */
+export interface StructuralWrap {
+  id: string;
+  kind: "wrap";
+  /** Adjacent element siblings in document order; at least one. */
+  targets: WrappedElement[];
+  parent: RenderedInstanceRef;
+  /** Descriptive evidence for the prompt and the changes log. */
+  parentTag: string;
+  /** Present when the parent renders this invocation's children, which are authored at its callsite. */
+  childrenOf?: InvocationRef;
+}
+
+export type StructuralChange = StructuralDelete | StructuralMove | StructuralWrap;
 export type StructuralProjectionStatus = "applied" | "missing" | "ambiguous" | "overridden";
 export type StructuralProjectionReason =
   | "target"
