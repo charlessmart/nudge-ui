@@ -63,7 +63,6 @@ import { getFrameRegistryVersion, subscribeFrameRegistry } from "../canvas/proje
 import { getElementWindow } from "../runtime/domRealm.ts";
 import { deleteElement, nudgeElement } from "../overlay/structuralGestures.ts";
 import { wrapSelectedElements } from "../overlay/wrapSelection.ts";
-import { WrapSelectionAction } from "./WrapSelectionAction.tsx";
 import { ComponentPropsSection, ComponentSheetAction, useComponentProps } from "../componentSemantics/ComponentPropsSection.tsx";
 import {
   cancelInlineTextEdit,
@@ -414,10 +413,7 @@ export function InspectorShell(): ReactElement {
                   unlinkElement(selected.domElement);
                   refreshScopeState();
                 }}
-                footer={<>
-                  {!isMultiSelection ? <ComponentSheetAction selected={selected} /> : null}
-                  {!isPageTarget(selected.domElement) ? <WrapSelectionAction count={selectedElements.length} /> : null}
-                </>}
+                footer={!isMultiSelection ? <ComponentSheetAction selected={selected} /> : null}
               >
                 {!isMultiSelection ? <ComponentPropsSection selected={selected} /> : null}
               </InspectorSelection>

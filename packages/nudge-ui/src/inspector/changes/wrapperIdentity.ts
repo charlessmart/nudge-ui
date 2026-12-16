@@ -105,6 +105,7 @@ export function structuralRefs(change: StructuralChange): RenderedInstanceRef[] 
       ...(change.destination.before ? [change.destination.before] : []),
     ];
     case "wrap": return [change.parent, ...change.targets.map(({ target }) => target)];
+    case "unwrap": return [change.target, change.parent, ...change.children.map(({ target }) => target)];
   }
 }
 

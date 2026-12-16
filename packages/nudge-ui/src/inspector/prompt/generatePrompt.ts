@@ -517,6 +517,12 @@ function structuralParentIdentityKey(ref: RenderedInstanceRef): string {
 
 /** The group heading already names the moved or removed element, so each line refers to it as "it". */
 function structuralChangeLine(change: Exclude<StructuralChange, StructuralWrap>, names: WrapNames): string {
+  if (change.kind === "unwrap") {
+    const count = change.children.length;
+    const parent = wrapperName(change.parent, names)
+      ?? (isAuthoredSource(change.parent.sourceSite.src) ? `the <${change.parentTag}> (${change.parent.sourceSite.src})` : refDescription(change.parent, names));
+    return `- Remove it but keep what's inside: ${count === 1 ? "the element it holds takes" : `the ${count} elements it holds take`} its place, directly inside ${parent}.`;
+  }
   if (change.kind === "delete") {
     const invocation = change.target.locator.invocation;
     return invocation
@@ -567,7 +573,7 @@ function canonicalizeStructuralChanges(changes: readonly StructuralChange[]): St
     .sort(([, a], [, b]) => a.lastIndex - b.lastIndex);
   for (const [targetKey, history] of histories) {
     const latest = history.changes.at(-1)!;
-    if (latest.kind === "delete" || latest.kind === "wrap") {
+    if (latest.kind === "delete" || latest.kind === "wrap" || latest.kind === "unwrap") {
       canonical.push(latest);
       continue;
     }
@@ -766,7 +772,7 @@ export function generatePrompt(
       groupFor(wrapGroupKey(wrapId)).lines.push(structuralChangeLine(change, wrapNames));
       continue;
     }
-    const group = groupFor(refPromptKey(ref), ref.locator.tagName);
+    const group = groupFor(refPromptKey(ref), change.kind === "unwrap" ? change.targetTag : ref.locator.tagName);
     addFacts(group.facts, refFacts(ref));
     group.ordinal ??= ref.locator.occurrence;
     group.lines.push(structuralChangeLine(change, wrapNames));

@@ -25,6 +25,7 @@ import {
   type StructuralChange,
   type StructuralDelete,
   type StructuralMove,
+  type StructuralUnwrap,
   type StructuralWrap,
 } from "../projection/structuralProjection.ts";
 import type { WrappedElement } from "../changes/structuralTypes.ts";
@@ -221,7 +222,9 @@ function verifiedStructuralChangeIds(
     if (change.kind === "wrap") continue;
     const applied = change.kind === "delete"
       ? verifyStructuralDelete(change, doc)
-      : verifyStructuralMove(change, doc);
+      : change.kind === "unwrap"
+        ? verifyStructuralUnwrap(change, doc)
+        : verifyStructuralMove(change, doc);
     if (applied) verified.add(change.id);
   }
   return verified;
@@ -289,6 +292,28 @@ function writtenWrapper(wrap: StructuralWrap, doc: Document): HTMLElement | null
     if (isParent(ancestor)) return wrapper;
   }
   return null;
+}
+
+/**
+ * An unwrap is done once the elements it held sit directly in its parent, in order. Their element is gone, since
+ * nothing else stood between them and the parent; writing the change shifts lines, so they are found as wrapped
+ * elements are.
+ */
+function verifyStructuralUnwrap(change: StructuralUnwrap, doc: Document): boolean {
+  const elements: HTMLElement[] = [];
+  for (const child of change.children) {
+    const written = writtenTarget(doc, child);
+    if (!written) return false;
+    elements.push(written);
+  }
+  const parent = elements[0]!.parentElement;
+  if (!parent || elements.some((element) => element.parentElement !== parent)) return false;
+  const children = Array.from(parent.children);
+  if (elements.some((element, index) => index > 0 && children.indexOf(element) < children.indexOf(elements[index - 1]!))) return false;
+  const resolved = resolveMovedRenderedInstance(doc, change.parent);
+  return resolved.status === "resolved"
+    ? resolved.element === parent
+    : hasRenderedEvidence(change.parent) && matchesShiftedSite(parent, change.parent, change.parentTag);
 }
 
 export interface VerifiedWraps {

@@ -64,3 +64,4 @@ ADRs capture the architectural decisions made on the Design Tool project. Each A
 - [ADR-0058: Wraps add a wrapper the agent writes](./0058-wraps-add-a-wrapper-the-agent-writes.md)
 - [ADR-0059: Agent-written pages appear on the Canvas, added with `nudge-ui add`](./0059-agent-written-pages-appear-on-the-canvas.md) (supersedes ADR-0044's user-only presentation of HTML artifacts and ADR-0051's hand-written artifact folders; amends ADR-0030's absolute `sourceUrl`)
 - [ADR-0060: Deletes preview by hiding the element](./0060-deletes-preview-by-hiding.md)
+- [ADR-0061: Wrap and unwrap from the Layout title](./0061-wrap-and-unwrap-from-the-layout-title.md) (supersedes ADR-0058's "Add wrapper" button in the selection panel and its rule that removing a wrapper is not offered)

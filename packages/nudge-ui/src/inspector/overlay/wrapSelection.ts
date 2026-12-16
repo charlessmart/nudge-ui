@@ -1,8 +1,11 @@
-import { findWrapperElement } from "../changes/wrapperIdentity.ts";
+import { findWrapperElement, isWrapperElement, wrapIdFromSource } from "../changes/wrapperIdentity.ts";
+import { revertStructuralChange } from "../projection/structuralProjection.ts";
 import { resolveSelectionFromElement } from "../selection/resolveSelection.ts";
-import { getSelectedElements, setSelectedElement } from "../selection/selectionStore.ts";
+import type { SelectedElement } from "../selection/selectionStore.ts";
+import { getSelectedElements, setSelectedElement, setSelectedElements } from "../selection/selectionStore.ts";
 import { showToast } from "../ui/Toast.tsx";
-import { wrapElements } from "./structuralGestures.ts";
+import { unwrapElement, wrapElements } from "./structuralGestures.ts";
+import { isDeletePreview } from "../projection/deletePreview.ts";
 
 /** A Canvas frame applies the wrap when the controller's projection message arrives, a moment after the commit. */
 const WRAPPER_RENDER_TIMEOUT_MS = 2000;
@@ -40,5 +43,34 @@ export function wrapSelectedElements(): boolean {
     const selected = resolveSelectionFromElement(wrapper);
     if (selected) setSelectedElement(selected);
   });
+  return true;
+}
+
+/** The wrap that added this element, when it is a wrapper Nudge added. */
+export function wrapIdOfElement(element: HTMLElement): string | null {
+  return isWrapperElement(element) ? wrapIdFromSource(element.getAttribute("data-src")) : null;
+}
+
+/**
+ * Takes the element away and keeps what it held, which stays selected, as removing auto layout keeps its contents
+ * selected. A wrapper Nudge added is removed by reverting its wrap; an element the page renders becomes an unwrap.
+ */
+export function removeWrapper(element: HTMLElement): boolean {
+  const contents = Array.from(element.querySelectorAll<HTMLElement>(":scope > :not([data-nudge-ui])"));
+  const wrapId = wrapIdOfElement(element);
+  if (wrapId) {
+    if (!revertStructuralChange(wrapId)) return false;
+  } else {
+    const { change, rejection } = unwrapElement(element);
+    if (!change) {
+      showToast({ tone: "error", title: rejection?.message ?? "Couldn't remove this element" });
+      return false;
+    }
+  }
+  const selected = contents
+    .filter((child) => !isDeletePreview(child))
+    .map((child) => resolveSelectionFromElement(child))
+    .filter((child): child is SelectedElement => child !== null);
+  setSelectedElements(selected);
   return true;
 }

@@ -5,6 +5,7 @@ import type {
   StructuralMove,
   StructuralProjectionReason,
   StructuralProjectionReport,
+  StructuralUnwrap,
   StructuralWrap,
   WrappedElement,
 } from "../changes/structuralTypes.ts";
@@ -99,8 +100,28 @@ export function isStructuralWrap(value: unknown): value is StructuralWrap {
     && (candidate.childrenOf === undefined || isInvocationRef(candidate.childrenOf));
 }
 
+export function isStructuralUnwrap(value: unknown): value is StructuralUnwrap {
+  if (!value || typeof value !== "object") return false;
+  // SAFETY: a non-null object; every field read below is validated before use.
+  const candidate = value as Record<string, unknown>;
+  if (!hasOnlyKeys(candidate, ["id", "kind", "target", "targetTag", "children", "parent", "parentTag"])) return false;
+  return candidate.kind === "unwrap"
+    && typeof candidate.id === "string" && candidate.id.length > 0
+    && isRenderedInstanceRef(candidate.target)
+    && isTagName(candidate.targetTag)
+    && Array.isArray(candidate.children)
+    && candidate.children.length > 0 && candidate.children.length <= MAX_WRAPPED_ELEMENTS
+    && candidate.children.every(isWrappedElement)
+    && isRenderedInstanceRef(candidate.parent)
+    && isTagName(candidate.parentTag);
+}
+
+function isTagName(value: unknown): boolean {
+  return typeof value === "string" && value.length > 0 && value.length <= 256;
+}
+
 export function isStructuralChange(value: unknown): value is StructuralChange {
-  return isStructuralDelete(value) || isStructuralMove(value) || isStructuralWrap(value);
+  return isStructuralDelete(value) || isStructuralMove(value) || isStructuralWrap(value) || isStructuralUnwrap(value);
 }
 
 function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {

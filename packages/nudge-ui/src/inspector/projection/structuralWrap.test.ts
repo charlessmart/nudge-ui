@@ -4,6 +4,7 @@ import { getActiveDraftChanges, redo, resetDrafts, undo } from "../drafts/store.
 import {
   applyStructuralProjection,
   createStructuralMove,
+  createStructuralUnwrap,
   createStructuralWrap,
   getStructuralChanges,
   getStructuralProjectionReports,
@@ -13,7 +14,8 @@ import {
 } from "./structuralProjection.ts";
 import { findWrapperElement, WRAPPER_CID, wrapperSelector, wrapperSource } from "../changes/wrapperIdentity.ts";
 import { isStructuralChange } from "./structuralProjectionBoundary.ts";
-import { wrapElements, wrapperLayoutStyles } from "../overlay/structuralGestures.ts";
+import { unwrapRejection, wrapElements, wrapperLayoutStyles } from "../overlay/structuralGestures.ts";
+import { isDeletePreview } from "./deletePreview.ts";
 import { setStyle } from "../tokens/editActions.ts";
 import type { ElementChangeRecord } from "../changes/types.ts";
 
@@ -178,8 +180,9 @@ describe("structural wraps", () => {
       { property: "flex-direction", value: "column", oldRawValue: "row" },
       { property: "align-items", value: "center", oldRawValue: "normal" },
     ]));
+    // Outside a flex parent the wrapper still starts as flex, running the way the elements sit.
     section.style.display = "grid";
-    expect(wrapperLayoutStyles(section, [first, second])).toEqual([]);
+    expect(wrapperLayoutStyles(section, [first, second])).toContainEqual({ property: "display", value: "flex", oldRawValue: "block" });
   });
 
   it("addresses the wrapper by its id, so moves into it survive its copy changing", () => {
@@ -192,6 +195,9 @@ describe("structural wraps", () => {
       sourceSite: { cid: WRAPPER_CID, src: wrapperSource("wrap-1") },
       locator: { kind: "evidence", occurrence: 0, props: null, text: null, ariaLabel: null },
     });
+    // Replaying for the move keeps the same wrapper node, so a selected wrapper stays selected.
+    expect(findWrapperElement(document, "wrap-1")).toBe(wrapper);
+    expect(Array.from(wrapper.children)).toEqual([first, second, heading]);
 
     // A full replay rebuilds the wrapper before the move that targets it.
     resetStructuralDeleteProjection();
@@ -252,5 +258,34 @@ describe("structural wraps", () => {
     expect(getStructuralProjectionReports(document)).toEqual([
       { changeId: "wrap-1", status: "overridden", reason: "react-override" },
     ]);
+  });
+
+  it("unwraps an element: its contents take its place, a wrap can regroup them, and revert puts it back", () => {
+    const { section, heading, first, second, note } = pricing();
+    const group = tracked("div", "src/pages/Pricing.tsx:41:5");
+    group.append(heading, first);
+    section.replaceChildren(group, second, note);
+    expect(unwrapRejection(group)).toBeNull();
+    expect(unwrapRejection(section)).toMatch(/parent isn't traced/);
+
+    const unwrap = createStructuralUnwrap(group, "unwrap-1");
+    expect(unwrap).toMatchObject({ kind: "unwrap", targetTag: "div", parentTag: "section", children: [{ name: "h2" }, { name: "article" }] });
+    expect(isStructuralChange(unwrap)).toBe(true);
+    expect(Array.from(section.children).filter((child) => !isDeletePreview(child))).toEqual([heading, first, second, note]);
+    expect(isDeletePreview(group)).toBe(true);
+
+    // The use case: take the top two out of their group and put the bottom two in a new one.
+    createStructuralWrap([second, note], { id: "wrap-1" });
+    expect(getStructuralProjectionReports(document)).toEqual([
+      { changeId: "unwrap-1", status: "applied" },
+      { changeId: "wrap-1", status: "applied" },
+    ]);
+    expect(Array.from(findWrapperElement(document, "wrap-1")!.children)).toEqual([second, note]);
+
+    expect(revertStructuralChange("wrap-1")).toBe(true);
+    expect(revertStructuralChange("unwrap-1")).toBe(true);
+    expect(Array.from(section.children)).toEqual([group, second, note]);
+    expect(Array.from(group.children)).toEqual([heading, first]);
+    expect(isDeletePreview(group)).toBe(false);
   });
 });

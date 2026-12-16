@@ -5,7 +5,7 @@ import { detectFramework } from "./detectFramework.ts";
 import type { ElementChangeRecord, TextContentChangeRecord } from "../changes/types.ts";
 import type { TokenEntry } from "../../css/model/index.ts";
 import { makeComponentChange } from "../changes/_testUtils.ts";
-import type { StructuralChange, StructuralWrap } from "../projection/structuralProjection.ts";
+import type { StructuralChange, StructuralUnwrap, StructuralWrap } from "../projection/structuralProjection.ts";
 import { WRAPPER_CID, wrapperSource, wrapperStyleRecord } from "../changes/wrapperIdentity.ts";
 import { configureNudgeUiRuntime } from "../runtime/runtimeConfig.ts";
 import { DEFAULT_CUSTOM_INSTRUCTIONS } from "./promptSettings.ts";
@@ -1240,6 +1240,25 @@ describe("wrap prompts", () => {
     return Object.entries(declarations).map(([property, value]) =>
       wrapperStyleRecord(wrapId, { property, value, oldRawValue: "normal" }));
   }
+
+  it("asks to remove an element the page renders and keep what it holds in the parent", () => {
+    const unwrap: StructuralUnwrap = {
+      id: "unwrap-1",
+      kind: "unwrap",
+      target: site("Pricing", "src/pages/Pricing.tsx:41:5", "Starter Pro"),
+      targetTag: "div",
+      children: planCardThroughNote.targets,
+      parent: pricingSection,
+      parentTag: "section",
+    };
+
+    const out = generatePrompt([], undefined, [unwrap]);
+
+    expect(out).toContain([
+      "The div element in src/pages/Pricing.tsx:41:5 that says \"Starter Pro\":",
+      "- Remove it but keep what's inside: the 2 elements it holds take its place, directly inside the <section> (src/pages/Pricing.tsx:40:5).",
+    ].join("\n"));
+  });
 
   it("asks for a wrapper around the authored JSX and states its styles, without choosing its markup", () => {
     const styles = wrapperStyles("wrap-1", {
