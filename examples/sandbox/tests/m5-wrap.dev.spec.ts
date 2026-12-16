@@ -119,10 +119,10 @@ test("dev: an element dragged into a new wrapper stays there and is handed off a
     await nextFrames(page);
     previous = point;
   }
-  const slot = page.locator('[data-test="canvas-dom-drop-slot"], [data-test="canvas-dom-drop-line"]');
-  await expect(slot).toBeVisible();
+  const dropLine = page.locator('[data-test="canvas-dom-drop-line"]');
+  await expect(dropLine).toBeVisible();
   await page.mouse.up();
-  await expect(slot).toHaveCount(0);
+  await expect(dropLine).toHaveCount(0);
 
   await expect.poll(() => wrapper.evaluate((element) => Array.from(element.children).map((child) => child.textContent))).toEqual(["A", "B", "C"]);
   await page.locator('[data-test="changes-toggle"]').click();

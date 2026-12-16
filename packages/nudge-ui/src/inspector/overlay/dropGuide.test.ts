@@ -42,11 +42,13 @@ function drop(): DropLocation {
 }
 
 describe("drop guide", () => {
-  it("shows the reflowed slot in place of the insertion line", () => {
+  it("draws the insertion line across the middle of the reflowed slot", () => {
     const container = render();
-    act(() => showDropGuide("canvas", document, drop(), { left: 40, top: 0, width: 80, height: 120 } as DOMRect));
+    act(() => showDropGuide("canvas", document, drop(), { left: 40, top: 10, width: 80, height: 120 } as DOMRect));
+    const line = container.querySelector<HTMLElement>('[data-test="line"]');
     expect(container.querySelector('[data-test="slot"]')).not.toBeNull();
-    expect(container.querySelector('[data-test="line"]')).toBeNull();
+    expect(line?.dataset.orientation).toBe("vertical");
+    expect([line?.style.left, line?.style.top, line?.style.width, line?.style.height]).toEqual(["78px", "10px", "4px", "120px"]);
   });
 
   it("falls back to the line when the slot has no box, as for an empty element", () => {
