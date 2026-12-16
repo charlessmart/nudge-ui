@@ -288,4 +288,23 @@ describe("structural wraps", () => {
     expect(Array.from(group.children)).toEqual([heading, first]);
     expect(isDeletePreview(group)).toBe(false);
   });
+
+  it("drops the unwrapped element's own style edits with the unwrap, and undo restores both", () => {
+    const { section, heading, first, second, note } = pricing();
+    const group = tracked("div", "src/pages/Pricing.tsx:41:5");
+    group.append(heading, first);
+    section.replaceChildren(group, second, note);
+    setStyle(group, "padding", "24px");
+    expect(getActiveDraftChanges().changes).toHaveLength(1);
+
+    expect(createStructuralUnwrap(group, "unwrap-1")).not.toBeNull();
+    expect(getActiveDraftChanges().changes).toEqual([]);
+    expect(getStructuralChanges().map((change) => change.id)).toEqual(["unwrap-1"]);
+
+    expect(undo()).toBe(true);
+    expect(getActiveDraftChanges().changes).toHaveLength(1);
+    expect(getActiveDraftChanges().changes[0]).toMatchObject({ property: "padding", rawValue: "24px" });
+    expect(getStructuralChanges()).toEqual([]);
+    expect(isDeletePreview(group)).toBe(false);
+  });
 });

@@ -14,6 +14,7 @@ import {
   resolveRenderedInstance,
 } from "./renderedInstance.ts";
 import type { RenderedInstanceRef } from "../changes/editModel.ts";
+import { isElementChange } from "../changes/types.ts";
 import { isStructuralProjectionReport } from "./structuralProjectionBoundary.ts";
 import { childrenSlotInvocation, sourceSlotInvocation } from "./childrenSlot.ts";
 import type {
@@ -38,6 +39,7 @@ import {
 } from "../changes/wrapperIdentity.ts";
 import { inspectRootInvocations } from "../componentSemantics/adapterRegistry.ts";
 import { parseDataSrc } from "../selection/resolveSelection.ts";
+import { sourceSiteSelector } from "../selection/sourceSite.ts";
 import { isRuntimeGeneratedSource } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import {
   DELETE_PREVIEW_ATTR,
@@ -550,6 +552,19 @@ export function createStructuralWrap(
   return change;
 }
 
+/** A style edit addresses an element by its source-site selector plus any interaction state. */
+function styleEditAddressesElement(
+  change: ReturnType<typeof getActiveDraftChanges>["changes"][number],
+  cid: string,
+  src: string,
+): boolean {
+  if (!isElementChange(change) || change.cid !== cid) return false;
+  const base = sourceSiteSelector(cid, src);
+  if (!base) return false;
+  const state = change.state && change.state !== "base" ? `:${change.state}` : "";
+  return change.selector === `${base}${state}`;
+}
+
 /** The element, its parent and every element it holds must resolve to exactly themselves. */
 export function createStructuralUnwrap(element: HTMLElement, id = structuralId()): StructuralUnwrap | null {
   const legality = getStructuralUnwrapLegality(element);
@@ -574,7 +589,15 @@ export function createStructuralUnwrap(element: HTMLElement, id = structuralId()
     parent: parentRef,
     parentTag: parent.localName,
   };
-  if (!commitStructuralChange(change)) return null;
+  // The removed element's own styles go with it, in the same undoable edit as the unwrap.
+  const current = getActiveDraftChanges();
+  const cid = element.getAttribute("data-cid") ?? "";
+  const src = element.getAttribute("data-src") ?? "";
+  const changes = current.changes.filter((edit) => !styleEditAddressesElement(edit, cid, src));
+  const committed = changes.length === current.changes.length
+    ? commitStructuralChange(change)
+    : commitDraftContents(changes, [...current.structuralChanges, change]);
+  if (!committed) return null;
   projectStructuralChanges();
   return change;
 }
