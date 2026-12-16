@@ -3,11 +3,15 @@ import {
   canContainElement as canContainStructuralElement,
   createStructuralDelete,
   createStructuralMove,
+  createStructuralUnwrap,
   createStructuralWrap,
   getStructuralMoveLegality,
+  getStructuralUnwrapLegality,
   getStructuralWrapLegality,
   type StructuralDelete,
   type StructuralMove,
+  type StructuralUnwrap,
+  type StructuralUnwrapProblem,
   type StructuralWrap,
   type StructuralWrapProblem,
 } from "../projection/structuralProjection.ts";
@@ -449,9 +453,17 @@ const BARE_WRAPPER = {
   "flex-grow": "0",
 } as const satisfies Record<string, string>;
 
+/** Side by side when each element starts at or after the previous one's right edge, as a row of inline items or flex items does. */
+function sideBySide(elements: readonly HTMLElement[]): boolean {
+  const boxes = elements.map((element) => element.getBoundingClientRect());
+  return boxes.length > 1 && boxes.every((box, index) => index === 0 || box.left >= boxes[index - 1]!.right - 1);
+}
+
 /**
- * Styles that keep wrapped elements laid out as they were. A flex parent's flow carries into the wrapper, and inline
- * elements stay on their line. A grid gives the wrapper one cell, which no starting style can undo.
+ * Every wrapper starts as flex, so its gap and alignment can be edited straight away. A flex parent's flow carries
+ * into it; otherwise it runs the way the elements already sit, a row when they are side by side and a column when
+ * they stack, and inline elements stay on their line. A grid gives the wrapper one cell, which no starting style can
+ * undo.
  */
 export function wrapperLayoutStyles(parent: HTMLElement, elements: readonly HTMLElement[]): WrapperDeclaration[] {
   const view = parent.ownerDocument.defaultView;
@@ -474,25 +486,81 @@ export function wrapperLayoutStyles(parent: HTMLElement, elements: readonly HTML
     if (elements.some((element) => Number.parseFloat(view.getComputedStyle(element).flexGrow) > 0)) add("flex-grow", "1");
     return declarations;
   }
-  if (parentStyle.display === "grid" || parentStyle.display === "inline-grid") return declarations;
-  if (elements.every((element) => view.getComputedStyle(element).display.startsWith("inline"))) add("display", "inline-block");
+  const inline = elements.every((element) => view.getComputedStyle(element).display.startsWith("inline"));
+  declarations.push({ property: "display", value: inline ? "inline-flex" : "flex", oldRawValue: BARE_WRAPPER.display });
+  add("flex-direction", sideBySide(elements) ? "row" : "column");
   return declarations;
+}
+
+/** Why these elements can't be wrapped, or null when they can; checked before anything is committed, so the control can say so up front. */
+export function wrapRejection(elements: readonly HTMLElement[]): string | null {
+  if (elements.some((element) => isPageTarget(element))) return "Can't wrap the page";
+  const legality = getStructuralWrapLegality(elements);
+  if (!legality.valid) return WRAP_PROBLEMS[legality.problem];
+  const { parent, elements: ordered } = legality;
+  if (ordered.some((element) => !element.getAttribute("data-cid"))) {
+    return `Can't wrap ${ordered.length === 1 ? "this element" : "these elements"}: it isn't traced to your source`;
+  }
+  if (isPageTarget(parent)) return "A wrapper can't go directly inside the page";
+  if (!parent.getAttribute("data-cid")) return "Can't wrap here: the parent isn't traced to your source";
+  if (wrapsPartOfList(parent, ordered)) return "Select every item of this list to wrap them together";
+  return null;
 }
 
 /** Puts the elements in one new wrapper that starts with their parent's layout, or says why it can't. */
 export function wrapElements(elements: readonly HTMLElement[]): WrapAttempt {
-  if (elements.some((element) => isPageTarget(element))) return rejectWrap("Can't wrap the page");
+  const rejection = wrapRejection(elements);
+  if (rejection) return rejectWrap(rejection);
   const legality = getStructuralWrapLegality(elements);
   if (!legality.valid) return rejectWrap(WRAP_PROBLEMS[legality.problem]);
   const { parent, elements: ordered } = legality;
-  if (ordered.some((element) => !element.getAttribute("data-cid"))) {
-    return rejectWrap(`Can't wrap ${ordered.length === 1 ? "this element" : "these elements"}: it isn't traced to your source`);
-  }
-  if (isPageTarget(parent)) return rejectWrap("A wrapper can't go directly inside the page");
-  if (!parent.getAttribute("data-cid")) return rejectWrap("Can't wrap here: the parent isn't traced to your source");
-  if (wrapsPartOfList(parent, ordered)) return rejectWrap("Select every item of this list to wrap them together");
   const change = createStructuralWrap(ordered, { styles: wrapperLayoutStyles(parent, ordered) });
   return change
     ? { change, rejection: null }
     : rejectWrap("Can't wrap these elements: they can't be told apart from identical ones");
+}
+
+/**
+ * Tags that only arrange what they hold. Anything else gives its contents meaning or behaviour (a link, a list, a
+ * form, a table row), so removing it would change more than layout.
+ */
+const LAYOUT_CONTAINER_TAGS = new Set(["div", "span", "section", "article", "aside", "header", "footer", "main", "nav", "hgroup"]);
+
+const UNWRAP_PROBLEMS = {
+  "detached": "Can't remove this element: it's no longer on the page",
+  "illegal-parent": "Can't remove an element that sits directly in the page",
+  "empty": "There's nothing inside to keep, so delete it instead",
+  "contents-cannot-move": "What's inside can't go directly in its parent",
+} satisfies Record<StructuralUnwrapProblem, string>;
+
+/** Why this element can't be removed with its contents kept, or null when it can. */
+export function unwrapRejection(element: HTMLElement): string | null {
+  if (isPageTarget(element)) return "Can't remove the page";
+  const tag = element.localName;
+  if (!LAYOUT_CONTAINER_TAGS.has(tag)) return `Only layout containers can be removed, not a <${tag}>`;
+  const legality = getStructuralUnwrapLegality(element);
+  if (!legality.valid) return UNWRAP_PROBLEMS[legality.problem];
+  const { parent } = legality;
+  if (!element.getAttribute("data-cid")) return "Can't remove this element: it isn't traced to your source";
+  if (isPageTarget(parent) || !parent.getAttribute("data-cid")) return "Can't remove this element: its parent isn't traced to your source";
+  // A component's root is written in its definition, so removing it would change every use of the component.
+  const component = inspectRootInvocations(element)?.at(-1)?.componentName;
+  if (component) return `It's the root of <${component}>, so removing it would change every <${component}>`;
+  if (wrapsPartOfList(parent, [element])) return "It's one of a list rendered from one place, so removing it would change every item";
+  return null;
+}
+
+export interface UnwrapAttempt {
+  change: StructuralUnwrap | null;
+  rejection: DropRejection | null;
+}
+
+/** Removes the element and keeps what it holds in its place, or says why it can't. */
+export function unwrapElement(element: HTMLElement): UnwrapAttempt {
+  const rejection = unwrapRejection(element);
+  if (rejection) return { change: null, rejection: { message: rejection } };
+  const change = createStructuralUnwrap(element);
+  return change
+    ? { change, rejection: null }
+    : { change: null, rejection: { message: "Can't remove this element: it can't be told apart from identical ones" } };
 }

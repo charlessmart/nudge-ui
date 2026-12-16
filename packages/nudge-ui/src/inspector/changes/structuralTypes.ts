@@ -60,7 +60,23 @@ export interface StructuralWrap {
   childrenOf?: InvocationRef;
 }
 
-export type StructuralChange = StructuralDelete | StructuralMove | StructuralWrap;
+/**
+ * Removes an element the page renders and keeps what it holds, which takes its place in its parent (ADR-0061).
+ * The other half of a wrap: what a wrap adds around elements, an unwrap takes away.
+ */
+export interface StructuralUnwrap {
+  id: string;
+  kind: "unwrap";
+  target: RenderedInstanceRef;
+  /** Descriptive evidence for the prompt and the changes log. */
+  targetTag: string;
+  /** The elements it holds, in order, with where they are written, so a handoff can find them in the parent. */
+  children: WrappedElement[];
+  parent: RenderedInstanceRef;
+  parentTag: string;
+}
+
+export type StructuralChange = StructuralDelete | StructuralMove | StructuralWrap | StructuralUnwrap;
 export type StructuralProjectionStatus = "applied" | "missing" | "ambiguous" | "overridden";
 export type StructuralProjectionReason =
   | "target"

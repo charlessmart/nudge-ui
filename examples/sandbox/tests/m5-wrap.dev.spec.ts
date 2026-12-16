@@ -55,12 +55,19 @@ test("dev: the wrap shortcut puts two flex siblings in one wrapper that keeps th
   await expect.poll(() => container.evaluate((element) => Array.from(element.children).map((child) => child.textContent))).toEqual(["A", "B", "C"]);
 });
 
-test("dev: the Add wrapper button wraps one element, and reverting the wrap removes it with its styles", async ({ page }) => {
+test("dev: the Add wrapper button wraps one element, removes it again, and reverting the wrap removes it with its styles", async ({ page }) => {
   await page.goto("/playground");
   await appLocator(page, '[data-test="flex-child-c"]').click();
   await page.locator('[data-test="wrap-selection"]').click();
+  const wrapped = appLocator(page, `[data-test="flex-container"] > ${WRAPPER} > [data-test="flex-child-c"]`);
+  await expect(wrapped).toHaveCount(1);
 
-  await expect(appLocator(page, `[data-test="flex-container"] > ${WRAPPER} > [data-test="flex-child-c"]`)).toHaveCount(1);
+  // On the new wrapper the same control removes it and selects what it held.
+  await page.locator('[data-test="remove-wrapper"]').click();
+  await expect(appLocator(page, WRAPPER)).toHaveCount(0);
+  await expect(page.locator('[data-test="selection-name"]')).not.toContainText("New wrapper");
+  await page.locator('[data-test="wrap-selection"]').click();
+  await expect(wrapped).toHaveCount(1);
   await page.locator('[data-test="changes-toggle"]').click();
   const wrapRow = page.locator('[data-test="dom-change-row"][data-action="wrap"]');
   await expect(wrapRow).toBeVisible();
@@ -75,11 +82,42 @@ test("dev: the Add wrapper button wraps one element, and reverting the wrap remo
   await expect(page.locator('[data-test="changes-toggle"]')).toBeDisabled();
 });
 
+test("dev: removing an element the page renders keeps its contents in its parent, where two of them can be wrapped again", async ({ page }) => {
+  await page.goto("/playground");
+  const container = appLocator(page, '[data-test="flex-container"]');
+  const [a, b, c] = ["a", "b", "c"].map((id) => appLocator(page, `[data-test="flex-child-${id}"]`));
+  const box = await container.boundingBox();
+  if (!box) throw new Error("Expected the flex container to be visible");
+  await container.click({ position: { x: box.width - 2, y: box.height / 2 } });
+  await expect(page.locator('[data-test="selection"]')).toHaveAttribute("data-selected-count", "1");
+
+  await page.locator('[data-test="remove-wrapper"]').click();
+  await expect(container).toBeHidden();
+  const panel = appLocator(page, ".layout-panel");
+  await expect.poll(() => panel.evaluate((element) => Array.from(element.children)
+    .filter((child) => getComputedStyle(child).display !== "none").map((child) => child.textContent?.trim()).slice(2, 5))).toEqual(["A", "B", "C"]);
+  // What it held stays selected.
+  await expect(page.locator('[data-test="selection"]')).toHaveAttribute("data-selected-count", "3");
+
+  await b!.click();
+  await c!.click({ modifiers: ["Shift"] });
+  await page.locator('[data-test="wrap-selection"]').click();
+  await expect(panel.locator(`:scope > ${WRAPPER} > span`)).toHaveText(["B", "C"]);
+  await expect(a!).toBeVisible();
+
+  await page.locator('[data-test="copy-prompt"]').click();
+  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  expect(prompt).toMatch(/- Remove it but keep what's inside: the 3 elements it holds take its place, directly inside the <div> \(src\/playground\/PlaygroundPage\.tsx:\d+:\d+\)\./);
+  expect(prompt).toMatch(/- Wrap the <span> at line \d+ through the <span> at line \d+ in a new wrapper/);
+});
+
 test("dev: wrapping elements that are not next to each other explains why nothing happened", async ({ page }) => {
   await page.goto("/playground");
   await appLocator(page, '[data-test="flex-child-a"]').click();
   const c = appLocator(page, '[data-test="flex-child-c"]');
   await c.click({ modifiers: ["Shift"] });
+  await expect(page.locator('[data-test="wrap-selection"]')).toBeDisabled();
+  await expect(page.locator('[data-test="wrap-selection"]')).toHaveAttribute("data-rejection", "Select elements that sit next to each other to wrap them");
 
   await c.press("Control+Alt+KeyG");
 

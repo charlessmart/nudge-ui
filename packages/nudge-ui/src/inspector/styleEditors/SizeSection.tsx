@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { IconAspectRatio, IconChevronDown, IconLetterH, IconLetterW, IconMinus } from "@tabler/icons-react";
+import { IconChevronDown, IconLetterH, IconLetterW, IconLock, IconLockOpen, IconMinus } from "@tabler/icons-react";
 import type { ResolvedProperty, TokenEntry } from "../../css/model/index.ts";
 import { TokenField } from "../tokens/TokenField.tsx";
 import { setStyle } from "../tokens/editActions.ts";
@@ -244,7 +244,9 @@ export function SizeSection({ domElement: el, editTarget, selection, entries, to
               disabled={lockDisabled}
               onClick={toggleAspectRatioLock}
             >
-              <IconAspectRatio size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
+              {locked
+                ? <IconLock size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
+                : <IconLockOpen size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />}
             </IconButton>
           </Tooltip>
         </div>

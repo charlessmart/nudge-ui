@@ -101,6 +101,18 @@ function structuralRowText(change: StructuralChange): StructuralRowText {
       after: "Wrapped",
     };
   }
+  if (change.kind === "unwrap") {
+    const cid = change.target.sourceSite.cid;
+    const count = change.children.length;
+    return {
+      cid,
+      target: cid,
+      action: "Removed wrapper",
+      operation: "Unwrap in DOM",
+      before: `${count} ${count === 1 ? "element" : "elements"} in ${change.targetTag}`,
+      after: `In ${change.parentTag}`,
+    };
+  }
   if (change.kind === "delete") {
     const cid = change.target.sourceSite.cid;
     return { cid, target: cid, action: "Deleted", operation: "Delete from DOM", before: "Visible", after: "Removed" };

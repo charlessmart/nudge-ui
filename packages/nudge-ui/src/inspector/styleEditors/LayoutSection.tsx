@@ -18,6 +18,8 @@ import {
   useComputedLayoutValue,
 } from "./FlexControls.tsx";
 import { useLayoutContext } from "./useLayoutContext.ts";
+import { AddFlexWrapperButton, WrapToggle } from "../shell/WrapSelectionAction.tsx";
+import { isPageTarget } from "../selection/pageTarget.ts";
 
 export interface LayoutSectionProps {
   element: SelectedElement;
@@ -52,10 +54,11 @@ export function LayoutSection(props: LayoutSectionProps): ReactElement {
     ? { kind: "grid" as const, controls: <GridChildSection {...common} /> }
     : null;
 
+  const pageTarget = isPageTarget(el);
   return (
-    <div className="editor" data-test="layout-section">
-      <div className="editor__title">Layout</div>
-      <div className="layout">
+    <>
+      <div className="editor" data-test="size-section">
+        <div className="editor__title">Size</div>
         <SizeSection
           domElement={el}
           editTarget={editTarget}
@@ -65,37 +68,46 @@ export function LayoutSection(props: LayoutSectionProps): ReactElement {
           onAfterEdit={notifyAfterEdit}
           childPlacement={childPlacement}
         />
-        <div className="layout__display-group">
-          <LayoutModeRow
-            {...common}
-            isFlexContainer={isFlexContainer}
-            isGridContainer={isGridContainer}
-            isFlexChild={isFlexChild}
-            isGridChild={isGridChild}
-            addActions={addActions}
-          />
-          {isFlexContainer ? <FlexContainerControls {...common} entries={allEntries} tokenRows={tokenRows} /> : null}
-          {isGridContainer ? <GridContainerControls {...common} entries={allEntries} tokenRows={tokenRows} /> : null}
-          <SpacingField
-            property="padding"
-            showLabel={false}
-            projection={spacing.padding}
-            {...spacingProps}
-          />
-        </div>
-        <SpacingField property="margin" projection={spacing.margin} visibility={marginVisibility} {...spacingProps} />
-        {showPosition ? <PositionControls {...common} /> : null}
-        {insetKind ? (
-          <SpacingField
-            property="inset"
-            projection={spacing.inset}
-            visibility={insetVisibility}
-            suggestions={insetKind === "anchored" ? OFFSET_PRESETS : undefined}
-            {...spacingProps}
-          />
-        ) : null}
       </div>
-    </div>
+      <div className="editor" data-test="layout-section">
+        <div className="editor__title-row">
+          <div className="editor__title">Layout</div>
+          {pageTarget || elements.length > 1 ? null : <WrapToggle element={el} />}
+        </div>
+        <div className="layout">
+          {!pageTarget && elements.length > 1 ? <AddFlexWrapperButton elements={elements} /> : null}
+          <div className="layout__display-group">
+            <LayoutModeRow
+              {...common}
+              isFlexContainer={isFlexContainer}
+              isGridContainer={isGridContainer}
+              isFlexChild={isFlexChild}
+              isGridChild={isGridChild}
+              addActions={addActions}
+            />
+            {isFlexContainer ? <FlexContainerControls {...common} entries={allEntries} tokenRows={tokenRows} /> : null}
+            {isGridContainer ? <GridContainerControls {...common} entries={allEntries} tokenRows={tokenRows} /> : null}
+            <SpacingField
+              property="padding"
+              showLabel={false}
+              projection={spacing.padding}
+              {...spacingProps}
+            />
+          </div>
+          <SpacingField property="margin" projection={spacing.margin} visibility={marginVisibility} {...spacingProps} />
+          {showPosition ? <PositionControls {...common} /> : null}
+          {insetKind ? (
+            <SpacingField
+              property="inset"
+              projection={spacing.inset}
+              visibility={insetVisibility}
+              suggestions={insetKind === "anchored" ? OFFSET_PRESETS : undefined}
+              {...spacingProps}
+            />
+          ) : null}
+        </div>
+      </div>
+    </>
   );
 }
 

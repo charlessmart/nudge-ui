@@ -10,6 +10,7 @@ import { configureNudgeUiRuntime, getNudgeUiRuntimeConfig } from "../runtime/run
 import {
   applyStructuralProjection,
   createStructuralDelete,
+  createStructuralUnwrap,
   getStructuralChanges,
   resetStructuralDeleteProjection,
 } from "../projection/structuralProjection.ts";
@@ -358,6 +359,29 @@ describe("handoff verification", () => {
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
     expect(getStructuralChanges()).toEqual([change]);
     expect(isDeletePreview(target)).toBe(true);
+  });
+  it("reconciles an unwrap only once the source renders what it held directly in its parent", async () => {
+    const tagged = (tag: string, src: string, ...children: (Node | string)[]): HTMLElement => {
+      const element = document.createElement(tag);
+      element.dataset.cid = "Pricing";
+      element.dataset.src = src;
+      element.append(...children);
+      return element;
+    };
+    const group = tagged("div", "src/Pricing.tsx:41:5", tagged("h2", "src/Pricing.tsx:42:7", "Plans"), tagged("p", "src/Pricing.tsx:43:7", "Billed yearly"));
+    document.body.replaceChildren(tagged("section", "src/Pricing.tsx:40:5", group));
+    const change = createStructuralUnwrap(group, "unwrap-1")!;
+    const handoff = snapshot([], getStructuralChanges());
+
+    // The source still has the div, so lifting the preview puts the contents back inside it.
+    await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
+    expect(getStructuralChanges()).toEqual([change]);
+
+    // The agent removed it; every line below moved up.
+    document.body.replaceChildren(tagged("section", "src/Pricing.tsx:40:5",
+      tagged("h2", "src/Pricing.tsx:41:5", "Plans"), tagged("p", "src/Pricing.tsx:42:5", "Billed yearly")));
+    await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(1);
+    expect(getStructuralChanges()).toEqual([]);
   });
 });
 

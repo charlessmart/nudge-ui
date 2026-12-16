@@ -196,6 +196,11 @@
   padding-bottom: 0;
 }
 
+/* First in the section, it starts right under the title, as other sections' first rows do. */
+.layout__display-group:first-child {
+  padding-top: 0;
+}
+
 .layout__mode {
   display: flex;
   min-width: 0;
@@ -431,4 +436,20 @@
   color: var(--text-muted-subtle);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Several elements selected: wrapping them is offered as a full-width button that names its shortcut. */
+.layout__add-flex-trigger,
+.layout__add-flex {
+  display: flex;
+  width: 100%;
+}
+
+.layout__add-flex {
+  justify-content: center;
+  gap: var(--space-8);
+}
+
+.layout__add-flex-shortcut {
+  color: var(--text-secondary);
 }

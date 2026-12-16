@@ -23,6 +23,7 @@ import type {
   StructuralProjectionReason,
   StructuralProjectionReport,
   StructuralProjectionStatus,
+  StructuralUnwrap,
   StructuralWrap,
   WrappedElement,
 } from "../changes/structuralTypes.ts";
@@ -53,6 +54,7 @@ export {
   isStructuralDelete,
   isStructuralMove,
   isStructuralProjectionReport,
+  isStructuralUnwrap,
   isStructuralWrap,
 } from "./structuralProjectionBoundary.ts";
 
@@ -64,6 +66,7 @@ export type {
   StructuralProjectionReason,
   StructuralProjectionReport,
   StructuralProjectionStatus,
+  StructuralUnwrap,
   StructuralWrap,
   WrappedElement,
 } from "../changes/structuralTypes.ts";
@@ -186,6 +189,37 @@ export function getStructuralWrapLegality(elements: readonly HTMLElement[]): Str
   return { valid: true, parent, elements: ordered };
 }
 
+/** Why an element can't be taken away with its contents kept, finer than the projection reason so a gesture can explain it. */
+export type StructuralUnwrapProblem = "detached" | "illegal-parent" | "empty" | "contents-cannot-move";
+
+export type StructuralUnwrapLegality =
+  | { valid: true; parent: HTMLElement; children: HTMLElement[] }
+  | { valid: false; problem: StructuralUnwrapProblem; reason: StructuralProjectionReason };
+
+function illegalUnwrap(problem: StructuralUnwrapProblem, reason: StructuralProjectionReason): StructuralUnwrapLegality {
+  return { valid: false, problem, reason };
+}
+
+/** The element children an unwrap moves into the parent, leaving out hidden ones and the inspector's own nodes. */
+function unwrapContents(element: HTMLElement): HTMLElement[] {
+  return Array.from(element.querySelectorAll<HTMLElement>(`:scope > :not([${INSPECTOR_NODE_ATTR}])`))
+    .filter((child) => !isDeletePreview(child));
+}
+
+/** The page's DOM must be able to hold the contents where the element was; whether source can express it is the gesture's concern. */
+export function getStructuralUnwrapLegality(element: HTMLElement): StructuralUnwrapLegality {
+  const parent = element.parentElement;
+  if (!element.isConnected || !parent || isDeletePreview(element)) return illegalUnwrap("detached", "target");
+  if (parent === element.ownerDocument.documentElement) return illegalUnwrap("illegal-parent", "source-parent");
+  const children = unwrapContents(element);
+  if (children.length === 0) return illegalUnwrap("empty", "target");
+  const display = element.ownerDocument.defaultView?.getComputedStyle(parent).display;
+  if (children.some((child) => !canContainElement(parent, child)) || (display === "inline" && children.some((child) => !isPhrasingElement(child)))) {
+    return illegalUnwrap("contents-cannot-move", "illegal-destination");
+  }
+  return { valid: true, parent, children };
+}
+
 export interface StructuralChangeDiagnostic extends StructuralProjectionReport {
   document: "Inspect" | `Canvas ${string}`;
 }
@@ -228,7 +262,19 @@ interface AppliedWrap {
   reason?: StructuralProjectionReason;
 }
 
-type AppliedStructuralChange = AppliedDelete | AppliedMove | AppliedWrap | UnresolvedStructuralChange;
+interface AppliedUnwrap {
+  kind: "unwrap";
+  status: StructuralProjectionStatus;
+  /** The removed element, hidden in place as a delete is, so the page's framework still finds every node it rendered. */
+  preview: DeletePreview;
+  parent: HTMLElement;
+  /** Every node it held, text included, in order; they sit just before it while the preview is applied. */
+  nodes: Node[];
+  expectedChildren: HTMLElement[];
+  reason?: StructuralProjectionReason;
+}
+
+type AppliedStructuralChange = AppliedDelete | AppliedMove | AppliedWrap | AppliedUnwrap | UnresolvedStructuralChange;
 
 interface DocumentProjectionState {
   applied: Map<string, AppliedStructuralChange>;
@@ -240,6 +286,11 @@ interface DocumentProjectionState {
   /** Watches hidden elements for a page that rewrites their inline style or attributes. */
   hiddenObserver: MutationObserver | null;
   validationQueued: boolean;
+  /**
+   * Wrappers the last replay dissolved, by wrap id. Replaying puts the same node back, so a selected or hovered wrapper
+   * stays connected when another structural change, or a page re-render, rebuilds the preview.
+   */
+  dissolvedWrappers: Map<string, HTMLElement>;
 }
 
 interface CanvasReports {
@@ -499,6 +550,35 @@ export function createStructuralWrap(
   return change;
 }
 
+/** The element, its parent and every element it holds must resolve to exactly themselves. */
+export function createStructuralUnwrap(element: HTMLElement, id = structuralId()): StructuralUnwrap | null {
+  const legality = getStructuralUnwrapLegality(element);
+  if (!legality.valid) return null;
+  const { parent, children } = legality;
+  const target = captureStructuralTarget(element);
+  const parentRef = captureStructuralTarget(parent);
+  if (!target || !parentRef || !resolvesTo(element, target) || !resolvesTo(parent, parentRef)) return null;
+  const contextFile = authoredFile(element.getAttribute("data-src"));
+  const held: WrappedElement[] = [];
+  for (const child of children) {
+    const ref = captureStructuralTarget(child);
+    if (!ref || !resolvesTo(child, ref)) return null;
+    held.push(wrappedElement(child, ref, contextFile));
+  }
+  const change: StructuralUnwrap = {
+    id,
+    kind: "unwrap",
+    target,
+    targetTag: element.localName,
+    children: held,
+    parent: parentRef,
+    parentTag: parent.localName,
+  };
+  if (!commitStructuralChange(change)) return null;
+  projectStructuralChanges();
+  return change;
+}
+
 export function getStructuralChanges(): readonly StructuralChange[] {
   return getActiveDraftChanges().structuralChanges;
 }
@@ -541,6 +621,7 @@ function getDocumentState(doc: Document): DocumentProjectionState {
   state = {
     applied: new Map(),
     appliedOrder: [],
+    dissolvedWrappers: new Map(),
     snapshot: [],
     snapshotKey: null,
     observer: null,
@@ -665,13 +746,29 @@ function restoreWrap(local: AppliedWrap): void {
  * never becomes overridden: when the page replaces its element, the replacement is hidden in turn.
  */
 function shouldRestore(local: AppliedStructuralChange): boolean {
-  return local.status !== "overridden" || local.kind === "wrap";
+  // An unwrap's hidden element is the inspector's doing too, so it is shown again even when the page took over.
+  return local.status !== "overridden" || local.kind === "wrap" || local.kind === "unwrap";
+}
+
+/** Puts back what the unwrap moved out, where the page has not taken it, and shows the element again. */
+function restoreUnwrap(local: AppliedUnwrap): void {
+  const { element } = local.preview;
+  if (element.isConnected) {
+    for (const node of local.nodes) {
+      if (node.parentNode === local.parent) element.append(node);
+    }
+  }
+  revealDeleted(local.preview);
 }
 
 function restoreApplied(local: AppliedStructuralChange): void {
   if (local.kind === "unresolved") return;
   if (local.kind === "wrap") {
     restoreWrap(local);
+    return;
+  }
+  if (local.kind === "unwrap") {
+    restoreUnwrap(local);
     return;
   }
   if (local.kind === "delete") {
@@ -699,9 +796,12 @@ function rebuildForSnapshot(
   }
 
   // Undo in reverse order to reconstruct the source baseline; this is what makes reverting an earlier move correct when later moves remain.
+  state.dissolvedWrappers = new Map();
   for (const id of [...state.appliedOrder].reverse()) {
     const local = state.applied.get(id);
-    if (local && shouldRestore(local)) restoreApplied(local);
+    if (!local || !shouldRestore(local)) continue;
+    restoreApplied(local);
+    if (local.kind === "wrap" && activeIds.has(id)) state.dissolvedWrappers.set(id, local.wrapper);
   }
   state.applied = retainedOverrides;
   state.appliedOrder = [];
@@ -713,6 +813,7 @@ function rebuildForSnapshot(
     if (retained?.status === "overridden") continue;
     applyChangeToDocument(doc, state, change);
   }
+  state.dissolvedWrappers.clear();
 
   // Verify the final placement after all later canonical operations replayed, not the transient first insertion.
   for (const local of state.applied.values()) {
@@ -750,6 +851,13 @@ function createWrapperElement(doc: Document, wrapId: string): HTMLElement {
   return wrapper;
 }
 
+function takeDissolvedWrapper(doc: Document, state: DocumentProjectionState, wrapId: string): HTMLElement | null {
+  const wrapper = state.dissolvedWrappers.get(wrapId);
+  state.dissolvedWrappers.delete(wrapId);
+  // A dissolved wrapper is empty and detached; anything else means the page took it over.
+  return wrapper && !wrapper.isConnected && wrapper.ownerDocument === doc && wrapper.childElementCount === 0 ? wrapper : null;
+}
+
 function applyWrapToDocument(doc: Document, state: DocumentProjectionState, change: StructuralWrap): void {
   const parent = resolveRenderedInstance(doc, change.parent);
   if (parent.status !== "resolved") {
@@ -774,7 +882,7 @@ function applyWrapToDocument(doc: Document, state: DocumentProjectionState, chan
     storeUnresolved(state, change.id, "missing", "source-parent");
     return;
   }
-  const wrapper = createWrapperElement(doc, change.id);
+  const wrapper = takeDissolvedWrapper(doc, state, change.id) ?? createWrapperElement(doc, change.id);
   const nextSiblings = legality.elements.map((element) => element.nextSibling);
   legality.parent.insertBefore(wrapper, legality.elements[0]!);
   wrapper.append(...legality.elements);
@@ -791,9 +899,46 @@ function applyWrapToDocument(doc: Document, state: DocumentProjectionState, chan
   state.appliedOrder.push(change.id);
 }
 
+function applyUnwrapToDocument(doc: Document, state: DocumentProjectionState, change: StructuralUnwrap): void {
+  const target = resolveRenderedInstance(doc, change.target);
+  if (target.status !== "resolved") {
+    storeUnresolved(state, change.id, target.status, "target");
+    return;
+  }
+  const parent = resolveRenderedInstance(doc, change.parent);
+  if (parent.status !== "resolved") {
+    storeUnresolved(state, change.id, parent.status, "source-parent");
+    return;
+  }
+  const legality = getStructuralUnwrapLegality(target.element);
+  if (!legality.valid) {
+    storeUnresolved(state, change.id, "missing", legality.reason);
+    return;
+  }
+  if (legality.parent !== parent.element) {
+    storeUnresolved(state, change.id, "missing", "source-parent");
+    return;
+  }
+  const nodes = Array.from(target.element.childNodes);
+  for (const node of nodes) legality.parent.insertBefore(node, target.element);
+  state.applied.set(change.id, {
+    kind: "unwrap",
+    status: "applied",
+    preview: hideForDelete(target.element, change.id),
+    parent: legality.parent,
+    nodes,
+    expectedChildren: legality.children,
+  });
+  state.appliedOrder.push(change.id);
+}
+
 function applyChangeToDocument(doc: Document, state: DocumentProjectionState, change: StructuralChange): void {
   if (change.kind === "wrap") {
     applyWrapToDocument(doc, state, change);
+    return;
+  }
+  if (change.kind === "unwrap") {
+    applyUnwrapToDocument(doc, state, change);
     return;
   }
   const target = resolveRenderedInstance(doc, change.target);
@@ -857,6 +1002,15 @@ function validationStatus(local: AppliedStructuralChange): StructuralProjectionS
   if (local.status === "overridden") return "overridden";
   // A delete the page undid is replayed, not given up: see `needsReplay`.
   if (local.kind === "delete") return local.status;
+  if (local.kind === "unwrap") {
+    const { element } = local.preview;
+    return isStillHidden(local.preview)
+      && element.parentElement === local.parent
+      && element.childElementCount === 0
+      && local.expectedChildren.every((child) => child.parentElement === local.parent)
+      ? "applied"
+      : "overridden";
+  }
   if (local.kind === "wrap") {
     // A drag's drop slot is the inspector's own node, not a change to what the wrapper holds.
     const children = Array.from(local.wrapper.children).filter((child) => !child.hasAttribute(INSPECTOR_NODE_ATTR));

@@ -33,8 +33,8 @@ export function showToast({ title, description, tone = "success", timeout, image
     type: tone,
     data: image ? { image } : undefined,
     priority: tone === "error" ? "high" : "low",
-    // An error stays until it is dismissed, so there is time to read how to recover.
-    timeout: timeout ?? (tone === "error" ? 0 : tone === "warning" ? 5000 : 2000),
+    // Errors and warnings stay long enough to read; hovering the toasts pauses the timer.
+    timeout: timeout ?? (tone === "error" || tone === "warning" ? 5000 : 2000),
   });
 }
 
