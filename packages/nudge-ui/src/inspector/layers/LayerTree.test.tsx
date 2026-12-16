@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
-import { setSelectedElement } from "../selection/selectionStore.ts";
+import { getSelectedElements, setSelectedElement } from "../selection/selectionStore.ts";
 import { resolveSelectionFromElement } from "../selection/resolveSelection.ts";
 import { installLazyRuntimeIdentity } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import { LayerTree } from "./LayerTree.tsx";
@@ -98,6 +98,43 @@ describe("LayerTree", () => {
     } finally {
       stop();
     }
+  });
+
+  it("shift-clicks layers into one selection and a plain click selects one again", () => {
+    select("first");
+    render();
+    const item = (label: string): HTMLButtonElement => {
+      const match = Array.from(host.querySelectorAll<HTMLButtonElement>('[data-test="layer-tree-item"]'))
+        .find((button) => button.textContent?.includes(label));
+      if (!match) throw new Error(`Missing layer ${label}`);
+      return match;
+    };
+    const shiftClick = (label: string): void => {
+      act(() => {
+        item(label).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+      });
+    };
+
+    shiftClick("button#second");
+    expect(getSelectedElements().map((element) => element.cid)).toEqual(["First", "Second"]);
+    expect(item("button#first").getAttribute("data-selected")).toBe("true");
+    expect(item("button#second").getAttribute("data-selected")).toBe("true");
+    expect(item("button#second").getAttribute("data-current")).toBe("true");
+    expect(item("button#first").getAttribute("data-current")).toBeNull();
+
+    shiftClick("button#second");
+    expect(getSelectedElements().map((element) => element.cid)).toEqual(["First"]);
+    expect(item("button#first").getAttribute("data-current")).toBe("true");
+    expect(item("button#second").getAttribute("data-selected")).toBeNull();
+
+    shiftClick("button#second");
+    act(() => item("button#first").click());
+    expect(getSelectedElements().map((element) => element.cid)).toEqual(["First"]);
+    expect(item("button#second").getAttribute("data-selected")).toBeNull();
+
+    // Shift-clicking an open section adds it to the selection without collapsing it.
+    shiftClick("section");
+    expect(host.querySelector('[data-test="layer-tree-expander"]')?.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("offers no control for children a build-time identified page never tagged", () => {

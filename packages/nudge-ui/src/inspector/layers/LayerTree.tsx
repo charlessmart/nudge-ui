@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
-import { useHierarchy, useSelectedElement, setSelectedElement } from "../selection/selectionStore.ts";
+import { useHierarchy, useSelectedElement, useSelectedElements, setSelectedElement, toggleSelectedElement } from "../selection/selectionStore.ts";
 import { computeTrackedChildren, hasExpandableChildren, type TrackedChildren } from "../selection/hierarchy.ts";
 import { tagRuntimeChildren } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import { resolveSelectionFromElement } from "../selection/resolveSelection.ts";
@@ -47,6 +47,7 @@ function isRowInView(row: Element): boolean {
 /** Every tracked element in a page, with the path to the selection open. */
 export function LayerTree({ doc }: { readonly doc: Document | null }): ReactElement {
   const selected = useSelectedElement();
+  const selectedElements = useSelectedElements();
   const hierarchy = useHierarchy();
   const [opened, setOpened] = useState<ReadonlySet<HTMLElement>>(new Set());
   const listRef = useRef<HTMLDivElement>(null);
@@ -84,6 +85,8 @@ export function LayerTree({ doc }: { readonly doc: Document | null }): ReactElem
   const body = doc?.body;
   if (!body) return <p className="navigator__empty">Open a page to see its layers.</p>;
 
+  const selectedDomElements = new Set(selectedElements.map((element) => element.domElement));
+
   const toggle = (element: HTMLElement): void => {
     // Identity comes before the row opens, so the children are listable on the render the open triggers.
     if (!opened.has(element)) tagRuntimeChildren(element);
@@ -107,12 +110,22 @@ export function LayerTree({ doc }: { readonly doc: Document | null }): ReactElem
           depth={depth}
           current={current}
           expanded={expandable ? open : undefined}
+          selected={selectedDomElements.has(element)}
           onToggle={() => toggle(element)}
           testPrefix="layer-tree"
-          onSelect={() => {
-            // The whole row opens a layer; clicking the selected, open layer again closes it.
-            if (expandable && (!open || current)) toggle(element);
+          onSelect={(event) => {
             const resolved = resolveSelectionFromElement(element);
+            if (event.shiftKey) {
+              if (!resolved) return;
+              // Shift extends the selection within one page, as a Shift-click on the page does.
+              const sameDocument = selectedElements.length > 0
+                && selectedElements.every((candidate) => candidate.domElement.ownerDocument === element.ownerDocument);
+              if (sameDocument) toggleSelectedElement(resolved);
+              else setSelectedElement(resolved);
+              return;
+            }
+            // The whole row opens a layer; clicking the selected, open layer again closes it.
+            if (expandable && (!open || selectedDomElements.has(element))) toggle(element);
             if (resolved) setSelectedElement(resolved);
           }}
         />,
@@ -126,7 +139,7 @@ export function LayerTree({ doc }: { readonly doc: Document | null }): ReactElem
 
   const roots = computeTrackedChildren(body);
   return (
-    <div ref={listRef} className="layer-tree" role="tree" aria-label="Layers" data-test="layer-tree">
+    <div ref={listRef} className="layer-tree" role="tree" aria-label="Layers" aria-multiselectable="true" data-test="layer-tree">
       {roots.elements.length === 0 ? <p className="navigator__empty">No layers yet.</p> : renderLevel(roots, 1, "root")}
     </div>
   );
