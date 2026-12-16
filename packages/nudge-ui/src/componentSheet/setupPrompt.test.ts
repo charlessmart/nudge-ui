@@ -37,4 +37,11 @@ describe("buildSheetSetupPrompt", () => {
     expect(prompt).toContain("exists but did not load: Failed to resolve import ./theme");
     expect(prompt).toContain("- (no message)");
   });
+
+  it("explains blank icons when every cell rendered", () => {
+    const prompt = buildSheetSetupPrompt({ ...base, failedCells: 0, errors: [], missingSymbols: ["arrow-right", "close"] });
+    expect(prompt).toContain("renders, but its icons are blank");
+    expect(prompt).toContain("`#arrow-right`, `#close`");
+    expect(prompt).not.toContain("Errors:");
+  });
 });

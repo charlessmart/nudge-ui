@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import type { ComponentContract } from "../inspector/componentSemantics/types.ts";
+import { missingSpriteSymbols } from "./sheet.tsx";
 import { cellProps, planSheetColumns, planSheetLayout, planSheetRows, sheetVariantCount } from "./model.ts";
 import {
   buildStateStyles,
@@ -210,5 +211,19 @@ describe("incidental style-token props", () => {
     };
     expect(planSheetRows(box).map((row) => row.label)).toEqual(["flat", "raised"]);
     expect(sheetVariantCount(box)).toBe(2);
+  });
+});
+
+describe("missingSpriteSymbols", () => {
+  it("reports fragment icons whose symbol is not on the page", () => {
+    document.body.innerHTML = `
+      <svg style="display:none"><symbol id="present"></symbol></svg>
+      <div id="cells">
+        <svg><use href="#present"></use></svg>
+        <svg><use href="#absent"></use></svg>
+        <svg><use href="#absent"></use></svg>
+        <svg><use href="/sprite.svg#external"></use></svg>
+      </div>`;
+    expect(missingSpriteSymbols(document.getElementById("cells")!, document)).toEqual(["absent"]);
   });
 });

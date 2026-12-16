@@ -103,13 +103,21 @@ const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro)$/;
 const APP_ROUTE_FILE = /(?:^|\/)app\/(?:.*\/)?(?:page|layout|template|loading|error|global-error|not-found|default)\.[cm]?[jt]sx?$/;
 const ROUTER_FOLDER = /(?:^|\/)(?:pages|routes)\//;
 
+/**
+ * Installed from a package rather than authored here: its contract names a module specifier, not a source file. A
+ * linked or workspace package inside `sourceRoots` records a source path, so it counts as the project's own.
+ */
+export function isPackageComponent(contract: Pick<ComponentContract, "file">): boolean {
+  return !SOURCE_FILE.test(contract.file);
+}
+
 function groupKind(contract: ComponentContract): LibraryGroupKind {
-  if (!SOURCE_FILE.test(contract.file)) return "package";
+  if (isPackageComponent(contract)) return "package";
   return APP_ROUTE_FILE.test(contract.file) || ROUTER_FOLDER.test(contract.file) ? "page" : "project";
 }
 
 function groupLabel(contract: ComponentContract): string {
-  if (!SOURCE_FILE.test(contract.file)) return contract.file;
+  if (isPackageComponent(contract)) return contract.file;
   const folder = contract.file.split("/").slice(0, -1).join("/");
   return folder || "Project";
 }
