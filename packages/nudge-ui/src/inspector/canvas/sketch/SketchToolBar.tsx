@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { IconArrowUpRight, IconCamera, IconCheck, IconChevronDown, IconCircle, IconSquare, IconTrash } from "@tabler/icons-react";
+import { IconArrowUpRight, IconCamera, IconCheck, IconCircle, IconSquare, IconTrash } from "@tabler/icons-react";
 import { IconButton } from "../../ui/IconButton.tsx";
 import { Tooltip } from "../../ui/Tooltip.tsx";
 import { SKETCH_TOOL_SHORTCUTS, sketchToolForEvent } from "./sketchShortcuts.ts";
 import { isSketchShapeTool, type SketchDrawingTool, type SketchShapeTool } from "../../sketch/drawingTools.ts";
-import { SKETCH_PEN_COLORS, SKETCH_RECTANGLE_FILL_OPACITY, type SketchPenColor } from "../../sketch/model.ts";
+import { SKETCH_PEN_COLORS, type SketchPenColor } from "../../sketch/model.ts";
 
 /**
  * Closes a popover on an outside press or Escape, without letting that Escape also close the sketch. Pressing inside a
@@ -197,26 +197,30 @@ function NoteIllustration({ color }: { readonly color: SketchPenColor }): ReactE
   );
 }
 
-function RectangleIcon({ color }: { readonly color: string }): ReactElement {
+/**
+ * A grey ball, an arrow and a square in the chosen color in front, standing for the circle, arrow and rectangle. The
+ * square peeks up from the toolbar's bottom edge like the pen's barrel, and alone casts the artwork's shadow.
+ */
+function ShapesIllustration({ color }: { readonly color: SketchPenColor }): ReactElement {
+  const id = useId();
   return (
-    <svg viewBox="0 0 24 24" width={24} height={24} fill="none" aria-hidden="true">
-      <rect x={1} y={1} width={22} height={22} rx={4} fill={color} fillOpacity={SKETCH_RECTANGLE_FILL_OPACITY} stroke={color} strokeWidth={2} />
-    </svg>
-  );
-}
-
-function CircleIcon({ color }: { readonly color: string }): ReactElement {
-  return (
-    <svg viewBox="0 0 24 24" width={24} height={24} fill="none" aria-hidden="true">
-      <circle cx={12} cy={12} r={11} fill={color} fillOpacity={SKETCH_RECTANGLE_FILL_OPACITY} stroke={color} strokeWidth={2} />
-    </svg>
-  );
-}
-
-function ArrowIcon({ color }: { readonly color: string }): ReactElement {
-  return (
-    <svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke={color} strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 20L20 4M10.5 4H20V13.5" />
+    <svg className="sketch-options__illustration sketch-options__illustration--shapes" viewBox="0 0 40 44" width={40} height={44} fill="none" aria-hidden="true">
+      <circle cx={13} cy={15} r={10} fill={`url(#${id}-ball)`} stroke="black" strokeOpacity={0.16} strokeWidth={0.5} />
+      {/* The shaft stops at the head's base, so the two never overlap; the head points along the shaft's last stretch. */}
+      <path d="M25 21C25.5 14 28 9.5 32.3 7.4" stroke="var(--text-primary)" strokeWidth={2.5} strokeLinecap="round" />
+      <path d="M36.43 5.38L33.62 10.1L30.98 4.7Z" fill="var(--text-primary)" stroke="var(--text-primary)" strokeWidth={1.2} strokeLinejoin="round" />
+      <g transform="rotate(-10 24 28)" filter={`url(#${id}-shadow)`}>
+        <rect x={13} y={17} width={22} height={22} rx={4} fill={color.value} />
+      </g>
+      <defs>
+        <linearGradient id={`${id}-ball`} x1="19" y1="21" x2="7" y2="8" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#F5F5F5" />
+          <stop offset="1" stopColor="#DFDBD8" />
+        </linearGradient>
+        <filter id={`${id}-shadow`} x={8} y={10} width={32} height={36} filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+          <feDropShadow dx={0} dy={1} stdDeviation={0.5} floodColor="black" floodOpacity={0.12} />
+        </filter>
+      </defs>
     </svg>
   );
 }
@@ -225,24 +229,18 @@ interface ShapeOption {
   readonly tool: SketchShapeTool;
   readonly label: string;
   readonly shortcut: string;
-  /** The bar's button, drawn in the chosen color. */
-  readonly icon: (color: string) => ReactElement;
-  /** The menu row's plain outline icon, like the rest of the toolbar's. */
-  readonly menuIcon: ReactElement;
+  /** A plain outline icon, like the rest of the toolbar's. */
+  readonly icon: ReactElement;
 }
 
 const MENU_ICON_PROPS = { size: "var(--icon-size-large)", stroke: "var(--icon-stroke-width)", "aria-hidden": true } as const;
 
-/** In the order the dropdown lists them; the first is what the bar starts on. */
+/** In the order the menu lists them; the first is what the bar starts on. */
 const SHAPE_OPTIONS: readonly ShapeOption[] = [
-  { tool: "rectangle", label: "Rectangle", shortcut: SKETCH_TOOL_SHORTCUTS.rectangle, icon: (color) => <RectangleIcon color={color} />, menuIcon: <IconSquare {...MENU_ICON_PROPS} /> },
-  { tool: "ellipse", label: "Circle", shortcut: SKETCH_TOOL_SHORTCUTS.ellipse, icon: (color) => <CircleIcon color={color} />, menuIcon: <IconCircle {...MENU_ICON_PROPS} /> },
-  { tool: "arrow", label: "Arrow", shortcut: SKETCH_TOOL_SHORTCUTS.arrow, icon: (color) => <ArrowIcon color={color} />, menuIcon: <IconArrowUpRight {...MENU_ICON_PROPS} /> },
+  { tool: "rectangle", label: "Rectangle", shortcut: SKETCH_TOOL_SHORTCUTS.rectangle, icon: <IconSquare {...MENU_ICON_PROPS} /> },
+  { tool: "ellipse", label: "Circle", shortcut: SKETCH_TOOL_SHORTCUTS.ellipse, icon: <IconCircle {...MENU_ICON_PROPS} /> },
+  { tool: "arrow", label: "Arrow", shortcut: SKETCH_TOOL_SHORTCUTS.arrow, icon: <IconArrowUpRight {...MENU_ICON_PROPS} /> },
 ];
-
-function shapeOption(tool: SketchShapeTool): ShapeOption {
-  return SHAPE_OPTIONS.find((option) => option.tool === tool) ?? SHAPE_OPTIONS[0]!;
-}
 
 function IllustratedToolButton({
   tool,
@@ -277,10 +275,13 @@ function IllustratedToolButton({
   );
 }
 
-/** The shape tool: a button for the last shape chosen, and a chevron that opens the other shapes. */
+/**
+ * The shape tool: the shapes artwork. A press takes up the last shape, so the tool before it lets go, and opens a row of
+ * the shapes above the bar; choosing one closes the row and draws with it. The shortcuts choose a shape directly.
+ */
 function ShapePicker({ tool, lastShape, color, onToolChange }: {
   readonly tool: SketchDrawingTool;
-  /** The shape the button stands for while another tool is active. */
+  /** The shape the menu marks while another tool is active. */
   readonly lastShape: SketchShapeTool;
   readonly color: SketchPenColor;
   readonly onToolChange: (tool: SketchDrawingTool) => void;
@@ -290,7 +291,6 @@ function ShapePicker({ tool, lastShape, color, onToolChange }: {
   const checkedRef = useRef<HTMLButtonElement>(null);
   const shape = isSketchShapeTool(tool) ? tool : lastShape;
   const active = isSketchShapeTool(tool);
-  const current = shapeOption(shape);
 
   useEffect(() => {
     if (menuOpen) checkedRef.current?.focus({ preventScroll: true });
@@ -300,55 +300,51 @@ function ShapePicker({ tool, lastShape, color, onToolChange }: {
 
   return (
     <div className="sketch-options__shape" ref={rootRef}>
-      <Tooltip content={current.label} shortcut={current.shortcut} stableTrigger>
-        <IconButton
-          variant="quiet"
-          size="large"
-          className="canvas-toolbar__tool sketch-options__plain-tool"
-          label={current.label}
-          aria-pressed={active}
-          data-active={active ? "true" : "false"}
-          data-test="sketch-tool-shape"
-          data-shape={shape}
-          onClick={() => onToolChange(shape)}
-        >
-          {current.icon(color.value)}
-        </IconButton>
-      </Tooltip>
-      <Tooltip content="More shapes" disabled={menuOpen} stableTrigger>
+      <Tooltip content="Shapes" disabled={menuOpen} stableTrigger>
         <button
           type="button"
-          className="sketch-options__chevron"
-          aria-label="Choose shape"
+          className="sketch-options__illustrated"
+          aria-label="Shapes"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
+          data-active={active ? "true" : "false"}
           data-open={menuOpen ? "true" : "false"}
-          data-test="sketch-shape-menu"
-          onClick={() => setMenuOpen((open) => !open)}
+          data-test="sketch-tool-shape"
+          data-shape={shape}
+          onClick={() => {
+            if (menuOpen) {
+              setMenuOpen(false);
+              return;
+            }
+            if (!active) onToolChange(shape);
+            setMenuOpen(true);
+          }}
         >
-          <IconChevronDown size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />
+          <ShapesIllustration color={color} />
         </button>
       </Tooltip>
       {menuOpen ? (
         <div className="sketch-options__shape-menu popover-enter" role="menu" aria-label="Shapes" data-test="sketch-shape-options">
           {SHAPE_OPTIONS.map((option) => (
-            <button
-              key={option.tool}
-              ref={option.tool === shape ? checkedRef : undefined}
-              type="button"
-              role="menuitemradio"
-              aria-checked={option.tool === shape}
-              className="sketch-options__shape-option"
-              data-test={`sketch-shape-${option.tool}`}
-              onClick={() => {
-                setMenuOpen(false);
-                onToolChange(option.tool);
-              }}
-            >
-              <span className="sketch-options__shape-icon">{option.menuIcon}</span>
-              <span className="sketch-options__shape-label">{option.label}</span>
-              <kbd className="sketch-options__shape-shortcut">{option.shortcut}</kbd>
-            </button>
+            <Tooltip key={option.tool} content={option.label} shortcut={option.shortcut} stableTrigger>
+              <IconButton
+                ref={option.tool === shape ? checkedRef : undefined}
+                variant="quiet"
+                size="large"
+                className="canvas-toolbar__tool sketch-options__plain-tool"
+                label={option.label}
+                role="menuitemradio"
+                aria-checked={option.tool === shape}
+                data-active={option.tool === shape ? "true" : "false"}
+                data-test={`sketch-shape-${option.tool}`}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onToolChange(option.tool);
+                }}
+              >
+                {option.icon}
+              </IconButton>
+            </Tooltip>
           ))}
         </div>
       ) : null}
@@ -467,7 +463,7 @@ function ColorPicker({ color, hidden, initiallyOpen, onColorChange }: {
 }
 
 /** These match `sketch-options-item-in` and the per-item delay in SketchToolBar.css. */
-const ITEM_COUNT = 7;
+const ITEM_COUNT = 8;
 const ITEM_BASE_DELAY_MS = 10;
 const ITEM_STAGGER_MS = 3;
 const ITEM_DURATION_MS = 75;
@@ -588,10 +584,14 @@ export function SketchToolBar({
         <BarItem index={3}>
           <ShapePicker tool={drawing.tool} lastShape={lastShape} color={drawing.color} onToolChange={onToolChange} />
         </BarItem>
+        {/* Sets the drawing tools apart from the color and the actions, as the canvas toolbar sets its preview tools apart. */}
         <BarItem index={4}>
-          <ColorPicker color={drawing.color} hidden={!settled} initiallyOpen={paletteOpen} onColorChange={onColorChange} />
+          <div className="canvas-toolbar__divider" aria-hidden="true" />
         </BarItem>
         <BarItem index={5}>
+          <ColorPicker color={drawing.color} hidden={!settled} initiallyOpen={paletteOpen} onColorChange={onColorChange} />
+        </BarItem>
+        <BarItem index={6}>
           <Tooltip content="Copy screenshot to clipboard" stableTrigger>
             <IconButton
               variant="quiet"
@@ -609,7 +609,7 @@ export function SketchToolBar({
             </IconButton>
           </Tooltip>
         </BarItem>
-        <BarItem index={6}>
+        <BarItem index={7}>
           <Tooltip content={hasMarks ? "Clear all marks" : "Nothing to clear"} stableTrigger>
             <IconButton
               variant="quiet"

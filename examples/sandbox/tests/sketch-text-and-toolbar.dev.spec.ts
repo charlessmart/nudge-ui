@@ -56,7 +56,7 @@ test("the sketch tools sit in a bar above the toolbar with screenshot and clear 
         const timing = animation.effect?.getTiming();
         return { name: (animation as CSSAnimation).animationName, delay: Number(timing?.delay) };
       })[0]));
-  expect(delays).toHaveLength(7);
+  expect(delays).toHaveLength(8);
   expect(delays.every((item) => item?.name === "sketch-options-item-in")).toBe(true);
   const steps = delays.map((item) => item!.delay);
   expect(steps).toEqual([...steps].sort((first, second) => first - second));
@@ -81,13 +81,15 @@ test("the sketch tools sit in a bar above the toolbar with screenshot and clear 
   // Both bars are 48px tall: 32px controls inside 8px of padding. The pen's well runs down to the bar's bottom edge.
   expect(sketchBar.height).toBe(48);
   expect(toolbar.height).toBe(48);
-  for (const selector of ['[data-test="sketch-tool-shape"]', '[data-test="sketch-tool-color"]', '[data-test="sketch-screenshot"]', '[data-test="canvas-tool-design"]']) {
+  for (const selector of ['[data-test="sketch-tool-color"]', '[data-test="sketch-screenshot"]', '[data-test="canvas-tool-design"]']) {
     const control = await box(page.locator(selector));
     expect([control.width, control.height]).toEqual([32, 32]);
   }
-  const pen = await box(page.locator('[data-test="sketch-tool-pen"]'));
-  expect([pen.width, pen.height]).toEqual([40, 40]);
-  expect(pen.y + pen.height).toBeCloseTo(sketchBar.y + sketchBar.height, 0);
+  for (const selector of ['[data-test="sketch-tool-pen"]', '[data-test="sketch-tool-shape"]']) {
+    const artwork = await box(page.locator(selector));
+    expect([artwork.width, artwork.height]).toEqual([40, 40]);
+    expect(artwork.y + artwork.height).toBeCloseTo(sketchBar.y + sketchBar.height, 0);
+  }
 
   // Screenshot and clear are icon buttons with tooltips; with nothing drawn, there is nothing to clear.
   await expect(page.locator('[data-test="sketch-screenshot"]')).toBeEnabled();
@@ -125,13 +127,14 @@ test("typed text becomes a layer that is framed, rotated and scaled like a strok
   await expect(frame).toHaveAttribute("transform", /rotate\(90\)/);
 });
 
-test("the shape button opens a menu of rectangle, circle and arrow, and remembers the last one", async ({ page }) => {
+test("the shapes button opens a menu of rectangle, circle and arrow, and remembers the last one", async ({ page }) => {
   const middle = await openSketch(page);
   const shape = page.locator('[data-test="sketch-tool-shape"]');
   await expect(shape).toHaveAttribute("data-shape", "rectangle");
 
-  await page.locator('[data-test="sketch-shape-menu"]').click();
+  await shape.click();
   await page.locator('[data-test="sketch-shape-ellipse"]').click();
+  await expect(page.locator('[data-test="sketch-shape-options"]')).toHaveCount(0);
   await expect(shape).toHaveAttribute("data-active", "true");
   await expect(shape).toHaveAttribute("data-shape", "ellipse");
   await drag(page, { x: middle.x - 80, y: middle.y - 60 }, { x: middle.x + 40, y: middle.y + 20 });
@@ -142,7 +145,11 @@ test("the shape button opens a menu of rectangle, circle and arrow, and remember
   await expect(shape).toHaveAttribute("data-active", "false");
   await expect(shape).toHaveAttribute("data-shape", "ellipse");
 
-  await page.locator('[data-test="sketch-shape-menu"]').click();
+  // Opening the menu takes up the last shape, so the pen lets go.
+  await shape.click();
+  await expect(shape).toHaveAttribute("data-active", "true");
+  await expect(page.locator('[data-test="sketch-tool-pen"]')).toHaveAttribute("data-active", "false");
+  await expect(page.locator('[data-test="sketch-shape-ellipse"]')).toHaveAttribute("aria-checked", "true");
   await page.locator('[data-test="sketch-shape-arrow"]').click();
   await drag(page, { x: middle.x - 80, y: middle.y + 60 }, { x: middle.x + 80, y: middle.y + 90 });
   await expect(page.locator(MARK)).toHaveCount(2);

@@ -1,4 +1,4 @@
-/* The sketch bar sits above the canvas toolbar while the pencil is active: pen, eraser, rectangle, text, color,
+/* The sketch bar sits above the canvas toolbar while the pencil is active: pen, eraser, text, shapes, color,
    then screenshot and clear. The bar slides up 16px as it fades in on the toolbar's surface, then each control rises
    16px and grows from 90% in turn. */
 
@@ -96,13 +96,14 @@
   clip-path: inset(-64px calc(var(--space-4) * -1) 0);
 }
 
-/* Well behind the active tool, reaching the toolbar's bottom edge. */
+/* Well behind the active tool, reaching the toolbar's bottom edge. It takes the darker control-hover grey, so the
+   active tool stands apart from a hovered one. */
 .sketch-options__illustrated::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: var(--radius-control) var(--radius-control) 0 0;
-  background: var(--surface-well);
+  background: var(--surface-control-hover);
   opacity: 0;
   transition: opacity 90ms ease-out;
 }
@@ -152,108 +153,46 @@
   outline-offset: -2px;
 }
 
-/* The shape button and the chevron that opens the other shapes. */
+/* The shapes artwork and the row of shapes it opens. */
 .sketch-options__shape {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-.sketch-options__chevron {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-16);
-  height: var(--control-height-large);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: background-color 120ms ease;
+.sketch-options__illustration--shapes {
+  /* The square runs past the toolbar's bottom edge, so only its top peeks out, like the pen's barrel. */
+  --illustration-bleed: 6px;
+  /* Only the square casts a shadow, drawn in the artwork itself; the grey ball sits flat behind it. */
+  filter: none;
 }
 
-.sketch-options__chevron:hover,
-.sketch-options__chevron[data-open="true"] {
-  background: var(--surface-well);
+/* The well also marks the artwork while its menu is open. */
+.sketch-options[data-settled="true"] .sketch-options__illustrated[data-open="true"]::before {
+  opacity: 1;
 }
 
-.sketch-options__chevron:focus-visible,
-.sketch-options__shape-option:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.sketch-options__chevron svg {
-  transition: rotate 180ms ease-out;
-}
-
-.sketch-options__chevron[data-open="true"] svg {
-  rotate: 180deg;
-}
-
-/* Opens upward from the bar, centered over the shape button. */
+/* Opens upward, one gap above the bar and centered over the artwork. */
 .sketch-options__shape-menu {
   position: absolute;
   z-index: 1;
-  left: var(--space-16);
-  bottom: calc(100% + var(--space-12));
+  left: 50%;
+  bottom: calc(100% + var(--space-16));
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 168px;
+  gap: var(--space-4);
   padding: var(--space-4);
   border-radius: var(--radius-12);
   background: var(--surface-raised-2x);
   box-shadow: var(--shadow-popup);
   translate: -50% 0;
-  /* Enters with the shared `popover-enter`, growing up out of the shape button. */
+  /* Enters with the shared `popover-enter`, growing up out of the artwork. */
   transform-origin: 50% 100%;
 }
 
-.sketch-options__shape-option {
-  appearance: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  height: var(--control-height-large);
-  padding: 0 var(--space-8);
-  border: 0;
-  border-radius: var(--radius-8);
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: var(--font-size-base);
-  text-align: start;
-  cursor: pointer;
-}
-
-.sketch-options__shape-option:hover,
-.sketch-options__shape-option[aria-checked="true"] {
-  background: var(--surface-well);
-}
-
-.sketch-options__shape-icon {
-  display: inline-flex;
-  flex-shrink: 0;
-}
-
-.sketch-options__shape-label {
-  flex: 1;
-}
-
-/* The same secondary text the tooltips use for their key. */
-.sketch-options__shape-shortcut {
-  color: var(--text-secondary);
-  font: inherit;
-}
-
-/* Rectangle and text share the pen and eraser's quiet well instead of the accent active style. */
+/* The shapes in the menu share the pen and eraser's grey well instead of the accent active style. */
 .canvas-toolbar__tool.sketch-options__plain-tool[data-active="true"],
 .canvas-toolbar__tool.sketch-options__plain-tool[data-active="true"]:hover:not(:disabled) {
-  background: var(--surface-well);
+  background: var(--surface-control-hover);
   color: var(--text-primary);
 }
 
@@ -376,10 +315,6 @@
   .sketch-options,
   .sketch-options .sketch-options__item {
     animation: none;
-    transition: none;
-  }
-
-  .sketch-options__chevron svg {
     transition: none;
   }
 
