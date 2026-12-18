@@ -16,7 +16,6 @@ export function isNudgeUiEnabled(
   return enabled !== false && readNudgeUiEnvironmentSwitch(env) !== "off";
 }
 
-/** Manifest fields derived from the environment at request time. */
 export function automationManifestFields(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): { inspectAutomatedBrowsers?: true } {

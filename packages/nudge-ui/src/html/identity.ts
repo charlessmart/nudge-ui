@@ -24,11 +24,8 @@ export interface HtmlIdentityDiagnostic {
   readonly severity: "warning";
   readonly message: string;
   readonly file?: string;
-  /** One-based. */
   readonly line?: number;
-  /** One-based. */
   readonly column?: number;
-  /** Zero-based. */
   readonly offset?: number;
 }
 
@@ -40,7 +37,6 @@ export type HtmlIdentityDiagnosticCode =
 
 export interface HtmlIdentityResult {
   readonly html: string;
-  /** In source order, document-level last. */
   readonly diagnostics: readonly HtmlIdentityDiagnostic[];
   readonly insertedAttributeCount: number;
 }
@@ -54,7 +50,6 @@ interface ElementSite {
 }
 
 interface IdentityPass {
-  /** Attribute source text to insert. An empty list skips the element. */
   attributesFor(site: ElementSite, report: ReportDiagnostic): string[];
   stopsDescent?(tagName: string): boolean;
   observe?(element: HtmlElement): void;
@@ -183,11 +178,9 @@ const ASTRO_SOURCE_FILE_ATTRIBUTE = "data-astro-source-file";
 const ASTRO_SOURCE_LOC_ATTRIBUTE = "data-astro-source-loc";
 
 export interface RenderedHtmlIdentityOptions {
-  /** Relativizes absolute annotation paths. Omit to forward them unchanged. */
   readonly projectRoot?: string;
 }
 
-/** Elements without Astro compiler annotations degrade to an `astro:<Tag>` label and no position. */
 export function instrumentRenderedHtml(
   html: string,
   options: RenderedHtmlIdentityOptions = {},
@@ -281,7 +274,6 @@ function projectRelativePath(filePath: string, projectRoot: string | undefined):
   return relative === "" ? "." : relative;
 }
 
-/** h1 -> astro:H1. The island gets `astro:Island`, not `astro:Astro-island`. */
 function astroLabel(tagName: string): string {
   if (tagName === ASTRO_ISLAND_TAG_NAME) return "astro:Island";
   return `astro:${tagName.charAt(0).toUpperCase()}${tagName.slice(1)}`;

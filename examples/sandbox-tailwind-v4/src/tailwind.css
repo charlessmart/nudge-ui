@@ -53,7 +53,6 @@
 }
 
 :root {
-    /* The theme page's own tokens: a warm brand red, a tint of it, and a recessed surface for bands and wells. */
     --brand: oklch(0.6 0.235 31);
     --brand-foreground: oklch(0.99 0 0);
     --brand-subtle: oklch(0.96 0.03 28);

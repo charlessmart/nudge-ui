@@ -1,29 +1,16 @@
-// `installFlowScenario` is serialized into the page by the hosts, so it must stay self-contained: no imports, no module
-// values, no helpers outside its own body.
+// Serialized into the page by hosts, so it must stay self-contained: no imports, module values, or outside helpers.
 
-/** Where the installed scenario lives on the frame's window. */
 export const FLOW_SCENARIO_GLOBAL = "__nudgeUiFlowScenario";
 
 export interface InstalledFlowScenario {
-  /** Writes stopped from reaching the server, as `METHOD url`. */
   readonly blocked: string[];
-  /** Requests that reached a real server, as `METHOD path` for the application's own origin and `METHOD url` otherwise. */
   readonly passed: string[];
-  /** Relative rules that matched another host's request, as `rule -> METHOD url`. */
   readonly foreign: string[];
-  /** Realtime connections held open-ended, as `WebSocket url` or `EventSource url`. */
   readonly held: string[];
-  /** Every mock rule as written with how many requests it answered. */
   readonly rules: { match: string; hits: number }[];
 }
 
-/**
- * Gives one Canvas frame the world its flow state needs, before the application's first script runs. The scenario
- * arrives in `window.name`, which the frame's URL and draft identity never see and which survives its reloads.
- * Storage is copied on read so sign-ins keep working while writes stay inside this frame, and any write the scenario
- * did not mock is blocked: replaying a recipe must never pay, delete or send anything on a real development backend.
- * A document without a scenario in its name is untouched.
- */
+/** Gives a frame the scenario kept in window.name; storage copies on read and unmocked writes are blocked so replay never hits a real backend. */
 export function installFlowScenario(win: Window): void {
   const scope = win as unknown as Record<string, unknown> & Window & typeof globalThis;
   const prefix = "nudge-ui-flow-state:";
@@ -54,9 +41,7 @@ export function installFlowScenario(win: Window): void {
       const key = real.key(index);
       if (key !== null) values.set(key, real.getItem(key) ?? "");
     }
-    // The inspector's own settings stay shared with the real store.
     const own = (key: string): boolean => key.startsWith("nudge-ui");
-    // The developer's own sign-in is copied in so it keeps working; a state that must be signed out hides it.
     for (const key of [...values.keys()]) if (!own(key) && hidden.some((pattern) => pattern.test(key))) values.delete(key);
     for (const [key, value] of Object.entries(scenario.seed?.[area] ?? {})) values.set(key, value);
     const methods = {
@@ -77,7 +62,7 @@ export function installFlowScenario(win: Window): void {
         ? { configurable: true, enumerable: true, writable: true, value: values.get(key) }
         : undefined,
     });
-    try { Object.defineProperty(win, area, { configurable: true, get: () => partition }); } catch { /* The application keeps the real store. */ }
+    try { Object.defineProperty(win, area, { configurable: true, get: () => partition }); } catch { }
   }
 
   const rules = (scenario.network ?? []).map((rule, index) => {
@@ -86,7 +71,6 @@ export function installFlowScenario(win: Window): void {
     const pattern = parsed?.[2] ?? rule.match;
     return { rule, index, method, absolute: /^[a-z]+:/i.test(pattern), query: pattern.includes("?"), test: glob(pattern) };
   });
-  // The dev server's own modules and hot-update requests are not the application's data.
   const toolingPath = /^\/(?:@|__nudge_ui__\/|node_modules\/|src\/|_next\/|__nextjs|_astro\/)/;
   const passes = (method: string, url: URL): Decision => {
     if (/^https?:$/.test(url.protocol) && !(url.origin === win.location.origin && toolingPath.test(url.pathname))) {
@@ -165,9 +149,7 @@ export function installFlowScenario(win: Window): void {
     };
   }
 
-  // A frozen state must not open a live connection with the developer's real credentials. Connections to other origins
-  // stay in "connecting" for good, which reads as loading and cannot retry. The page's own origin is left alone because
-  // dev-server hot reload and the application's own sockets share it.
+  // Frozen states must not open live connections with real credentials; other origins stay connecting, while same-origin sockets are left alone for dev reload.
   const holdsRealtime = (kind: "WebSocket" | "EventSource", raw: unknown): boolean => {
     if (scenario.allowRealtime) return false;
     let url: URL;
@@ -225,7 +207,7 @@ export function installFlowScenario(win: Window): void {
           ? new (Held as unknown as new (...held: unknown[]) => object)(...args)
           : Reflect.construct(target, args, newTarget),
       });
-      try { Object.defineProperty(win, name, { configurable: true, writable: true, value: Guarded }); } catch { /* The application keeps the real constructor. */ }
+      try { Object.defineProperty(win, name, { configurable: true, writable: true, value: Guarded }); } catch { }
     };
     guard("WebSocket", HeldSocket);
     guard("EventSource", HeldEventSource);

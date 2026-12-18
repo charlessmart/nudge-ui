@@ -16,8 +16,7 @@ const KNOWN_EXCEPTIONS = [
   },
 ];
 
-// Shared code that lives beside the hosts for every host to compose. Hosts may import it; its own non-test sources
-// may not import a host, so it cannot become a back door between them.
+// Shared directories are importable by hosts but must not import hosts, preventing back doors between them.
 const SHARED_DIRECTORIES = new Map([
   ["componentFramework", "ADR-0050: the UI framework adapter and contract catalog every host composes."],
 ]);
@@ -25,7 +24,6 @@ const SHARED_DIRECTORIES = new Map([
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs"]);
 const IGNORED_DIRECTORIES = new Set(["node_modules", "dist", "build", ".next", "test-results"]);
 
-// Matching specifier position avoids false edges from package names in data, such as a `transpilePackages` list.
 const IMPORT_PATTERN = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
 
 function listSourceFiles(dir, files = []) {
@@ -44,7 +42,6 @@ const sharedDirectories = directories.filter((entry) => SHARED_DIRECTORIES.has(e
 const TEST_FILE = /\.test\.[cm]?tsx?$/;
 
 function owningHost(file, specifier) {
-  // Published subpaths are how a host addresses another host from the outside.
   const published = /^nudge-ui\/([a-z]+)/.exec(specifier);
   if (published && hosts.includes(published[1])) return published[1];
   if (!specifier.startsWith(".")) return null;

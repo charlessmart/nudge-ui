@@ -44,7 +44,6 @@ import { normalizeUrl } from "./normalizeUrl.ts";
 import { FLOW_TOP_GAP } from "../flows/flowLayout.ts";
 import { clearSessionUndoHistory, sessionTimeline } from "../workspace/timeline.ts";
 
-/** Card sizing rules are tested on the Canvas board; Focus opens new frames at the board width. */
 function resetAllCards(): void {
   setCanvasPresentation("canvas");
   resetFitAllFlag();
@@ -56,18 +55,6 @@ function resetAllCards(): void {
 function resetCameraToDefault(): void {
   setBoardCamera({ x: 0, y: 0, zoom: 1 });
 }
-
-describe("canvasStore mode transitions", () => {
-  beforeEach(resetAllCards);
-
-  it("subscribe does not fire on no-op transitions", () => {
-    let count = 0;
-    const unsub = subscribeCanvasView(() => count++);
-    count = 0;
-    expect(count).toBe(0);
-    unsub();
-  });
-});
 
 describe("canvasStore card operations", () => {
   beforeEach(resetAllCards);
@@ -811,7 +798,6 @@ describe("independent linked live frames", () => {
     };
     const first = addCanvasArtifact(artifact);
     expect(first).toMatchObject({
-      // The recorded route moves to this page's origin, since agents guess the port.
       content: { kind: "iteration", artifactId: artifact.id, sourceUrl: `${window.location.origin}/pricing` },
       title: "Pricing draft",
       width: 1024,
@@ -840,7 +826,6 @@ describe("independent linked live frames", () => {
     expect(later[0]).toMatchObject({ x: page.x + 600 + 700 + 2 * CARD_GAP, y: first[0]!.y });
     expect(getCanvasCards()).toHaveLength(4);
 
-    // One undo step per arrival, so undo takes back what one listing placed.
     sessionTimeline.replay("undo", () => undefined);
     expect(getCanvasCards().map((card) => card.id)).toEqual([page.id, ...first.map((card) => card.id)]);
   });

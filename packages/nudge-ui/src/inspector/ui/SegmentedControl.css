@@ -14,14 +14,13 @@
   background: var(--surface-well);
 }
 
-/* button is the base; stretch fills the padded track (grows with text). */
 .button.segmented-control__button {
   min-width: 0;
   min-height: 0;
   height: auto;
   padding: 0 var(--space-8);
   border: 0;
-  border-radius: var(--radius-6); /*Custom to fit inside control surface*/
+  border-radius: var(--radius-6);
   background: transparent;
   color: var(--text-muted);
   font-size: var(--font-size-base);
@@ -31,7 +30,6 @@
   z-index: 1;
 }
 
-/* The raised chip sits behind the buttons and slides between equal-width columns. */
 .segmented-control__indicator {
   position: absolute;
   top: 2px;
@@ -67,7 +65,6 @@
   color: var(--text-primary);
 }
 
-/* The control owns its icon weight, like IconButton and ToggleButton, whatever stroke a caller passes. */
 .segmented-control__button svg {
   flex-shrink: 0;
   stroke-width: var(--icon-stroke-width);
@@ -80,17 +77,9 @@
   white-space: nowrap;
 }
 
-/*
- * A narrow track of views: inactive views stay icon-sized and the active one takes the rest and names itself.
- * Every segment shares one flex-basis, and only flex-grow changes (0 to 1), so while the outgoing view folds and the
- * incoming one unfolds their growth always sums to 1 and the track never shifts. The chip has a constant width
- * (the track minus the icon-sized views), so it only needs to slide.
- */
 .segmented-control--reveal {
-  /* Wider than the track is tall, so a folded view reads as a target rather than a bare icon. */
   --segment-collapsed: var(--space-48);
-  /* Twice the shared spring: the morph moves a lot of width, and reads better given the time to travel. */
-  --segment-duration: calc(var(--spring-duration) * 2);
+  --segment-duration: var(--spring-duration);
   display: flex;
   gap: 2px;
 }
@@ -101,12 +90,6 @@
   transition: transform var(--segment-duration) var(--ease-out);
 }
 
-/*
- * Each icon sits a fixed inset from its segment's leading edge (centred in the folded width) and the label follows it,
- * clipped by the segment. The opened segment centres its icon and label by growing that inset to the centring value,
- * worked out from the opened width and the measured `--label-width`, never from layout. The inset animates on the
- * same curve as the segment's width, so the icon travels in step with the segment instead of re-centring on its own.
- */
 .segmented-control--reveal .button.segmented-control__button {
   flex: 0 0 var(--segment-collapsed);
   justify-content: flex-start;
@@ -118,14 +101,12 @@
     flex-grow var(--segment-duration) var(--ease-out),
     padding-inline-start var(--segment-duration) var(--ease-out),
     color 120ms ease,
-    /* Press feedback stays on the spring, like every other button. */
     transform var(--spring-duration) var(--spring-ease);
 }
 
 .segmented-control--reveal .button.segmented-control__button--selected,
 .segmented-control--reveal .button.segmented-control__button--selected:hover:not(:disabled) {
   flex-grow: 1;
-  /* Padding percentages resolve against the track, so 100% minus the folded segments is the opened width. */
   padding-inline-start: max(
     var(--segment-inset),
     calc(
@@ -138,23 +119,22 @@
   color: var(--text-primary);
 }
 
-/* The label clips instead of truncating, so a half-open segment never shows "Com…". */
 .segmented-control--reveal .segmented-control__label {
   text-overflow: clip;
   opacity: 0;
-  transition: opacity 180ms var(--ease-out);
+  transition: none;
 }
 
 .segmented-control--reveal .segmented-control__button--selected .segmented-control__label {
   opacity: 1;
-  /* A long, slightly delayed fade: the text arrives with the segment rather than ahead of it. */
-  transition: opacity var(--segment-duration) ease 80ms;
+  transition: opacity 100ms var(--ease-out) var(--segment-duration);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .segmented-control--reveal .segmented-control__indicator,
   .segmented-control--reveal .button.segmented-control__button,
-  .segmented-control--reveal .segmented-control__label {
+  .segmented-control--reveal .segmented-control__label,
+  .segmented-control--reveal .segmented-control__button--selected .segmented-control__label {
     transition: none;
   }
 }

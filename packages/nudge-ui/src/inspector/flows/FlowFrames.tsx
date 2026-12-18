@@ -32,7 +32,6 @@ async function copyFlowPrompt(): Promise<boolean> {
 
 const FLOW_INTRO_TEXT = "Ask your agent to map screen states as flows.";
 
-/** Adds flows from the Flows title: the coding agent maps them, so it offers the prompt that asks it to. */
 export function AddFlowMenu(): ReactElement | null {
   const { load } = useFlows();
   const [open, setOpen] = useState(false);
@@ -71,12 +70,10 @@ export function AddFlowMenu(): ReactElement | null {
   );
 }
 
-/** Styles for the Flows section: its empty state, refused files and groups. */
 export function FlowFramesStyle(): ReactElement {
   return <InspectorStyle testId="flows-panel-styles" css={flowsStyles} />;
 }
 
-/** Fills the Flows section until an agent maps a flow, and explains flow files the schema refuses. */
 export function FlowsIntro(): ReactElement | null {
   const { load, flows, errors } = useFlows();
   const [copyFailed, setCopyFailed] = useState(false);
@@ -95,7 +92,6 @@ export function FlowsIntro(): ReactElement | null {
     ) : null;
   }
   if (load !== "ready") return null;
-  // The same message as the Add flow menu, so the empty section and the menu read alike.
   return (
     <div data-test="flows-empty">
       <AddMenuIntro
@@ -108,7 +104,6 @@ export function FlowsIntro(): ReactElement | null {
   );
 }
 
-/** The flows an agent mapped, each with its states listed beneath it; a state opens as a frame on the Canvas. */
 export function FlowGroups({ activeCardId }: { readonly activeCardId: string | null }): ReactElement | null {
   const { flows, status, replaying, snapshotsSupported } = useFlows();
   const cards = useCanvasCards();
@@ -127,7 +122,6 @@ export function FlowGroups({ activeCardId }: { readonly activeCardId: string | n
       <ul className="flows-panel__groups">
         {flows.map((flow) => {
           const isOpen = cards.length > 0 && getFlowCards(flow.id).length > 0;
-          // Flows start folded, except the one holding the selected frame's state.
           const collapsedByDefault = activeState?.flowId !== flow.id;
           const expanded = !isCollapsed(`flow:${flow.id}`, collapsedByDefault);
           const statesId = `flows-panel-states-${flow.id}`;

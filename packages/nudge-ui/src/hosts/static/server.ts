@@ -36,14 +36,11 @@ const HTML_EXTENSIONS = new Set([".html", ".htm"]);
 const DEFAULT_PORT = 4173;
 
 export interface StandaloneServerOptions {
-  /** The explicit directory whose files may be served. */
   readonly rootDirectory: string;
   readonly host?: "127.0.0.1" | "::1" | "localhost";
   readonly port?: number;
   readonly clientPath?: string;
-  /** Override the deterministic project identity in tests or embedding hosts. */
   readonly projectId?: string;
-  /** Debounce interval for source changes before one reload revision. */
   readonly watchDebounceMs?: number;
 }
 
@@ -67,7 +64,6 @@ export interface StandaloneServer {
   close(): Promise<void>;
 }
 
-/** Serves one explicit project root over loopback, reserving its own route namespace; the configured source directory is never rewritten. */
 export function createStandaloneServer(options: StandaloneServerOptions): StandaloneServer {
   const rootDirectory = canonicalDirectory(options.rootDirectory);
   const host = options.host ?? "127.0.0.1";
@@ -84,12 +80,10 @@ export function createStandaloneServer(options: StandaloneServerOptions): Standa
     EMPTY_PROJECT_TOKEN_SNAPSHOT,
     revision,
   );
-  // start() awaits the initial scan so the first request observes complete token knowledge.
   const initialTokens = createProjectTokenSnapshot({ rootDirectory, generationLabel: "static-html" }).then((tokens) => {
     manifest = createStandaloneRuntimeManifest(projectId, tokens, revision);
     return tokens;
   });
-  // Prevents an unhandled rejection when a server is created but never started.
   void initialTokens.catch(() => undefined);
   const reload = createReloadStream(() => revision);
   let fileWatcher: ProjectFileWatcher | null = null;
@@ -105,7 +99,6 @@ export function createStandaloneServer(options: StandaloneServerOptions): Standa
     ...(clientPath === undefined ? {} : { clientPath }),
   });
   const processSettledChanges = (changes: readonly ProjectFileChange[]): void => {
-    // Nudge's own writes, such as flow snapshots, are not application changes.
     for (const change of changes) sourceRevision.observe(change.absolutePath);
     changeQueue = changeQueue.then(async () => {
       // fs.watch can omit a filename, so CSS changes cannot be identified by extension: rebuild once per settled batch to keep the manifest coherent before reload.
@@ -114,7 +107,6 @@ export function createStandaloneServer(options: StandaloneServerOptions): Standa
       revision += 1;
       reload.publish();
     }).catch((error: unknown) => {
-      // A failed rebuild must not terminate the server, but a skipped reload must stay visible.
       console.warn(
         "Nudge UI standalone reload was skipped because rebuilding token knowledge failed:",
         error,
@@ -222,7 +214,7 @@ export function createStandaloneServer(options: StandaloneServerOptions): Standa
   return server;
 }
 
-/** Decodes before normalizing so encoded dot segments face the same confinement check; the canonical-ancestor check also rejects escaping symlinks. */
+/** Decode before normalizing so encoded dot segments face confinement; canonical-ancestor check rejects escaping symlinks. */
 export function resolveStaticFile(
   rootDirectory: string,
   requestPath: string,
@@ -314,7 +306,7 @@ function decodeRequestPath(requestPath: string): string | null {
   return pathname;
 }
 
-/** Request URLs are decoded exactly once, so a second decode must not yield an alternate spelling of a sensitive path. */
+/** Request URLs are decoded once, so a second decode must not yield an alternate spelling of a sensitive path. */
 function hasNestedUnsafePathEncoding(pathname: string): boolean {
   let candidate = pathname;
   for (let depth = 0; depth < 5; depth += 1) {
@@ -384,7 +376,6 @@ async function handleRequest(input: {
     return;
   }
 
-  // Every reserved route that exists was answered above.
   if (isReservedNudgeUiRoute(decodedPath)) {
     sendText(response, 404, "Not Found");
     return;
@@ -400,7 +391,7 @@ async function handleRequest(input: {
   const contentType = contentTypeForPath(resolution.projectPath);
 
   if (request.method === "HEAD") {
-    // HEAD answers headers without the response transform; Content-Length is omitted for HTML so it cannot disagree with a subsequent GET body.
+    // HEAD skips the response transform, so HTML omits Content-Length to avoid disagreeing with a GET body.
     const body = await readProjectFile(resolution.absolutePath);
     if (isHtml) {
       response.writeHead(200, {
@@ -422,7 +413,7 @@ async function handleRequest(input: {
   sendBody(response, 200, body, contentType, isHtml ? { "Cache-Control": "no-cache" } : {});
 }
 
-/** Served untouched when not valid UTF-8: identity insertion works at parser offsets, so a lossy decode would corrupt the document. */
+/** Non-UTF-8 is served untouched: identity insertion uses parser offsets, so lossy decoding would corrupt it. */
 function instrumentHtmlResponse(body: Buffer, projectPath: string): Buffer {
   let source: string;
   try {

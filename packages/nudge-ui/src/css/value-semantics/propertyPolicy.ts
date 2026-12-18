@@ -62,10 +62,8 @@ export interface TokenCandidate {
 }
 
 export interface TokenCompatibilityRequest {
-  /** Resolves custom properties in this element's cascade. */
   element?: HTMLElement;
   property: string;
-  /** A scalar slot inside a composite property, such as the color in a shadow. */
   slot?: TokenSemanticSlot;
   entries: readonly TokenEntry[];
   currentToken?: string | null;
@@ -73,7 +71,6 @@ export interface TokenCompatibilityRequest {
 }
 
 export interface TokenSelectionRequest {
-  /** Omit for presentation-only inventory grouping without eligibility filtering. */
   property?: string;
   slot?: TokenSemanticSlot;
   entries: readonly TokenEntry[];
@@ -144,7 +141,7 @@ function normaliseProperty(property: string): string {
   return property.trim().toLowerCase();
 }
 
-/** Property knowledge lives here rather than in every picker: a presentation preference and validation slot, never a name-based filter. */
+/** Presentation preference and validation slot only, never a name-based filter. */
 export function semanticSlotForProperty(property: string): TokenSemanticSlot | null {
   const normalized = normaliseProperty(property);
   if (COLOR_PROPERTIES.has(normalized) || /(^|-)color$/.test(normalized)) return "color";
@@ -180,14 +177,13 @@ export function groupForProperty(property: string, slot?: TokenSemanticSlot): To
 export function classifyEditCapability(property: string, value: string): EditCapability {
   const p = property.toLowerCase();
   const v = value.trim().toLowerCase();
-  // A numeric side control cannot represent these functions faithfully, so the authored expression stays raw even on a spacing property.
+  // Numeric side controls cannot represent these functions, so the authored expression stays raw.
   if (/\b(?:min|max|clamp|env|anchor-size)\s*\(/.test(v)) return "raw";
   if (["margin", "padding", "inset", "inset-block", "inset-inline"].includes(p)
     || p.startsWith("margin-") || p.startsWith("padding-") || p.startsWith("inset-")) return "box-sides";
   if (p === "border" || p.endsWith("-border") || p === "border-color" || p.endsWith("-border-color")) return "structured";
   if (p === "color" || /(^|-)color$/.test(p) || p === "background-color" || p === "fill" || p === "stroke") return "color";
   if (isSingleVarReference(v)) return "atomic";
-  // A font stack led by a token, `var(--font-serif), Georgia, serif`, is that token with the browser's fallbacks behind it.
   if (p === "font-family" && isSingleVarReference(splitTopLevel(v, ",")[0] ?? "")) return "atomic";
   if (p === "font" || /(gradient|shadow|transform|transition|animation|grid|background)/.test(p)
     || (v.includes(",") && !isSingleVarReference(v))) return "composite";
@@ -219,7 +215,6 @@ function hasUnresolvedVariable(value: string): boolean {
   return /\bvar\s*\(/i.test(value);
 }
 
-/** Hoisted so one request resolves each token against a single computed style. */
 function elementStyle(element?: HTMLElement): CSSStyleDeclaration | null {
   const view = element?.ownerDocument.defaultView;
   return element && view && typeof view.getComputedStyle === "function" ? view.getComputedStyle(element) : null;
@@ -252,7 +247,6 @@ function isOpacity(value: string): boolean {
   return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:%)?$/.test(value.trim());
 }
 
-/** Conservative fallback for non-browser environments that lack CSS.supports. */
 function fallbackSupports(property: string, value: string): boolean {
   const normalized = normaliseProperty(property);
   if (COLOR_PROPERTIES.has(normalized) || /(^|-)color$/.test(normalized)) return isColor(value);
@@ -271,7 +265,6 @@ type CssSupports = { supports?(property: string, value: string): boolean };
 const SUPPORTS_CACHE_LIMIT = 20_000;
 const supportsCaches = new WeakMap<CssSupports, Map<string, boolean>>();
 
-/** Cached per CSS object: pickers repeat the same questions for every field on every selection. */
 function cachedSupports(css: CssSupports, property: string, value: string): boolean | null {
   if (typeof css.supports !== "function") return null;
   let cache = supportsCaches.get(css);
@@ -344,9 +337,7 @@ interface ResolvedToken {
 
 let resolvedTokenScope: WeakMap<HTMLElement, WeakMap<TokenEntry, ResolvedToken>> | null = null;
 
-/**
- * What a token resolves to on an element, and how it is grouped, does not depend on the property being edited. A panel render asks once per field over the same entries, which on a page with thousands of custom properties repeats the computed style reads and name matching for every field. Computed style can change between tasks, so the scope ends with the microtask that opened it. Requests with their own grammar classify differently and skip it.
- */
+/** Computed style can change between tasks, so this per-element cache ends with the current microtask. */
 function resolvedTokensFor(element: HTMLElement | undefined, customGrammar: boolean): WeakMap<TokenEntry, ResolvedToken> | null {
   if (!element || customGrammar) return null;
   if (!resolvedTokenScope) {

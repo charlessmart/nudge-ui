@@ -7,13 +7,9 @@ import { applyRendererProjection } from "../canvas/rendererStylesheet.ts";
 import { compileDraftProjection } from "../projection/draftProjection.ts";
 import { isOriginalPreviewActive, subscribeOriginalPreview } from "../shell/originalPreview.ts";
 
-/**
- * Test-only. Production previews a draft by sending it to a frame's renderer; unit tests have no frame, so this
- * applies the active draft to the test document with the renderer's own code, minus the message hop.
- */
+/** Test-only: applies the active draft to the test document with the renderer's own code, without the message hop. */
 export function installLoopbackRenderer(): () => void {
   const project = (): void => {
-    // A test marks the document as the editor shell to say the application lives in a frame.
     if (document.documentElement.hasAttribute("data-nudge-ui-editor")) return;
     const plan = compileDraftProjection(getActiveDraftChanges());
     applyRendererProjection(isOriginalPreviewActive()
@@ -28,17 +24,13 @@ export function installLoopbackRenderer(): () => void {
   };
 }
 
-/**
- * Test-only. Registers the test document as the frame of a new card for the current URL, so code that looks a
- * document up by its card (handoff verification) finds it. Projections sent to the card apply and acknowledge at once.
- */
+/** Test-only: registers the test document as a new card's frame so card-based lookups find it. */
 export function attachLoopbackFrame(): () => void {
   const card = activateIframeWorkspace(window.location.href, { width: 800, height: 600 }, { undoable: false });
   if (!card) throw new Error("The test URL cannot host a card.");
   const cardId = card.id;
   const root = document.documentElement;
   const frame: CanvasFrame = {
-    // SAFETY: the controller only posts messages to a frame's window.
     contentWindow: {
       postMessage(message: ReplaceStylesMessage): void {
         if (message.type !== "replace-styles") return;
@@ -61,7 +53,6 @@ export function attachLoopbackFrame(): () => void {
     getBoundingClientRect: () => new DOMRect(0, 0, root.clientWidth, root.clientHeight),
   };
   registerCardFrame(cardId, frame);
-  // Edits a test makes next belong to this document's draft.
   activateDraftForCard(cardId);
   return () => {
     unregisterCardFrame(cardId);

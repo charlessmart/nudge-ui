@@ -5,7 +5,6 @@ const PROBE_SHEET_KEY = "nudge-ui-container-probe";
 
 export interface ContainerQueryPair {
   element: HTMLElement;
-  /** Outer-to-inner conditions, including container names. */
   conditions: readonly string[];
 }
 
@@ -30,7 +29,6 @@ export function createContainerQueryEvaluator(doc: Document): ContainerQueryEval
       if (!values) { values = new Map(); results.set(pair.element, values); }
       const conditionKey = key(pair.conditions);
       if (values.has(conditionKey)) continue;
-      // Reserve the pair before collecting the rest of this batch.
       values.set(conditionKey, false);
       const id = ++nextProbeId;
       pending.push({ ...pair, key: conditionKey, marker: `data-container-probe-${id}`, property: `--nudge-container-probe-${id}` });

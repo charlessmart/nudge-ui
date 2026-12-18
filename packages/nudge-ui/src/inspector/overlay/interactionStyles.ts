@@ -32,7 +32,6 @@ function interactionCss(pageSurface: boolean): string {
     outline: 0 !important;
   }
 
-  /* Inspector-owned hit target for empty text projections, which have no glyph to hit test. */
   [data-empty-text] {
     display: inline-block !important;
     width: 0.75em !important;
@@ -55,7 +54,6 @@ export function isInteractionStylesInstalled(doc: Document = document): boolean 
   return interactionStyleDocuments.has(doc);
 }
 
-/** Installs affordances via a stylesheet, leaving tracked nodes untouched. */
 export function installInteractionStyles(doc: Document = document): () => void {
   const removeSheet = installOwnedStylesheet(doc, INTERACTION_STYLE_ID, interactionCss(isPageSurface()));
   interactionStyleDocuments.add(doc);

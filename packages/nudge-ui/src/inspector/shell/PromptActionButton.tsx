@@ -13,7 +13,6 @@ export interface PromptActionButtonProps extends ButtonProps {
   readonly hasMenu?: boolean;
 }
 
-/** Presents a prompt action without owning the clipboard. */
 export const PromptActionButton = forwardRef<HTMLButtonElement, PromptActionButtonProps>(function PromptActionButton({
   copied = false, busy = false,
   icon = <IconCopy size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />,
@@ -32,13 +31,11 @@ export const PromptActionButton = forwardRef<HTMLButtonElement, PromptActionButt
 
 export interface PromptActionRowProps {
   readonly children: ReactNode;
-  /** The pending changes, joined to the clear button ahead of the prompt action. */
   readonly changes?: ReactNode;
   readonly onClear?: () => void;
   readonly hasChanges?: boolean;
 }
 
-/** Pending changes and the button that clears them, then the prompt action. */
 export function PromptActionRow({ children, changes, onClear, hasChanges = false }: PromptActionRowProps): ReactElement {
   return (
     <div className="copy-prompt__row">

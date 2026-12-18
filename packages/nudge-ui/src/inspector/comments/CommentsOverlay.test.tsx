@@ -18,7 +18,6 @@ vi.mock("./verification.ts", async (importOriginal) => ({
   reconcileComments: vi.fn(),
 }));
 
-// SAFETY: React's test environment flag is supported by the act API.
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
@@ -80,7 +79,6 @@ it("opens a comment draft on the page surface without unmounting the overlay", (
     },
   })));
 
-  // The editor is portaled out of the host, so it is positioned by Base UI rather than inline styles.
   expect(document.querySelector('[data-test="comment-editor"]')).not.toBeNull();
   expect(document.querySelector('.comment-editor__positioner')).not.toBeNull();
   expect(document.querySelector('[data-test="comment-input"]')).not.toBeNull();

@@ -14,44 +14,28 @@ import {
 } from "./transform.ts";
 
 export interface NudgeUiExpoOptions {
-  /** `false` returns the configuration untouched. `NUDGE_UI=0` has the same effect for one run. */
   readonly enabled?: boolean;
-  /** Defaults to Metro's `projectRoot`, then the working directory. */
   readonly projectRoot?: string;
-  /** Authored workspace directories outside the app root, such as a shared UI package. */
   readonly sourceRoots?: readonly string[];
-  /**
-   * Modules whose components render platform elements and carry identity through `dataSet`. Defaults to
-   * `react-native` and `react-native-web`; add a library whose components forward `dataSet` to a `View`.
-   */
   readonly primitiveModules?: readonly string[];
-  /** Reads project component props through the TypeScript checker, off the main thread. Defaults to true. */
   readonly typeAwareComponents?: boolean;
-  /** Fills gaps for packages whose public type graph cannot describe an editable prop. */
   readonly componentMetadata?: readonly ComponentContract[];
 }
 
-/** Metro's resolution result, passed through untouched: a source file, asset files, or an empty module. */
 interface MetroResolution {
   readonly type: string;
 }
-/** The fields of Metro's resolution context this wrapper reads; the rest travel with the object. */
 interface MetroResolutionContext {
   readonly originModulePath: string;
   /** Metro's default resolver, which a custom `resolveRequest` calls to avoid recursing into itself. */
   readonly resolveRequest: MetroResolveRequest;
 }
 type MetroResolveRequest = (context: MetroResolutionContext, moduleName: string, platform: string | null) => MetroResolution;
-/** Metro's server instance, which this wrapper only hands on to the project's own enhancer. */
 interface MetroServer {
   readonly getBundler?: () => object;
 }
 type MetroEnhanceMiddleware = (middleware: ConnectMiddleware, server: MetroServer) => ConnectMiddleware;
 
-/**
- * The parts of a Metro config this wrapper reads and replaces; Metro itself is not a dependency. Every other field is
- * carried through by spreading the config the caller passed.
- */
 export interface NudgeUiMetroConfig {
   readonly projectRoot?: string;
   readonly watchFolders?: readonly string[];
@@ -81,14 +65,10 @@ function isInside(directory: string, file: string): boolean {
   return path === "" || (!path.startsWith(`..${sep}`) && path !== ".." && !isAbsolute(path));
 }
 
-/**
- * Wraps an Expo Metro config (`getDefaultConfig(__dirname)`) for `expo start`. Outside development, or when disabled,
- * the config is returned untouched, so `expo export` and native release builds receive nothing from Nudge UI.
- */
+/** Wraps an Expo Metro config; outside development or when disabled it is untouched, so release builds receive nothing. */
 export function withNudgeUi<T extends object>(config: T, options: NudgeUiExpoOptions = {}): T {
   if (process.env.NODE_ENV !== "development" || !isNudgeUiEnabled(options.enabled)) return config;
-  // SAFETY: Consumers pass Metro's real config, of which NudgeUiMetroConfig is the optional subset this wrapper reads;
-  // the structural view keeps this package typecheckable without Metro installed.
+  // SAFETY: Consumers pass Metro's real config; this structural subset keeps the package typecheckable without Metro installed.
   const source = config as NudgeUiMetroConfig;
   const root = canonical(options.projectRoot ?? source.projectRoot ?? process.cwd());
   const packageRoot = canonical(PACKAGE_ROOT);
@@ -174,6 +154,6 @@ export function withNudgeUi<T extends object>(config: T, options: NudgeUiExpoOpt
     serializer: { ...source.serializer, getPolyfills, getModulesRunBeforeMainModule },
     server: { ...source.server, enhanceMiddleware },
   };
-  // SAFETY: `next` spreads every field of the caller's config and replaces only fields Metro defines with compatible values.
+  // SAFETY: `next` spreads every caller field and replaces only fields Metro defines with compatible values.
   return next as T;
 }

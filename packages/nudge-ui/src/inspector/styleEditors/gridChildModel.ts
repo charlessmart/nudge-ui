@@ -4,12 +4,10 @@ import { countGridTracks } from "./GridPicker.tsx";
 import type { ChangeRecord } from "../tokens/editActions.ts";
 import { targetElements, type EditTarget } from "../selection/editTarget.ts";
 
-/** One grid axis of a grid item: `column` maps to grid-column-*, `row` to grid-row-*. */
 export type GridAxis = "column" | "row";
 
 export interface GridAxisPlacement {
   start: string;
-  /** Expressible as start + span N; null when the end side is auto, negative, or underivable. */
   span: number | null;
 }
 
@@ -96,7 +94,6 @@ export function readGridChildAlignment(el: HTMLElement, axis: "h" | "v"): string
   return token === "normal" ? "stretch" : token;
 }
 
-/** Accepts any self-alignment token, not just the picker's keywords. */
 export function commitGridChildAlignment(
   target: EditTarget,
   axis: "h" | "v",
@@ -117,7 +114,6 @@ export function parentTrackCount(el: HTMLElement, axis: GridAxis): number | null
   return Math.min(count, GRID_CHILD_MAX_TRACKS);
 }
 
-/** A grid with N tracks has N+1 start lines. */
 export function startLineOptions(trackCount: number | null): Array<{ value: string; label: string }> {
   const lineCount = (trackCount ?? GRID_CHILD_MAX_TRACKS) + 1;
   const options = [{ value: "auto", label: "Auto" }];

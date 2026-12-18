@@ -115,7 +115,6 @@ export function revertStructuralChange(changeId: string): boolean {
   return drafts.revertStructuralChange(changeId);
 }
 
-/** Replaces ordinary and structural intent as one undoable edit. */
 export function commitDraftContents(changes: readonly ChangeRecord[], structuralChanges: readonly StructuralChange[]): boolean {
   return drafts.commitContents({ changes, structuralChanges });
 }
@@ -137,7 +136,6 @@ export function reconcileDraftChanges(
   return drafts.reconcile(id, verifiedKeys, verifiedStructuralIds);
 }
 
-/** Clears the active draft and its edit steps, preserving other session history. */
 export function clearActiveDraft(): void {
   if (!drafts.canEdit()) return;
   // A pending blur/composition timer must not be able to append a draft after the canonical set has been cleared.
@@ -145,7 +143,6 @@ export function clearActiveDraft(): void {
   drafts.clearActive();
 }
 
-/** Empties the active draft as one undo step; `companion` brings back anything cleared alongside it, such as comments. */
 export function discardActiveDraft(companion?: HistoryCompanion): boolean {
   if (!drafts.canEdit()) return false;
   cancelInlineTextForClear();
@@ -164,7 +161,6 @@ export function persistDrafts(): void {
   drafts.persist();
 }
 
-/** Discards stored and in-memory drafts for the current project. */
 export function clearDrafts(): void {
   drafts.discardAll();
 }
@@ -182,12 +178,7 @@ export function draftIdForContent(content: FrameContent): string {
   return id;
 }
 
-/**
- * Follows a same-document navigation the frame reported, as after `history.pushState`. A frame whose draft has pending
- * edits keeps editing that draft on the new URL, so an app that changes its URL as it changes state does not drop
- * the preview; returning to the draft's own page, or navigating with nothing pending, uses the URL's own draft
- * (ADR-0055). A newly loaded document reports through `updateCardUrl` instead.
- */
+/** Same-document navigation keeps a draft with pending edits on the new URL; a loaded document uses updateCardUrl. */
 export function followSameDocumentNavigation(cardId: string, url: string): void {
   const card = getCanvasCards().find((candidate) => candidate.id === cardId);
   if (card?.content.kind !== "route" || card.content.flowState) {

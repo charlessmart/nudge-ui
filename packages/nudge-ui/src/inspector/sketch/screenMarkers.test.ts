@@ -4,10 +4,8 @@ import { findScreenMarkers, screenMarkersCleared, SCREEN_MARKER_COLOR, SCREEN_MA
 type Rgb = readonly [number, number, number];
 
 const MAGENTA = SCREEN_MARKER_COLOR;
-/** Pure magenta as a wide-gamut display may hand it back. */
 const SHIFTED_MAGENTA: Rgb = [234, 51, 247];
 const PINK: Rgb = [255, 105, 180];
-/** The inspector's accent, which the panel beside the page shows. */
 const ACCENT: Rgb = [0, 150, 255];
 
 function image(width: number, height: number, background: Rgb = [240, 240, 240]): PixelImage & { data: Uint8ClampedArray } {
@@ -22,7 +20,6 @@ function fill(target: PixelImage & { data: Uint8ClampedArray }, rect: PixelRect,
   }
 }
 
-/** Draws the four corner markers of a page area placed at `rect`, scaled by `scale` device pixels per CSS pixel. */
 function drawMarkers(target: PixelImage & { data: Uint8ClampedArray }, rect: PixelRect, scale: number, color: Rgb = MAGENTA): void {
   const size = SCREEN_MARKER_SIZE * scale;
   const right = rect.x + rect.width - size;
@@ -54,7 +51,6 @@ describe("findScreenMarkers", () => {
     const page = { x: 10, y: 20, width: 200, height: 150 };
     drawMarkers(capture, page, 1);
     fill(capture, { x: 60, y: 60, width: 40, height: 40 }, MAGENTA);
-    // Pink anywhere, and accent blue in the panel beside the page, are not markers.
     fill(capture, { x: 250, y: 0, width: 25, height: 200 }, PINK);
     fill(capture, { x: 275, y: 0, width: 25, height: 200 }, ACCENT);
 

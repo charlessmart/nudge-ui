@@ -6,7 +6,6 @@ interface CounterProps {
   disabled?: boolean;
 }
 
-/** Astro island roots are outside any transformed JSX, so the override boundary wraps the subtree from inside island source (ADR-0007). */
 function IslandCounter({ label, variant = "primary", disabled = false }: CounterProps) {
   const [count, setCount] = useState(0);
 
@@ -30,7 +29,6 @@ function IslandCounter({ label, variant = "primary", disabled = false }: Counter
   );
 }
 
-/** Island root hydrated via client:load; island JSX is instrumented by the shared Vite plugin. */
 export default function Counter({ label, variant, disabled }: CounterProps) {
   return <IslandCounter label={label} variant={variant} disabled={disabled} />;
 }

@@ -1,11 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 
-/** Browser permission states, plus `"unavailable"` where the source cannot list fonts at all. */
 export type SystemFontAccess = "granted" | "prompt" | "denied" | "unavailable";
 
-/** Lists the font families installed on this device. */
 export interface SystemFontSource {
-  /** `"prompt"` waits for the user to ask before `families` runs. */
   access(): Promise<SystemFontAccess>;
   /** Runs when a font list opens with access granted, or synchronously inside the user's request otherwise, so a browser prompt sees the user gesture. */
   families(): Promise<readonly string[]>;
@@ -21,7 +18,6 @@ interface LocalFontData {
 
 type LocalFontWindow = Window & { queryLocalFonts?: () => Promise<readonly LocalFontData[]> };
 
-/** Chrome's Local Font Access API; the browser asks once per origin and remembers the answer. */
 export function localFontAccessSource(win: Window = window): SystemFontSource {
   // SAFETY: the API member is optional and checked before every call.
   const scope = win as LocalFontWindow;
@@ -32,7 +28,6 @@ export function localFontAccessSource(win: Window = window): SystemFontSource {
         // SAFETY: TypeScript's DOM types omit this name; browsers that do not know it reject the query.
         return (await win.navigator.permissions.query({ name: "local-fonts" as PermissionName })).state;
       } catch {
-        // Without a queryable permission, the call itself decides whether to prompt.
         return "prompt";
       }
     },
@@ -52,7 +47,6 @@ let state: SystemFontsState = IDLE;
 let generation = 0;
 const listeners = new Set<() => void>();
 
-/** Replaces the Local Font Access API, for example with the extension's font list. */
 export function configureSystemFontSource(source: SystemFontSource | null): void {
   configured = source;
   generation++;
@@ -77,7 +71,6 @@ function snapshot(): SystemFontsState {
   return state;
 }
 
-/** Checks access once per source and loads without asking when access is already granted. */
 function prepareSystemFonts(): void {
   if (state.status !== "idle") return;
   const run = generation;
@@ -104,7 +97,6 @@ async function load(run: number, current: SystemFontSource): Promise<void> {
   } catch (error) {
     if (run !== generation) return;
     console.warn("[nudge-ui] Could not list the system fonts.", error);
-    // A refusal stays hidden; a timeout or other failure offers the request row again.
     const access = await current.access().catch((): SystemFontAccess => "unavailable");
     if (run !== generation) return;
     setState({ status: access === "denied" || access === "unavailable" ? access : "prompt" });
@@ -121,7 +113,6 @@ function normalizeFamilies(names: readonly string[]): string[] {
   return Array.from(families).sort((a, b) => a.localeCompare(b));
 }
 
-/** Subscribes to the shared font list; an active list checks access on first use. */
 export function useSystemFonts(active: boolean): SystemFontsState {
   const current = useSyncExternalStore(subscribe, snapshot, snapshot);
   useEffect(() => {
@@ -137,7 +128,6 @@ const RESERVED_FAMILY_NAMES = new Set([
 ]);
 const CSS_IDENTIFIER = /^-?[_a-z\u00a0-\uffff][-_a-z0-9\u00a0-\uffff]*$/i;
 
-/** Leaves a single plain identifier bare and quotes every other family name. */
 export function cssFontFamilyName(family: string): string {
   const bare = CSS_IDENTIFIER.test(family) && !family.startsWith("--") && !RESERVED_FAMILY_NAMES.has(family.toLowerCase());
   return bare ? family : `"${family.replace(/["\\]/g, "\\$&")}"`;

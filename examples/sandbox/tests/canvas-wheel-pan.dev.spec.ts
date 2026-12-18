@@ -31,7 +31,6 @@ test("scrolling pans the canvas and Use app normally restores nested iframe scro
   await board.dispatchEvent("wheel", { deltaX: 20, deltaY: 30, bubbles: true, composed: true });
   await expect.poll(camera).toEqual({ x: before.x - 70 * PAN_WHEEL_SPEED, y: before.y - 110 * PAN_WHEEL_SPEED, zoom: before.zoom });
   const panned = await camera();
-  // The board owns a wheel gesture until it settles, then frames take the pointer back.
   await expect.poll(() => iframe.evaluate((element) => getComputedStyle(element.closest(".canvas-card")!).pointerEvents)).toBe("auto");
   await page.getByRole("button", { name: "Use app normally", exact: true }).click();
   await scroller.hover();
@@ -51,7 +50,6 @@ test("a wheel pan keeps frames out of the gesture until it settles", async ({ pa
   const box = await card.boundingBox();
   if (!box) throw new Error("frame did not render");
 
-  // Trackpad momentum picks a new target when it starts, so a frame that slid under the pointer must not take it.
   await page.mouse.move(box.x + box.width + 40, box.y + box.height / 2);
   await page.mouse.wheel(-120, 0);
   expect(await pointerEvents()).toBe("none");
@@ -93,7 +91,6 @@ test("Holding A temporarily enables app interaction across iframe focus and the 
   await action.click();
   await expect(action).toHaveAttribute("data-clicks", "1");
 
-  // A starts inside the iframe this time; release must still reach the controller.
   await page.keyboard.down("A");
   await expect(normal).toHaveAttribute("aria-pressed", "true");
   await normal.click();

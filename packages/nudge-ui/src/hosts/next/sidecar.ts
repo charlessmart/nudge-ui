@@ -36,7 +36,6 @@ interface GlobalSidecarEntry {
 
 const GLOBAL_KEY = Symbol.for("nudge-ui/next/sidecar");
 
-/** One sidecar per process per configuration: the key keeps token-enabled and manifest-only servers distinct. */
 function globalState(key: string): GlobalSidecarEntry {
   // SAFETY: The GLOBAL_KEY symbol names the one global slot this module owns and writes itself.
   const holder = globalThis as typeof globalThis & { [GLOBAL_KEY]?: Map<string, GlobalSidecarEntry> };
@@ -112,7 +111,7 @@ function isWithinRoot(root: string, candidate: string): boolean {
       && !isAbsolute(pathFromRoot));
 }
 
-/** Null unless the size is stable across the read: truncate-then-write editors can expose a syntactically valid prefix. */
+/** Null unless the size is stable across the read: truncate-then-write editors can expose a valid prefix. */
 function readStableSource(absolutePath: string): { source: string } | null {
   try {
     const sizeBefore = statSync(absolutePath).size;
@@ -131,24 +130,18 @@ export function clearStaleSidecarState(root: string): void {
     // SAFETY: The JSON.parse result is validated by the typeof guard below before use.
     const raw = JSON.parse(readFileSync(portFilePath(root), "utf8")) as { pid?: number };
     if (typeof raw.pid === "number" && raw.pid !== process.pid) {
-      // Previous process's record: the socket it named is never dialled, so dropping it is safe.
       rmSync(portFilePath(root), { force: true });
     }
   } catch {
-    // Absent or unreadable state is fine; a fresh record gets written below.
   }
 }
 
 export interface SidecarOptions {
   manifest?: NudgeUiManifest;
-  /** Authored workspace roots included in the token inventory and watcher. */
   sourceRoots?: readonly string[];
   tokens?: boolean;
-  /** Reads project component props through the TypeScript checker on a worker thread. Defaults to true. */
   typeAwareComponents?: boolean;
-  /** Contracts for packages whose public types cannot describe an editable prop. */
   componentMetadata?: readonly ComponentContract[];
-  /** Keeps `.nudge/next/component-sheet.ts` current for the stub route the wrapper wrote (ADR-0050). */
   componentSheet?: { wrapper?: string };
 }
 
@@ -162,7 +155,7 @@ export async function ensureSidecar(
   const state = globalState(
     `${options.tokens ? "tokens" : "manifest"}:${fsRoot}:${scanRoots.join("|")}`,
   );
-  // The settled promise doubles as the handle cache: awaiting it replays the same handle for every caller until close/failure clears the slot.
+  // The settled promise is the handle cache: callers replay it until close or failure clears the slot.
   if (state.starting) return state.starting;
 
   const starting = (async () => {
@@ -180,7 +173,6 @@ export async function ensureSidecar(
       typeAware: options.typeAwareComponents !== false,
       maxScannedFiles: SCAN_MAX_SOURCES,
     });
-    // Postings for files the sidecar cannot read itself; a readable file always goes through the catalog.
     const postedContracts = new Map<string, ComponentContract[]>();
     const sheetPaths = options.componentSheet ? nextSheetPaths(fsRoot) : null;
     let contractsTimer: NodeJS.Timeout | null = null;
@@ -210,14 +202,12 @@ export async function ensureSidecar(
     };
     catalog.onContractsChanged(scheduleFlush);
 
-    /** A path the watcher or a loader names, relative to the canonical root. */
     const observeSource = (absolutePath: string): boolean => {
       const stable = readStableSource(absolutePath);
       if (!stable) return false;
       try {
         catalog.observe(absolutePath, stable.source);
       } catch {
-        /* syntactically invalid sources keep their previous knowledge */
       }
       return true;
     };
@@ -240,7 +230,6 @@ export async function ensureSidecar(
       manifest.runtime.stylingSystem = stylingSystemLabel(snapshot.stylingDialects);
     };
 
-    /** The loader posts after every compile; the sidecar rereads the file so every contract source agrees. */
     const receiveContracts = (file: string, contracts: unknown[]): void => {
       const absolutePath = resolve(fsRoot, file);
       if (observeSource(absolutePath)) {
@@ -276,7 +265,6 @@ export async function ensureSidecar(
 
     const port = await new Promise<number>((resolvePort, rejectPort) => {
       server.once("error", rejectPort);
-      // Port 0 lets concurrent projects on one machine pick distinct free loopback ports.
       server.listen(0, "127.0.0.1", () => {
         const address = server.address();
         if (address && typeof address === "object") resolvePort(address.port);
@@ -288,24 +276,18 @@ export async function ensureSidecar(
       mkdirSync(stateDirFor(root), { recursive: true });
       writeFileSync(portFilePath(root), `${JSON.stringify({ pid: process.pid, port })}\n`);
     } catch {
-      // The port file is diagnostics-only; an unwritable .next must not break instrumentation.
     }
 
     const watchers: Array<{ close: () => Promise<void> }> = [];
-    // Runs even without the token lifecycle so a restarted sidecar republishes contracts.
     try {
       catalog.warmUp();
     } catch {
-      /* an unreadable tree keeps whatever knowledge postings provided */
     }
-    // An empty project publishes nothing, so its first revision is the first real change.
     if (catalog.contracts().length > 0 || sheetPaths) flushContracts();
     if (options.tokens) {
-      // Scan before the first manifest response so early clients see tokens without waiting for a watcher tick.
       try {
         applySnapshot(await createProjectTokenSnapshot(tokenSnapshotOptions));
       } catch {
-        /* keep empty snapshot */
       }
       generation += 1;
 
@@ -313,7 +295,6 @@ export async function ensureSidecar(
         try {
           applySnapshot(await createProjectTokenSnapshot(tokenSnapshotOptions));
         } catch {
-          /* unreadable trees keep the previous snapshot */
         }
         flushContracts();
       };
@@ -322,7 +303,7 @@ export async function ensureSidecar(
         changes: readonly ProjectFileChange[],
       ): Promise<void> => {
         let needsContractRescan = false;
-        // Deletions must prune or stale controls survive forever; a read that lands mid-write is skipped and retried on the next settled batch.
+        // Deletions must prune stale controls; mid-write reads are skipped and retried on the next settled batch.
         for (const change of changes) {
           const normalized = change.absolutePath.split("\\").join("/");
           // fs.watch can report a directory or omit the filename, leaving the source unknown; a bounded rescan is then the only way to stay coherent.
@@ -343,11 +324,9 @@ export async function ensureSidecar(
         await settleTokens();
       };
 
-      // Extra workspace roots refresh tokens only; contract rescans stay within the app root (nested roots are already covered by the app watcher).
       const additionalRoots = scanRoots.filter(
         (scanRoot) => scanRoot !== fsRoot && !isWithinRoot(fsRoot, scanRoot),
       );
-      // Roots can nest; keep only the outermost so one sibling edit settles into one token scan.
       const outerAdditionalRoots = additionalRoots
         .sort((a, b) => a.length - b.length)
         .filter((scanRoot, index, list) =>
@@ -364,7 +343,6 @@ export async function ensureSidecar(
           rootDirectory: tokenRoot,
           debounceMs: 60,
           onSettled: async (changes) => {
-            // App edits fire this watcher too; the app watcher already covers them, so only changes outside the app need a second scan.
             const outside = isWithinRoot(tokenRoot, fsRoot)
               ? changes.filter((change) => !isWithinRoot(fsRoot, change.absolutePath))
               : changes;
@@ -384,7 +362,6 @@ export async function ensureSidecar(
         reload.publish();
       },
       close(): Promise<void> {
-        // Idempotent: the singleton can be closed twice (tests, shutdown race) without throwing.
         if (!server.listening) {
           state.starting = undefined;
           return Promise.resolve();
@@ -405,7 +382,7 @@ export async function ensureSidecar(
     return handle;
   })();
 
-  // A failed start must not wedge the singleton (the Symbol.for key survives HMR): clear the slot, identity-checked so a concurrent start is not discarded.
+  // A failed start must not wedge the HMR-surviving singleton; clear only its own slot.
   starting.catch(() => {
     if (state.starting === starting) state.starting = undefined;
   });
@@ -413,7 +390,6 @@ export async function ensureSidecar(
   return starting;
 }
 
-/** The loader's contract postings; false when the request is something else. */
 function receiveContractPosting(
   req: IncomingMessage,
   res: ServerResponse,

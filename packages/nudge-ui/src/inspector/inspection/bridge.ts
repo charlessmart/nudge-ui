@@ -191,7 +191,6 @@ declare global {
   }
 }
 
-/** Dev-only seam used by compatibility applications. */
 export function installInspectionBridge(target: Window = window): () => void {
   const bridge: NudgeUiInspectionBridge = {
     version: NUDGE_UI_INSPECTION_VERSION,

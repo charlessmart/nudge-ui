@@ -6,7 +6,6 @@ import type {
   ProjectContractResponse,
 } from "../../compiler/projectComponentContractsWorker.ts";
 
-/** Runs one checker pass; the default implementation lives on a worker thread so the dev server never waits on it. */
 export interface ContractRunner {
   run(request: Omit<ProjectContractRequest, "id">): Promise<ComponentContract[]>;
   dispose(): void;
@@ -16,34 +15,28 @@ export interface TypeAwareContractsOptions {
   root(): string | undefined;
   files(): readonly string[];
   catalogPath(file: string): string;
-  /** Called with the full refreshed set only when it differs from the previous one. */
   onChange(contracts: ReadonlyMap<string, ComponentContract>): void;
   warn(message: string): void;
   debounceMs?: number;
-  /** The framework's checker pass, normally a worker thread. */
   createRunner: () => ContractRunner;
 }
 
 export interface TypeAwareContracts {
-  /** Runs now, coalescing with a pass already in flight. */
   refresh(): void;
-  /** Runs after the debounce window; later calls inside it restart the timer. */
   schedule(): void;
   dispose(): void;
 }
 
-/** Roots beyond this make one program take tens of seconds and gigabytes; 1000 roots measured about 3s and 1 GB. */
+/** Beyond this one type program takes tens of seconds and gigabytes (1000 roots ~3s, 1 GB). */
 export const MAX_TYPE_AWARE_ROOTS = 1500;
 
 const NON_LIBRARY_SOURCE = /(?:^|[\\/])(?:__tests__|__mocks__|fixtures|e2e|\.storybook)(?:[\\/]|$)|\.(?:test|spec|stories)\.[cm]?[jt]sx?$|^nudge\.sheet\.[cm]?[jt]sx?$/;
 
-/** Drops tests, stories and fixtures, then keeps the shallowest files when a project is still too large. */
 export function selectTypeAwareRoots(
   files: readonly string[],
   root: string,
   limit = MAX_TYPE_AWARE_ROOTS,
 ): { roots: string[]; truncated: boolean } {
-  // Relative, so a project that itself lives under a folder named `fixtures` is not excluded wholesale.
   const eligible = files.filter((file) => !NON_LIBRARY_SOURCE.test(relative(root, file)));
   if (eligible.length <= limit) return { roots: eligible, truncated: false };
   const depth = (file: string): number => file.split(/[\\/]/).length;
@@ -55,9 +48,7 @@ export function selectTypeAwareRoots(
   return { roots, truncated: true };
 }
 
-/** Runs a worker module that answers `ProjectContractRequest` messages; the URL is built lazily by the caller, because CommonJS bundles have no `import.meta.url`. */
 export function createWorkerRunner(workerUrl: URL): ContractRunner {
-  // A bounded heap turns a runaway program into a worker error, which falls back to syntactic contracts.
   // From source the worker is a .ts module; Node 22 runs one only with type stripping switched on, as Node 23.6+ does by default.
   const needsTypeStripping = workerUrl.pathname.endsWith(".ts") && !(process.features as { typescript?: unknown }).typescript;
   const worker = new Worker(workerUrl, {

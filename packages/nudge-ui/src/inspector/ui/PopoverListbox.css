@@ -23,7 +23,6 @@
   box-shadow: var(--shadow-popup);
 }
 
-/* Sized to the items, but never narrower than the control it opens from. */
 .popover-listbox__popup--fit {
   width: max-content;
   min-width: var(--anchor-width, 0px);
@@ -133,7 +132,6 @@
   white-space: nowrap;
 }
 
-/* The current row's check closes the row, matching the trailing indicator inside a select menu. */
 .popover-listbox__indicator {
   display: inline-flex;
   width: 16px;

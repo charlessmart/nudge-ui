@@ -25,7 +25,6 @@ const DEFAULT_VIEWPORT = { width: 1440, height: 900 } as const;
 const MAX_BYTES = 12 * 1024 * 1024;
 
 export interface AddCommandOptions {
-  /** `null` reads standard input. */
   readonly file: string | null;
   readonly title: string | null;
   readonly viewport: { readonly width: number; readonly height: number };
@@ -91,7 +90,6 @@ function parseRoute(value: string): string {
   return value;
 }
 
-/** The nearest folder that already holds `.nudge`, so a frame lands beside the others; otherwise the nearest package. */
 export function findProjectRoot(start: string): string {
   const candidates: string[] = [];
   for (let directory = resolve(start); ; directory = dirname(directory)) {
@@ -118,7 +116,6 @@ export interface AddedArtifact {
   readonly document: string;
 }
 
-/** Writes one artifact folder in the shape the hosts list, renaming it into place so a listing never sees half of it. */
 export async function addHtmlArtifact(input: {
   readonly root: string;
   readonly html: string;
@@ -143,7 +140,6 @@ export async function addHtmlArtifact(input: {
       capturedAt: input.now ?? Date.now(),
       viewport: input.viewport,
     };
-    // The listing skips metadata it cannot read, so a folder written past these checks would never appear.
     if (!isHtmlArtifactMetadata(metadata)) throw new Error("The title, route or size cannot be saved as a Nudge page.");
     const temporary = join(artifacts, `.${id}.create-${process.pid}`);
     await mkdir(temporary);
@@ -179,10 +175,8 @@ export async function runAddCommand(options: AddCommandOptions, currentDirectory
   const html = options.file ? await readFile(options.file, "utf8") : await readStandardInput();
   const fallback = options.file ? basename(options.file, extname(options.file)) : "Untitled frame";
   const title = options.title ?? documentTitle(html) ?? fallback;
-  // Searching from the file finds the app that owns a draft such as apps/web/.nudge/pricing.html from anywhere.
   const root = options.root ?? findProjectRoot(options.file ? dirname(options.file) : currentDirectory);
   const added = await addHtmlArtifact({ root, html, title, viewport: options.viewport, route: options.route });
-  // A draft written inside .nudge is the page itself, so it moves instead of leaving a second copy behind.
   if (options.file && isInside(join(root, ".nudge"), options.file) && !isInside(join(root, ".nudge", "artifacts"), options.file)) {
     await rm(options.file, { force: true });
   }

@@ -6,7 +6,6 @@ import {
 
 export type InspectorHost = HTMLElement;
 
-/** Resources that survive inspector remounts. */
 export interface Workspace extends SessionOwner {
   createInspectorSession(host: InspectorHost): InspectorSession;
   createDocumentSession(doc: Document): DocumentSession;

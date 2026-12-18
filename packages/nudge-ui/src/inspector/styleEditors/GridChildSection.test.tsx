@@ -20,7 +20,6 @@ describe("GridChildSection", () => {
   function mountSection(values: Record<string, string>) {
     const { el } = makeSelected();
     mockComputedStyle(values);
-    // Wrap with a live revision so edits re-read state like LayoutSection does.
     function Harness(): React.ReactElement {
       const [revision, setRevision] = useState(0);
       publishInspection(el);

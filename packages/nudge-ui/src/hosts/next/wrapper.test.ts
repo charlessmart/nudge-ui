@@ -14,7 +14,6 @@ import { nudgeUiRepositoryPackagePath } from "./repositoryScope.ts";
 type WebpackConfig = { module?: unknown; resolve?: unknown };
 type WebpackHook = (config: WebpackConfig, context: { dev: boolean }) => WebpackConfig;
 
-/** Bundled loader directory; asserted exactly because a plausible-but-wrong suffix shipped once. */
 const loaderDirectory = fileURLToPath(new URL("../../../dist/hosts/next/loaders/", import.meta.url));
 
 function makeProject(): string {
@@ -135,7 +134,6 @@ describe("withNudgeUi — development output shape", () => {
       string,
       { loaders?: unknown[]; condition?: unknown }
     >;
-    // Two plain globs: Turbopack's rule globber does not promise brace expansion.
     for (const key of ["*.tsx", "*.jsx"]) {
       const rule = rules[key];
       expect(rule).toBeDefined();
@@ -159,7 +157,6 @@ describe("withNudgeUi — development output shape", () => {
       "nudge-ui/internal/component-runtime"
     ];
     expect(componentRuntimeAlias).toEqual(expect.stringMatching(/react\/runtime\.(?:js|tsx)$/));
-    // Turbopack treats absolute filesystem aliases as malformed relative imports, so the alias must stay project-relative.
     expect(componentRuntimeAlias).toMatch(/^\.\.?\//);
   });
 
@@ -240,7 +237,6 @@ describe("withNudgeUi — development output shape", () => {
     expect(rules["**/*.svg"]).toBeDefined();
     expect(rules["*.tsx"]).toBeDefined();
 
-    // A user rule for the same key composes into a collection instead of being overwritten.
     const shared = resolveForDevelopment({
       turbopack: { rules: { "*.tsx": { loaders: ["user-loader"] } } },
     } as NudgeUiNextConfig) as {
@@ -258,14 +254,12 @@ describe("withNudgeUi — development output shape", () => {
     expect(typeof composed.webpack).toBe("function");
     expect(composed.webpack).not.toBe(userHook);
 
-    // The hook RETURNS a new config (Next's contract); rules live there.
     const devConfig: WebpackConfig = { module: {} };
     const devOut = (composed.webpack as WebpackHook)(devConfig, { dev: true });
     expect(userHook).toHaveBeenCalled();
 
     const rules = ((devOut.module as { rules?: unknown[] }).rules ?? []) as Array<Record<string, unknown>>;
     expect(rules).toHaveLength(1);
-    // No CSS query rule: the inspector client is served as a prebuilt asset.
     expect(rules[0]?.test).toEqual(/\.(tsx|jsx)$/);
     expect((rules[0]?.use as Array<{ loader: string }>)[0]?.loader).toBe(
       join(loaderDirectory, "identity-loader.cjs"),
@@ -365,7 +359,6 @@ describe("withNudgeUi — development output shape", () => {
     };
     expect(manifest.runtime.componentSheet).toBe(true);
 
-    // `next build` evaluates the config too, and must never see the stub.
     withNudgeUi({})("phase-production-build");
     expect(existsSync(join(root, "app", "%5F%5Fnudge_ui%5F%5F"))).toBe(false);
   });
@@ -421,7 +414,6 @@ describe("withNudgeUi — development output shape", () => {
     const config = resolveForDevelopment({} as NudgeUiNextConfig);
 
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("outside the tested range"));
-    // Fails closed: unsupported versions get no instrumentation.
     expect(config.turbopack).toBeUndefined();
     warnSpy.mockRestore();
   });
@@ -437,7 +429,6 @@ describe("manifest builder", () => {
   it("ships the tracer-bullet capability set with empty knowledge fields", () => {
     const manifest = buildManifest({ root: "/x" });
 
-    // Canvas shares the Vite host's runtime; component props cover client components only.
     expect(manifest.runtime.capabilities).toEqual({ componentSemantics: true });
     expect(manifest.runtime.tokenCatalog).toEqual([]);
     expect(manifest.runtime.componentContracts).toEqual([]);
@@ -446,5 +437,4 @@ describe("manifest builder", () => {
 });
 
 afterAll(() => {
-  // No persistent resources: the sidecar singleton dies with the worker.
 });

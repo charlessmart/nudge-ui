@@ -61,7 +61,7 @@ function respond(response: ServerResponse, status: number, content: string, type
   response.end(content);
 }
 
-/** Handles only the reserved library route. A false return lets the host continue. */
+/** Handles the reserved library route; false lets the host continue. */
 export async function handleLibraryVisibilityRequest(
   request: IncomingMessage,
   response: ServerResponse,

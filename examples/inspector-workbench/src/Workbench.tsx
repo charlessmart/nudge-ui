@@ -3,7 +3,7 @@ import { InspectorPanel } from "@inspector/shell/InspectorPanel.tsx";
 import { InspectorSelection } from "@inspector/shell/InspectorSelection.tsx";
 import { describeElement } from "@inspector/shell/elementName.ts";
 import { InspectorEditors } from "@inspector/shell/InspectorEditors.tsx";
-import { ComponentPropsSection, useComponentProps } from "@inspector/componentSemantics/ComponentPropsSection.tsx";
+import { ComponentPropsSection, ComponentSheetAction, useComponentProps } from "@inspector/componentSemantics/ComponentPropsSection.tsx";
 import { EmptyState } from "@inspector/shell/EmptyState.tsx";
 import { PromptActionButton, PromptActionRow } from "@inspector/shell/PromptActionButton.tsx";
 import { clearActiveDraft, useChanges } from "@inspector/drafts/store.ts";
@@ -75,6 +75,9 @@ function FixturePanel({ scenario }: { scenario: Scenario }): ReactElement {
               sourceSiteMatchCount={scope === "source-site" ? 3 : 1}
               styleState={styleState} availableInteractionStates={inspection.element?.availableStates ?? ["base"]}
               onStyleStateChange={(state) => { setActiveStyleState(state); setStyleState(state); }} onUnlink={() => setScope("rendered-instance")} onRelink={() => setScope("source-site")}
+              footer={componentProps ? (
+                <ComponentSheetAction selected={primary} onOpenSheet={() => setNotice("Edit main component action.")} />
+              ) : null}
             >
               {targets.length === 1 ? <ComponentPropsSection selected={primary} /> : null}
             </InspectorSelection>

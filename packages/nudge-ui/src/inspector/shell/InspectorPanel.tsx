@@ -12,13 +12,11 @@ export interface InspectorPanelProps {
   readonly toggleShortcut?: string;
   readonly headerActions: ReactNode;
   readonly prompt: ReactNode;
-  /** Switches what the panel body shows, under the prompt row. */
   readonly views?: ReactNode;
   readonly children: ReactNode;
   readonly onOpenChange: (open: boolean) => void;
 }
 
-/** Shared panel layout. The host supplies state, content, and commands. */
 export function InspectorPanel({ isOpen, collapseDisabled, toggleShortcut, headerActions, prompt, views, children, onOpenChange }: InspectorPanelProps): ReactElement {
   const panelRef = useRef<HTMLDivElement>(null);
   return (

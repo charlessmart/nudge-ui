@@ -52,7 +52,6 @@ export function intersectTokenEntries<T extends { name: string; value: string }>
   const first = entries[0];
   if (!first) return [];
   if (entries.length === 1) return [...first];
-  // Pages with thousands of custom properties made the nested scan quadratic for every selection.
   const keys = (list: readonly T[]): Set<string> => new Set(list.map((entry) => `${entry.name}\u0000${entry.value}`));
   const others = entries.slice(1).map(keys);
   return first.filter((entry) => {

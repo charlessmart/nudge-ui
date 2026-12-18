@@ -20,7 +20,6 @@ import { setSelectedElement } from "../selection/selectionStore.ts";
 import { AddPageMenu } from "./AddPageMenu.tsx";
 import { toggleCollapsed, useCollapsed } from "./collapseStore.ts";
 
-/** Live pages, iterations and component sheets; flow states are listed under their flow instead. */
 function isStandaloneFrame(card: CanvasCard): boolean {
   return card.content.kind !== "route" || !card.content.flowState;
 }
@@ -36,7 +35,6 @@ interface CollapsibleSectionProps {
   readonly "data-test"?: string;
 }
 
-/** A navigator section whose title folds it away. The chevron sits in the left gutter and shows on hover, so titles keep their edge. */
 function CollapsibleSection({ id, title, className, actions, children, "data-test": dataTest }: CollapsibleSectionProps): ReactElement {
   const collapsed = useCollapsed(`section:${id}`);
   const bodyId = useId();
@@ -65,7 +63,6 @@ function CollapsibleSection({ id, title, className, actions, children, "data-tes
   );
 }
 
-/** The flows an agent mapped, every other frame on the Canvas, then the active frame's layers. A page inspected in place has only its layers. */
 export function FramesView(): ReactElement {
   const cards = useCanvasCards();
   const selectedCardId = useSelectedCardId();
@@ -79,7 +76,6 @@ export function FramesView(): ReactElement {
 
   function open(card: CanvasCard): void {
     if (card.id !== activeCardId) setSelectedElement(null);
-    // Focus view swaps the page in place; the Canvas pans to it.
     if (presentation === "focus") focusCard(card.id);
     else revealCanvasCard(card.id);
   }

@@ -15,7 +15,6 @@ import { isInteractionStylesInstalled } from "../overlay/interactionStyles.ts";
 
 export type { TextProjectionTarget } from "../changes/editModel.ts";
 
-/** Raw report shape at the renderer postMessage boundary. */
 interface TextProjectionReportObject {
   readonly changeId?: unknown;
   readonly status?: unknown;
@@ -45,7 +44,6 @@ export interface TextContentProjectionDiagnostic extends TextProjectionReport {
 /** Dedicated document-local marker; never part of canonical session identity. */
 export const TEXT_PROJECTION_ATTR = "data-projection-text";
 
-/** Inspector-owned hit target for a projected text node whose value is empty. */
 export const EMPTY_TEXT_PROJECTION_ATTR = "data-empty-text";
 export const EMPTY_TEXT_PROJECTION_PATH_ATTR = "data-empty-text-path";
 
@@ -113,7 +111,6 @@ function recordApplicationWrites(records: readonly MutationRecord[]): void {
   }
 }
 
-/** Writes projection-owned text without mistaking it for an application render. */
 function writeProjectedText(state: DocumentProjectionState, node: Text, value: string): void {
   const pending = state.observer?.takeRecords() ?? [];
   if (pending.length > 0) {
@@ -235,7 +232,6 @@ function nodeAtPath(root: HTMLElement, path: readonly number[]): Node | null {
   return current;
 }
 
-/** Tolerates a changed child path only when one before/after text node remains unique. */
 export function resolveTextProjectionTextNode(
   element: HTMLElement,
   target: Pick<TextProjectionTarget, "textNodePath"> & Partial<Pick<TextProjectionTarget, "beforeText">>,
@@ -248,7 +244,7 @@ export function resolveTextProjectionTextNode(
       return atPath;
     }
   }
-  const walker = element.ownerDocument.createTreeWalker(element, 0x4 /* NodeFilter.SHOW_TEXT */);
+  const walker = element.ownerDocument.createTreeWalker(element, 0x4 );
   const matches: Text[] = [];
   let node = walker.nextNode();
   while (node) {
@@ -274,7 +270,6 @@ export function isInApplicationEditingHost(element: Element): boolean {
 }
 
 export function hasSafeMixedDescendants(element: HTMLElement): boolean {
-  // <br> only controls line layout, so it stays allowed; the projection targets one exact text node.
   for (const descendant of Array.from(element.querySelectorAll<HTMLElement>("*"))) {
     if (UNSAFE_MIXED_DESCENDANT_TAGS.has(descendant.tagName)) return false;
     if (isInApplicationEditingHost(descendant)) return false;
@@ -366,7 +361,6 @@ export function captureTextProjectionTarget(
   };
 }
 
-/** Occurrence is presentation metadata only; identical repeated outputs resolve as ambiguous. */
 export function resolveTextProjectionTarget(
   doc: Document,
   target: TextProjectionTarget,
@@ -424,7 +418,6 @@ function emptyTextAffordanceFor(
   const parentElement = parent as HTMLElement;
 
   const path = markerKey(change.target);
-  // Search the whole root before creating another slot; during re-entry the editor wrapper sits between the slot and the Text node.
   const existing = Array.from(element.querySelectorAll<HTMLElement>(`[${EMPTY_TEXT_PROJECTION_ATTR}]`))
     .find((child) => child.getAttribute(EMPTY_TEXT_PROJECTION_ATTR) === change.id
       && child.getAttribute(EMPTY_TEXT_PROJECTION_PATH_ATTR) === path);
@@ -663,7 +656,6 @@ export function applyTextContentProjection(
   setCanonicalTextContentChanges(changes);
   const key = JSON.stringify(changes);
   if (state.snapshotKey === key) {
-    // Validate before reporting so a pending observer callback cannot leave a stale result in the Changes Log.
     validateAppliedProjection(doc, state);
     const reports = reportsForSnapshot(state, changes);
     storeReports(doc, reports);
@@ -674,7 +666,7 @@ export function applyTextContentProjection(
   const next = new Map<string, AppliedTextProjection>();
   const incomingIds = new Set(changes.map((change) => change.id));
 
-  // Removed records are an explicit revert; surviving records keep their status and must not be replayed because an unrelated change altered the snapshot.
+  // Removed records are an explicit revert; unrelated snapshot changes must not replay surviving projections.
   for (const [id, applied] of previous) {
     if (incomingIds.has(id)) continue;
     removeEmptyTextAffordance(state, id);
@@ -721,7 +713,6 @@ export function applyTextContentProjection(
   state.applied = next;
   syncEmptyTextAffordances(doc, state, changes);
 
-  // Also cleans markers left by a previous runtime instance without touching a surviving overridden projection.
   for (const marker of Array.from(doc.querySelectorAll<HTMLElement>(`[${TEXT_PROJECTION_ATTR}]`))) {
     const markers = readProjectionMarkers(marker);
     for (const [key, id] of markers) {
@@ -736,7 +727,6 @@ export function applyTextContentProjection(
   return reports;
 }
 
-/** Registers controller-owned text changes without projecting them into the editor shell. */
 export function setCanonicalTextContentChanges(
   changes: ReadonlyArray<TextContentChangeRecord>,
 ): void {

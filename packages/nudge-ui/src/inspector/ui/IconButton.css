@@ -15,7 +15,6 @@
   font: inherit;
   font-size: var(--font-size-base);
   font-weight: 650;
-  /* Colour changes only with state, and switches at once so an icon swapped in for that state never shows the old colour. */
   transition: background-color 120ms ease, box-shadow 120ms ease, transform var(--spring-duration) var(--spring-ease);
 }
 
@@ -25,12 +24,10 @@
   stroke-width: var(--icon-stroke-width);
 }
 
-/* Outline icons that gain weight, rather than swap to a filled glyph, while their tool is active. */
 .icon-button svg.icon--active-stroke {
   stroke-width: var(--icon-stroke-width-active);
 }
 
-/* The brand colour marks the one primary action wherever it appears. It shares the Button's polished face. */
 .icon-button--primary {
   background: linear-gradient(180deg, var(--brand-primary-top) -6.25%, var(--brand-primary-bottom) 100%);
   border: 1px solid var(--brand-primary-rim);
@@ -47,6 +44,11 @@
   color: var(--text-primary);
 }
 
+.icon-button--raised {
+  background: var(--surface-raised-2x);
+  box-shadow: var(--shadow-raised);
+}
+
 .icon-button--danger {
   background: var(--danger-surface);
   color: var(--danger-text);
@@ -61,12 +63,14 @@
   background: var(--surface-well);
 }
 
+.icon-button--raised:hover:not(:disabled) {
+  background: var(--surface-raised-hover);
+}
+
 .icon-button--primary:hover:not(:disabled) {
   background: linear-gradient(180deg, var(--brand-primary-top-hover) -6.25%, var(--brand-primary-bottom-hover) 100%);
 }
 
-/* A button that turns on and off changes its background at once, hover included, so switching tools never leaves one
-   fading out while the next fades in. */
 .icon-button[data-active] {
   transition: box-shadow 120ms ease, transform var(--spring-duration) var(--spring-ease);
 }
@@ -92,6 +96,10 @@
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 
+.icon-button--raised:focus-visible:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--accent), var(--shadow-raised);
+}
+
 .icon-button--primary:focus-visible:not(:disabled) {
   box-shadow: inset 0 0 0 2px var(--text-inverse), inset 0 0 0 4px var(--accent);
 }
@@ -101,7 +109,6 @@
   cursor: not-allowed;
 }
 
-/* A primary action that cannot be taken yet drops the brand colour for a light grey. */
 .icon-button--primary:disabled {
   background: var(--surface-well-2x);
   border-color: transparent;

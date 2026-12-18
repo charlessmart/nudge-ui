@@ -54,7 +54,6 @@ describe("edit scope", () => {
     const first = add("one"); add("two");
     expect(countSourceSiteMatches(first)).toBe(2);
 
-    // A third sibling appears, but the unchanged scope revision keeps the memoized count.
     add("three");
     expect(countSourceSiteMatches(first)).toBe(2);
 

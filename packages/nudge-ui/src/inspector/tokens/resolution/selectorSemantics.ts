@@ -150,7 +150,6 @@ export function selectorPseudoClasses(selector: string): readonly SelectorPseudo
   return matches;
 }
 
-/** Index just past the `)` that closes the group opened at `open`, skipping attribute values and escapes. */
 function closingParenthesis(selector: string, open: number): number {
   let depth = 0;
   let quote: string | null = null;
@@ -168,7 +167,6 @@ function closingParenthesis(selector: string, open: number): number {
   return selector.length;
 }
 
-/** Starts of the pseudo-classes that sit inside a `:not()`, so `.b:not(:disabled)` reads as a guard, not a state. */
 export function negatedPseudoClassStarts(selector: string): ReadonlySet<number> {
   const pseudoClasses = selectorPseudoClasses(selector);
   const negated = new Set<number>();
@@ -458,7 +456,6 @@ function selectorClassRequirements(selector: string): readonly string[] {
   return requirements;
 }
 
-/** Class the selector's subject (rightmost compound) requires, or null when it requires none. */
 export function selectorSubjectClass(selector: string): string | null {
   return selectorClassRequirements(selector)[0] ?? null;
 }
@@ -466,9 +463,7 @@ export function selectorSubjectClass(selector: string): string | null {
 const SUBJECT_TAG = /^([A-Za-z][A-Za-z0-9-]*)(?=$|[.#[:])/;
 const SUBJECT_ID = /^(?:[A-Za-z][A-Za-z0-9-]*)?#([A-Za-z_][A-Za-z0-9_-]*)(?=$|[.#[:])/;
 
-/**
- * Where the browser's own rule index would file the selector's subject: a required class (`.name`), else an id (`#name`), else a type selector (`<tag`). Null when none applies, such as `*`, `:root`, attribute-only subjects, or anything with escapes or namespaces, and those rules are tested against every element.
- */
+/** Rule-index key for the selector subject: required class, else id, else tag; null when none applies. */
 export function selectorSubjectKey(selector: string): string | null {
   const className = selectorSubjectClass(selector);
   if (className !== null) return `.${className}`;

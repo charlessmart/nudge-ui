@@ -26,14 +26,10 @@ import {
 } from "./colorModel.ts";
 
 export interface ColorPickerPanelProps {
-  /** Any CSS color; unresolvable values open on black. */
   value: string;
-  /** A value whose syntax picks the opening format, when `value` is a resolved form of it. */
   formatHint?: string;
   disabled?: boolean;
-  /** Receives each new color in the selected format, at most once a frame while dragging. */
   onChange(value: string): void;
-  /** Brackets a surface or slider drag so the caller can group its changes. */
   onDragStateChange?(dragging: boolean): void;
 }
 
@@ -48,7 +44,6 @@ interface EyeDropperConstructor {
 const BLACK: Hsva = { h: 0, s: 0, v: 0, a: 1 };
 
 function eyeDropper(): EyeDropperConstructor | null {
-  // SAFETY: EyeDropper is a Chromium-only global missing from the DOM lib; the shape is checked before use.
   const candidate = (globalThis as { EyeDropper?: unknown }).EyeDropper;
   return typeof candidate === "function" ? candidate as EyeDropperConstructor : null;
 }
@@ -86,7 +81,6 @@ export function ColorPickerPanel({ value, formatHint, disabled = false, onChange
   onChangeRef.current = onChange;
   const surfaceModel = surfaceModelFor(format);
 
-  // An outside change (undo, another field) moves the picker; its own echoes and in-flight drags do not.
   useEffect(() => {
     if (draggingRef.current || value === lastEmittedRef.current) return;
     lastEmittedRef.current = value;
@@ -172,7 +166,6 @@ export function ColorPickerPanel({ value, formatHint, disabled = false, onChange
   function handleFormatChange(next: string): void {
     const nextFormat = COLOR_FORMATS.find((entry) => entry.value === next)?.value;
     if (!nextFormat) return;
-    // Only the next edit writes the new syntax; switching formats to read a value changes nothing.
     setFormat(nextFormat);
   }
 
@@ -184,7 +177,6 @@ export function ColorPickerPanel({ value, formatHint, disabled = false, onChange
       const parsed = parseHex(result.sRGBHex);
       if (parsed) apply(hsvaFromRgba({ ...parsed, a: colorRef.current.a }, colorRef.current));
     } catch {
-      // Escape cancels the eyedropper by rejecting; there is nothing to apply.
     }
   }
 
@@ -209,7 +201,6 @@ export function ColorPickerPanel({ value, formatHint, disabled = false, onChange
       >
         <span
           className="color-picker__thumb color-picker__thumb--surface"
-          // SAFETY: React CSSProperties permits custom properties through index signatures; only --thumb-color is added.
           style={{ left: `${position.x * 100}%`, top: `${position.y * 100}%`, "--thumb-color": opaqueHex } as CSSProperties}
         />
       </div>
@@ -279,7 +270,6 @@ export function ColorPickerPanel({ value, formatHint, disabled = false, onChange
               onCommit={(next) => apply(withChannel(colorRef.current, format, index, next))}
             />
           ))}
-          {/* The unit belongs to the field: clicking it focuses the input and the focus ring wraps both. */}
           <label className="color-picker__alpha">
             <NumberCell
               label="Opacity"
@@ -321,7 +311,6 @@ function ColorSlider({
   thumbColor: string;
   trackColor?: string;
   disabled: boolean;
-  /** A rail position from 0 to 1. */
   onChange(position: number): void;
   onStep(delta: number): void;
   onDragStateChange(dragging: boolean): void;
@@ -337,7 +326,6 @@ function ColorSlider({
       valueNow={value}
       valueText={valueText}
       disabled={disabled}
-      // SAFETY: React CSSProperties permits custom properties through index signatures; only the slider colors are added.
       style={{ "--thumb-color": thumbColor, "--track-color": trackColor } as CSSProperties}
       onChange={onChange}
       onStep={(direction, large) => onStep(direction * (large ? 10 : 1))}
@@ -346,7 +334,6 @@ function ColorSlider({
   );
 }
 
-/** A channel that shows its committed value until edited; Enter or blur commits, Escape restores. */
 function NumberCell({
   label,
   dataTest,
@@ -396,7 +383,6 @@ function NumberCell({
           event.preventDefault();
           commit();
         } else if (event.key === "Escape" && draft !== null) {
-          // The first Escape abandons the edit; the next closes the picker.
           event.preventDefault();
           event.stopPropagation();
           setDraft(null);
@@ -414,7 +400,6 @@ function HexInput({ color, disabled, onCommit }: { color: Hsva; disabled: boolea
     if (draft === null) return;
     setDraft(null);
     const parsed = parseHex(draft);
-    // Eight digits carry their own alpha; shorter forms keep the current opacity.
     if (parsed) onCommit(hsvaFromRgba({ ...parsed, a: draft.replace("#", "").length === 8 ? parsed.a : color.a }, color));
   }
 
@@ -436,7 +421,6 @@ function HexInput({ color, disabled, onCommit }: { color: Hsva; disabled: boolea
           event.preventDefault();
           commit();
         } else if (event.key === "Escape" && draft !== null) {
-          // The first Escape abandons the edit; the next closes the picker.
           event.preventDefault();
           event.stopPropagation();
           setDraft(null);

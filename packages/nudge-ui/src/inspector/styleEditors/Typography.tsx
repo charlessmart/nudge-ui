@@ -61,7 +61,6 @@ export function Typography(props: TypographyProps): ReactElement {
           />
         </div>
 
-        {/* Size and weight, then line height and spacing; the third column keeps room for an icon button. */}
         <div className="typography__row" data-test="typography-size-weight">
           <TypographyTokenField
             property="font-size"
@@ -165,7 +164,6 @@ interface TypographyTokenFieldProps {
 
 function TypographyTokenField(props: TypographyTokenFieldProps): ReactElement {
   const { property, label, icon, tokenRow, selection, domElement, editTarget, entries, suggestions, displayFormat } = props;
-  // Weight has named suggestions to open, so it keeps the chevron the other metrics leave out.
   const metric = property === "font-size" || property === "line-height" || property === "letter-spacing";
   const selectedProperty = selection && selection.elements.length > 1
     ? selection.getProperty(property)
@@ -196,11 +194,9 @@ function TypographyTokenField(props: TypographyTokenFieldProps): ReactElement {
 
 const FONT_WEIGHT_DISPLAY: DisplayFormat = { toDisplay: fontWeightName, toCss: fontWeightValue };
 
-/** Counts the times the rows are resolved again, which a change anywhere (an undo, another field's write) causes. */
 function useRevision(rows: readonly ResolvedProperty[]): number {
   const [seen, setSeen] = useState({ rows, revision: 0 });
   if (seen.rows !== rows) {
-    // Adjusting state while rendering, as React documents for values derived from a changed prop.
     const next = { rows, revision: seen.revision + 1 };
     setSeen(next);
     return next.revision;

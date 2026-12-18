@@ -1,7 +1,4 @@
-/* Six features in a straight 3 × 2 grid, split by hairlines. Each illustration is a slice of Nudge's interface
-   that fades into the page on every side, so it reads as a glimpse of the product rather than a framed card. */
 
-/* Animated padding for the spacing illustration: the band, the content and the readout all follow one integer. */
 @property --fg-pad {
   syntax: "<integer>";
   inherits: true;
@@ -9,10 +6,8 @@
 }
 
 .fg {
-  /* Nudge's selection blue (the inspector's --accent) and the soft wash it fills spacing with. */
   --fg-select: #0086e6;
   --fg-wash: rgba(0, 134, 230, 0.1);
-  /* The inspector's primary face: a warm top edge deepening to pure red. */
   --fg-red: #ff2600;
   --fg-red-face: linear-gradient(180deg, #ff4400 -6.25%, #ff0000 100%);
   --fg-red-surface: rgba(255, 38, 0, 0.1);
@@ -21,14 +16,13 @@
   --fg-line: rgba(0, 0, 0, 0.08);
   --fg-block: rgba(0, 0, 0, 0.05);
   --fg-hairline: rgba(0, 0, 0, 0.07);
-  /* Page and panel edges: a 1px unblurred shadow, not a border, so the surface keeps its full size. */
+  /* 1px shadow instead of a border so surfaces keep their full size. */
   --fg-edge: 0 0 0 1px var(--fg-hairline);
   --fg-surface-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 14px 32px -10px rgba(0, 0, 0, 0.12);
   --fg-popup-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 6px 20px rgba(0, 0, 0, 0.1);
   --fg-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
-  /* Each title sits this far in from its cell's edges, and each illustration starts from the same line. */
   --fg-inset: 24px;
-  /* Every illustration's mockup starts this far below the top of its frame, so their top edges line up across a row. */
+  /* Shared top offset so illustration mockups line up across a row. */
   --fg-art-top: 18px;
 
   display: grid;
@@ -50,8 +44,7 @@
   transition-delay: calc(var(--fg-index, 0) * 80ms);
 }
 
-/* The left column has no divider to inset from, so its titles sit on the section's own left edge, in line with the
-   heading above. Its illustrations start 1px in, beside the column's dashed guide rather than over it. */
+/* Left column has no divider, so titles sit on the section edge and illustrations start 1px in. */
 .fg-item:nth-child(3n + 1) {
   --fg-inset: 1px;
 }
@@ -80,7 +73,6 @@
   line-height: 1.4;
 }
 
-/* ---- Illustration frame ------------------------------------------------------------------------------------ */
 
 .fg-art {
   position: relative;
@@ -89,8 +81,7 @@
   --fg-fade-end: 10%;
 
   overflow: hidden;
-  /* Fades out faster at the top and slowest toward the copy below. Sideways it fades only where an illustration runs
-     off its cell; an edge aligned to the inset stays crisp. */
+  /* Fades faster at the top; sideways fades only where an illustration runs off its cell. */
   -webkit-mask-image:
     linear-gradient(to bottom, transparent 0, #000 10%, #000 64%, transparent 100%),
     linear-gradient(to right, transparent 0, #000 var(--fg-fade-start), #000 calc(100% - var(--fg-fade-end)), transparent 100%);
@@ -103,7 +94,6 @@
   user-select: none;
 }
 
-/* A white page surface; most illustrations sit on one that runs off the frame. */
 .fg-page {
   position: absolute;
   padding: 16px;
@@ -174,9 +164,7 @@
   font-weight: 500;
 }
 
-/* ---- Edit text in place ------------------------------------------------------------------------------------ */
 
-/* The page runs off to the right but fades out well before the cell's edge. */
 .fg-art--text {
   --fg-fade-end: 40%;
 }
@@ -237,9 +225,7 @@
   height: 5px;
 }
 
-/* ---- Use your tokens --------------------------------------------------------------------------------------- */
 
-/* The panel sits between the insets, with its token dropdown's left edge on the title's line below. */
 .fg-art--tokens {
   --fg-fade-end: 0%;
 }
@@ -247,7 +233,7 @@
 .fg-tokens-panel {
   top: var(--fg-art-top);
   right: var(--fg-inset);
-  /* Less the panel's own 10px padding, so the dropdown inside it lands on the inset. */
+  /* Offsets the panel's 10px padding so the dropdown lands on the inset. */
   left: calc(var(--fg-inset) - 10px);
 }
 
@@ -311,7 +297,6 @@
   color: var(--fg-ink);
 }
 
-/* ---- Drag padding and gaps --------------------------------------------------------------------------------- */
 
 .fg-art--spacing {
   --fg-fade-end: 0%;
@@ -334,7 +319,6 @@
   animation: fg-pad 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
-/* The padding the cursor is dragging, filled with Nudge's soft blue wash. */
 .fg-spacing-band {
   position: absolute;
   top: 0;
@@ -376,7 +360,6 @@
   background: var(--fg-wash);
 }
 
-/* A handle on the band's edge with the live value beside it, as Nudge shows while dragging. */
 .fg-spacing-handle {
   position: absolute;
   top: calc(var(--fg-pad) * 1px - 2px);
@@ -404,7 +387,7 @@
   counter-reset: fg-pad var(--fg-pad);
 }
 
-/* The readout counts with the band; the markup carries a static value for when the property cannot animate. */
+/* Readout counts with the band; markup carries a static fallback when the property cannot animate. */
 @supports (counter-reset: fg-pad var(--fg-pad)) {
   .fg-spacing-value {
     font-size: 0;
@@ -420,7 +403,6 @@
   top: calc(100% + 10px);
 }
 
-/* ---- Leave a comment for your agent ----------------------------------------------------------------------- */
 
 .fg-comment-page {
   top: var(--fg-art-top);
@@ -490,7 +472,7 @@
   font-weight: 600;
 }
 
-/* The full note sizes the field, so the bubble does not grow as it types. */
+/* The full note sizes the field so the bubble does not grow as it types. */
 .fg-comment-input {
   position: relative;
   color: var(--fg-ink);
@@ -532,7 +514,6 @@
   color: #fff;
 }
 
-/* ---- Sketch an idea ---------------------------------------------------------------------------------------- */
 
 .fg-sketch-page {
   top: var(--fg-art-top);
@@ -664,10 +645,8 @@
   box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px var(--fg-swatch);
 }
 
-/* ---- Compare & iterate on a canvas ------------------------------------------------------------------------- */
 
-/* A faint square grid, like the canvas board behind Nudge's frames, fading into the page toward every edge. It has
-   its own layer so the fade reaches only the grid, not the frames on top. */
+/* Faint square grid with its own fade layer so the frames on top stay crisp. */
 .fg-art--canvas::before {
   content: "";
   position: absolute;
@@ -754,7 +733,6 @@
   height: 30px;
 }
 
-/* Nudge's floating canvas toolbar, with the pointer tool active in brand red. */
 .fg-toolbar {
   position: absolute;
   top: calc(var(--fg-art-top) + 128px);
@@ -801,7 +779,6 @@
   font-weight: 500;
 }
 
-/* ---- Motion ----------------------------------------------------------------------------------------------- */
 
 @keyframes fg-blink {
   50% {
@@ -850,7 +827,6 @@
   }
 }
 
-/* ---- Responsive ------------------------------------------------------------------------------------------- */
 
 @media (max-width: 900px) {
   .fg {
@@ -885,7 +861,6 @@
     row-gap: 56px;
   }
 
-  /* One column has no dividers to inset from, so titles and illustrations meet the page's own edge. */
   .fg-item:nth-child(n) {
     --fg-inset: 0px;
     border-left: 0;

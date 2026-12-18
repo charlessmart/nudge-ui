@@ -11,10 +11,6 @@ interface FlowGroup {
   readonly byState: Map<string, CanvasCard>;
 }
 
-/**
- * Draws what the board adds to a flow's frames: its title above them, clear of their URL bars (see
- * `.flow-board__title`), and a right-angled arrow for each edge with its label. Never takes a pointer.
- */
 export function FlowBoardOverlay({ cards }: { readonly cards: readonly CanvasCard[] }): ReactElement | null {
   const groups = new Map<string, FlowGroup>();
   for (const card of cards) {
@@ -24,7 +20,6 @@ export function FlowBoardOverlay({ cards }: { readonly cards: readonly CanvasCar
     group.byState.set(binding.stateId, card);
     groups.set(binding.flowId, group);
   }
-  // Only a board showing a flow reads the flow files, so an ordinary Canvas never polls for them.
   return groups.size === 0 ? null : <FlowBoard groups={groups} />;
 }
 
@@ -33,7 +28,6 @@ function FlowBoard({ groups }: { readonly groups: ReadonlyMap<string, FlowGroup>
   return (
     <div className="flow-board" data-test="flow-board" aria-hidden="true">
       <svg className="flow-board__defs" width="0" height="0">
-        {/* Sized in stroke widths, so the head follows the line's toolbar-pixel thickness at any zoom. */}
         <marker id={ARROWHEAD_ID} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
           <path className="flow-board__arrowhead" d="M 0 0 L 10 5 L 0 10 z" />
         </marker>
@@ -55,7 +49,6 @@ function FlowBoard({ groups }: { readonly groups: ReadonlyMap<string, FlowGroup>
               const to = byState.get(edge.to);
               if (!from || !to || from === to) return null;
               const arrow = flowArrow(from, to);
-              // The arrow appears once the later of its two frames has slid in.
               const entering = Math.max(getCardEntrance(from.id) ?? -1, getCardEntrance(to.id) ?? -1);
               return (
                 <div

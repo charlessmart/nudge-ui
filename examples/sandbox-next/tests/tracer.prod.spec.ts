@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
-// Artifact greps are the proof: client-side injection would be invisible to rendered-HTML assertions.
 const PROJECT_ROOT = join(import.meta.dirname, "..");
 const BUILD_DIR = join(PROJECT_ROOT, ".next");
 
@@ -16,7 +15,6 @@ function buildArtifacts(): string[] {
       else if (/\.(js|mjs|cjs|html|css|rsc|json|txt)$/.test(entry.name)) files.push(full);
     }
   };
-  // Both output trees exist depending on flags: server + static chunks.
   walk(join(BUILD_DIR, "static"));
   walk(join(BUILD_DIR, "server"));
   walk(join(BUILD_DIR, "standalone"));
@@ -64,6 +62,5 @@ test("prod: manifest transport is unreachable", async ({ request }) => {
 });
 
 test("prod: no sidecar state file exists in the project", async () => {
-  // The sidecar never starts outside development, so its port record is never written into .next.
   expect(existsSync(join(BUILD_DIR, "nudge-ui-sidecar.json"))).toBe(false);
 });

@@ -46,7 +46,6 @@ export interface ComponentChangeRecord {
   evidence?: ComponentInvocationEvidence;
 }
 
-/** The compiler owns this wire format; the runtime only reads it. */
 export type { ComponentInvocationMeta };
 
 export interface RuntimeComponentTarget {
@@ -54,11 +53,10 @@ export interface RuntimeComponentTarget {
   meta: ComponentInvocationMeta;
   props: RuntimeProps;
   mountedCount?: number;
-  /** False when the runtime cannot render a prop change (the change still reaches the prompt); absent means live. */
+  /** False when the runtime cannot preview a prop change (it still reaches the prompt); absent means live. */
   livePreview?: boolean;
 }
 
-/** A component invocation whose entire rendered output is one DOM element. */
 export interface ComponentRootInvocation {
   callsiteId: string;
   componentName: string;
@@ -69,7 +67,6 @@ export interface ComponentPropContract {
   control: "select" | "boolean" | "text";
   options: ComponentPropValue[];
   optional: boolean;
-  /** Literal default from the component's destructured props, when valid for the control. */
   defaultValue?: ComponentPropValue;
 }
 
@@ -79,7 +76,7 @@ export interface ComponentContract {
   file: string;
   props: ComponentPropContract[];
   provenance: "typescript" | "package-manifest";
-  /** `wrapper`: renders no UI of its own, only providers, boundaries or `children` (a context provider, a guard). */
+  /** Renders no UI of its own, only providers, boundaries or `children`. */
   role?: "wrapper";
 }
 

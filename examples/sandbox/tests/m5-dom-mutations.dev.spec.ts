@@ -28,15 +28,10 @@ async function reloadCanvasCard(page: import("@playwright/test").Page): Promise<
   )?.__beforeReload)).toBeUndefined();
 }
 
-/** A drag lifts its element and reflows the page around an invisible slot; the drop line runs across that gap. */
 function dropIndicator(page: import("@playwright/test").Page): import("@playwright/test").Locator {
   return page.locator('[data-test="canvas-dom-drop-line"]');
 }
 
-/**
- * Lifting the source and opening the slot both move the page under the pointer, so aim again at where the target now
- * is, as a person would, until the aim point holds still.
- */
 async function aimAt(
   page: import("@playwright/test").Page,
   aim: () => Promise<{ x: number; y: number }>,
@@ -46,8 +41,6 @@ async function aimAt(
     const point = await aim();
     if (previous && Math.abs(point.x - previous.x) < 1 && Math.abs(point.y - previous.y) < 1) return;
     await page.mouse.move(point.x, point.y, { steps: 3 });
-    // The renderer reports a move on its own next frame and the controller reflows the slot on receipt, so wait for
-    // frames in every document; a release before then commits the slot still on screen.
     await nextFrames(page);
     previous = point;
   }
@@ -107,7 +100,6 @@ async function dragBefore(
   await expect(dropLine).toBeVisible();
   if (dropTarget) await expect(dropTarget).toBeVisible();
   await page.mouse.up();
-  // The slot is a copy of the element, so wait for the drop to commit before reading the page.
   await expect(dropLine).toHaveCount(0);
 }
 
@@ -127,7 +119,6 @@ async function dragIntoContainer(
   await moveToward(page, destination, (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 }));
   await expect(dropLine).toBeVisible();
   await page.mouse.up();
-  // The slot is a copy of the element, so wait for the drop to commit before reading the page.
   await expect(dropLine).toHaveCount(0);
 }
 
@@ -157,7 +148,6 @@ async function dragIntoFlexGap(
   if (!sourceBox || !leftBox || !rightBox) throw new Error("Expected visible flex items");
   await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2);
   await page.mouse.down();
-  // Aim at the gap as it is now: lifting the source and opening the slot both move the neighbours.
   await aimAt(page, async () => {
     const [left, right] = await Promise.all([leftItem.boundingBox(), rightItem.boundingBox()]);
     if (!left || !right) throw new Error("Expected visible flex items");
@@ -169,12 +159,10 @@ async function dragIntoFlexGap(
   await expect(dropLine).toBeVisible();
   const [lineBox, leftAfter, rightAfter] = await Promise.all([dropLine.boundingBox(), leftItem.boundingBox(), rightItem.boundingBox()]);
   if (!lineBox || !leftAfter || !rightAfter) throw new Error("Expected a visible drop line between the neighbours");
-  // The neighbours reflow apart and the line stands in the gap they leave.
   await expect(dropLine).toHaveAttribute("data-orientation", "vertical");
   expect(lineBox.x).toBeGreaterThanOrEqual(leftAfter.x + leftAfter.width - 1);
   expect(lineBox.x + lineBox.width).toBeLessThanOrEqual(rightAfter.x + 1);
   await page.mouse.up();
-  // The slot is a copy of the element, so wait for the drop to commit before reading the page.
   await expect(dropLine).toHaveCount(0);
 }
 
@@ -327,7 +315,6 @@ test("dev: an application snap-back reports a cross-container preview override w
   await expect(appLocator(page, '[data-test="structural-destination"]')).toContainText("Move this card");
 
   await (await getAppFrame(page)).evaluate(() => {
-    // Simulate the authored React tree winning reconciliation; the inspector must report the conflict, not reapply.
     window.__nudgeUiRerender?.();
     const source = document.querySelector('[data-test="structural-source"]');
     const target = document.querySelector('[data-test="structural-move-target"]');
@@ -445,7 +432,6 @@ test("dev: duplicate structural evidence refuses an ambiguous delete", async ({ 
   const target = page.frameLocator(".canvas-card__iframe").first().getByText("Repeated 3", { exact: true });
   await target.click();
 
-  // An indistinguishable rendered sibling must make the structural resolver decline to guess.
   await (await getAppFrame(page)).evaluate(() => {
     const original = Array.from(document.querySelectorAll<HTMLElement>(".repeated-item"))
       .find((element) => element.textContent?.trim() === "Repeated 3");

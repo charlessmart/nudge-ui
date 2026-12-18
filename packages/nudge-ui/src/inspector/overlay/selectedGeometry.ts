@@ -1,9 +1,7 @@
 import { getElementWindow } from "../runtime/domRealm.ts";
 
-/** Follows the element's current parent after mutations, since gestures can move it between containers. */
 export function observeSelectedGeometry(element: HTMLElement, onChange: () => void): () => void {
   const view = getElementWindow(element);
-  // SAFETY: view is a same-realm Window, and the runtime realm exposes the observer constructors as project-wide globals.
   const { ResizeObserver: ResizeObserverCtor, MutationObserver: MutationObserverCtor } = view as typeof window;
   let frame: number | null = null;
 

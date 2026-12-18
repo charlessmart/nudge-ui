@@ -5,7 +5,6 @@ export interface WorkspaceLease {
   projectId: string;
   acquiredAt: number;
   lastHeartbeat: number;
-  /** Whether the owning document is visible and focused; a new tab only claims an idle owner's lease. */
   ownerActive?: boolean;
 }
 
@@ -62,7 +61,6 @@ function writeLease(lease: WorkspaceLease): void {
   try {
     localStorage.setItem(leaseKey(), JSON.stringify(lease));
   } catch {
-    /* storage unavailable */
   }
 }
 
@@ -77,7 +75,6 @@ export function isLeaseExpired(lease: WorkspaceLease, now: number = Date.now()):
   return now - lease.lastHeartbeat > LEASE_EXPIRY_MS;
 }
 
-/** The person is looking at and can type into this document. */
 export function isDocumentActive(): boolean {
   return document.visibilityState === "visible" && document.hasFocus();
 }
@@ -126,7 +123,6 @@ function stopHeartbeat(): void {
   document.removeEventListener("visibilitychange", scheduleActivityReport);
 }
 
-// Deferred so focus moving into one of this page's iframes still reads as active.
 function scheduleActivityReport(): void {
   setTimeout(reportActivity, 0);
 }
@@ -178,7 +174,6 @@ export function acquireLease(): boolean {
   currentOwnerId = generateOwnerId();
   const existing = readLeaseRaw();
 
-  // A live lease passes to this tab only when its owner is idle and the person is here.
   if (existing && !isLeaseExpired(existing) && (existing.ownerActive || !isDocumentActive())) {
     return false;
   }
@@ -205,10 +200,6 @@ export function requestTakeover(): boolean {
   return true;
 }
 
-/**
- * Takes over the lease the next time the person comes to, or interacts with, this document.
- * Only intent signals count, so two documents that both report focus cannot trade it back and forth.
- */
 export function watchForTakeover(onTakeover: () => void): () => void {
   const take = () => {
     stop();
@@ -231,12 +222,10 @@ export function watchForTakeover(onTakeover: () => void): () => void {
   return stop;
 }
 
-/** Enable lease checks for state-changing controller actions in this document. */
 export function enableWriteGuard(): void {
   writeGuardEnabled = true;
 }
 
-/** Off by default so unit-level modules work without the controller bootstrap. */
 export function canWriteWorkspace(): boolean {
   return !writeGuardEnabled || hasWriteLease();
 }

@@ -64,7 +64,6 @@ async function loadFixture(page: Page): Promise<FrameLocator> {
 
 async function measureHover(page: Page, leaf: import("@playwright/test").Locator): Promise<number> {
   await leaf.scrollIntoViewIfNeeded();
-  // Scrolling can dispatch mouseover before the one-shot probe is armed, so park outside the iframe first.
   await page.mouse.move(0, 0);
   const target = await leaf.boundingBox();
   if (!target) return -1;

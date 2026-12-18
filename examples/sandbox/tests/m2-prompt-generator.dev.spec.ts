@@ -137,7 +137,6 @@ test.describe("clipboard permissions", () => {
     await expect(page.locator('[data-test="settings-dialog"]')).toBeVisible();
     await expect(page.locator('[data-test="settings-nav-mcp"]')).toHaveCount(0);
 
-    // Tokens live in the panel now, not in settings.
     await expect(page.locator('[data-test="settings-nav-tokens"]')).toHaveCount(0);
     await page.keyboard.press("Escape");
     await page.locator('[data-test="panel-view-tokens"]').click();

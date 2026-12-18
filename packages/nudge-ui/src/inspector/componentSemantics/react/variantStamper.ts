@@ -9,7 +9,6 @@ import {
 import { isHostOutput, type Fiber, type FiberProps } from "./fibers.ts";
 import { onCommit, trackedRoots, trackedRootsAvailable, type FiberRoot } from "./devtoolsHook.ts";
 
-/** What a stamping pass needs to know about a fiber that renders an instrumented invocation. */
 export interface StampedInvocation {
   meta: ComponentInvocationMeta;
   props: FiberProps;
@@ -41,7 +40,6 @@ function variantContracts() {
   return contractCache;
 }
 
-/** Top-level host nodes below a fiber: the DOM the invocation owns outright. */
 function topLevelHosts(fiber: Fiber, into: Element[]): void {
   for (let child = fiber.child ?? null; child; child = child.sibling ?? null) {
     if (isHostOutput(child)) {
@@ -52,7 +50,6 @@ function topLevelHosts(fiber: Fiber, into: Element[]): void {
   }
 }
 
-/** One walk of a mounted tree: every instrumented invocation's root nodes receive their variant tokens. */
 function collect(root: FiberRoot, resolve: InvocationResolver, into: Map<Element, Set<string>>): void {
   const { byId, byName } = variantContracts();
   const top = root.current;
@@ -82,7 +79,6 @@ function collect(root: FiberRoot, resolve: InvocationResolver, into: Map<Element
   }
 }
 
-/** Synchronous pass; exported for tests and for runtimes that need markers before the next commit. */
 export function stampVariantMarkers(roots: Iterable<FiberRoot>, resolve: InvocationResolver): void {
   const next = new Map<Element, Set<string>>();
   if (variantContracts().byId.size > 0) for (const root of roots) collect(root, resolve, next);
@@ -107,13 +103,11 @@ function schedule(): void {
   });
 }
 
-/** The inspector client publishes contracts through the host runtime registry; markers follow them. */
 export function setVariantContracts(next: readonly ComponentContract[]): void {
   contracts = next;
   schedule();
 }
 
-/** Keeps markers current after every commit; idle unless a contract has select or boolean props. */
 export function startVariantMarkers(resolve: InvocationResolver): void {
   resolver = resolve;
   if (stopObserving) return;

@@ -1,6 +1,5 @@
 export type CompatibilityEditCapability = "atomic" | "color" | "box-sides" | "structured" | "composite" | "raw";
 
-/** Shared data-only cases every real CSS-library consumer must render. */
 export const CSS_LIBRARY_CORPUS = [
   "spacing-padding",
   "typography-size",
@@ -11,7 +10,6 @@ export const CSS_LIBRARY_CORPUS = [
 
 export type CssLibraryCorpusCaseId = typeof CSS_LIBRARY_CORPUS[number];
 
-/** Canonical property each app must exercise for a corpus situation. */
 export const CSS_LIBRARY_CORPUS_PROPERTIES = {
   "spacing-padding": "padding-top",
   "typography-size": "font-size",
@@ -108,7 +106,6 @@ export interface CompatibilityAction {
 
 export interface CompatibilityScenario {
   id: string;
-  /** Maps this scenario to one of the shared, data-led corpus situations. */
   caseId?: CssLibraryCorpusCaseId;
   path?: string;
   selector: string;
@@ -132,7 +129,6 @@ export interface CompatibilityInvariant {
 
 export interface CompatibilityManifest {
   name: string;
-  /** Apps opt into the shared corpus; legacy manifests may omit it. */
   expectedCaseIds?: readonly CssLibraryCorpusCaseId[];
   scenarios: CompatibilityScenario[];
   invariants?: CompatibilityInvariant[];

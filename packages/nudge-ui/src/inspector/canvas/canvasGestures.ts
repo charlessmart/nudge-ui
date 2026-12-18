@@ -1,8 +1,6 @@
 import { MAX_CAMERA_ZOOM, MIN_CAMERA_ZOOM, type CanvasCamera } from "./viewStore.ts";
 
-/** The zoom a full mouse-wheel notch gives. Smaller deltas, such as a trackpad's stream of events, give proportionally less. */
 export const ZOOM_WHEEL_FACTOR = 1.25;
-/** A typical mouse-wheel notch's deltaY, which also caps one event so a fast or accelerated wheel cannot jump further. */
 export const ZOOM_WHEEL_NOTCH = 100;
 
 export interface ClientPoint {
@@ -15,7 +13,6 @@ export interface ClientRect {
   top: number;
 }
 
-/** Zooms to `zoom` about a point on the board, which stays where it is on screen. */
 export function zoomCameraAbout(camera: CanvasCamera, zoom: number, point: ClientPoint): CanvasCamera {
   const next = Math.max(MIN_CAMERA_ZOOM, Math.min(MAX_CAMERA_ZOOM, zoom));
   return {

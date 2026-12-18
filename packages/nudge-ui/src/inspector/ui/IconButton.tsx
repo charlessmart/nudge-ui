@@ -6,7 +6,6 @@ export type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   label: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
-  /** Colors the active (`data-active`) state: the accent by default, or the quiet well. */
   activeStyle?: "accent" | "well";
   "data-test"?: string;
 };

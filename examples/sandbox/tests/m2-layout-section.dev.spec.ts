@@ -25,7 +25,6 @@ async function setInput(page: import("@playwright/test").Page, property: string,
   }, { p: property, v: value });
 }
 
-/** Waits for a size field or its menu item, since flex/grid recognition can settle after the first render. */
 async function showSizeSetting(
   page: import("@playwright/test").Page,
   dimension: "width" | "height",
@@ -37,7 +36,6 @@ async function showSizeSetting(
   if (!(await target.isVisible())) {
     await page.locator(`[data-test="layout-size-${dimension}-options"]`).click();
     await expect(item.or(target)).toBeVisible();
-    // A limit that is already shown stays in the menu, dimmed, so only pick an entry that is still available.
     if (!(await target.isVisible()) && await item.isEnabled()) await item.click();
   }
   await expect(target).toBeVisible();
@@ -133,7 +131,6 @@ test("dev: layout section shows flex container controls and edits write to manag
     .poll(async () => computedPropOn(page, "flex-container", "flex-direction"), { timeout: 5000 })
     .toBe("column");
 
-  // In a column layout the align grid's top-right cell means top + right: justify-content: flex-start, align-items: flex-end.
   await page.evaluate(() => {
     const sr = document.getElementById("nudge-ui-root")?.shadowRoot;
     (sr?.querySelector('[data-test="layout-align-flex-end-flex-start"]') as HTMLButtonElement | null)?.click();
@@ -145,7 +142,6 @@ test("dev: layout section shows flex container controls and edits write to manag
     .poll(async () => computedPropOn(page, "flex-container", "align-items"), { timeout: 5000 })
     .toBe("flex-end");
 
-  // Lower-frequency flex settings live behind the layout options menu.
   await page.locator('[data-test="layout-options"]').click();
   await expect(page.locator('[data-test="layout-select-align-content"]')).toBeVisible();
   await page.locator('[data-test="layout-options"]').click();
@@ -194,7 +190,6 @@ test("dev: layout options offer flex child fields when selecting a child of a fl
   await waitForEditors(page);
 
   expect(await shadowQueryExists(page, "layout-section")).toBe(true);
-  // The item fields live in the layout options menu rather than a row of their own.
   expect(await shadowQueryExists(page, "layout-flex-child")).toBe(false);
 
   await page.locator('[data-test="layout-options"]').click();
@@ -202,7 +197,6 @@ test("dev: layout options offer flex child fields when selecting a child of a fl
   await expect(page.locator('[data-test="layout-select-align-self"]')).toBeVisible();
   await expect(page.locator('[data-test="layout-combo-input-order"]')).toBeVisible();
 
-  // Position starts static, so it is set from the same menu.
   const positionSelect = page.locator('[data-test="layout-select-position"]');
   await positionSelect.focus();
   await positionSelect.press("r");
@@ -237,7 +231,6 @@ test("dev: layout section shows inset controls for a positioned element", async 
 
   expect(await shadowQueryExists(page, "layout-section")).toBe(true);
 
-  // Empty insets stay out of the section until they are added from the layout options.
   expect(await shadowQueryExists(page, "layout-inset")).toBe(false);
   await page.locator('[data-test="layout-options"]').click();
   await expect(page.locator('[data-test="add-inset"]')).toBeEnabled();
@@ -303,12 +296,10 @@ test("dev: layout size controls edit dimensions and lock the aspect ratio", asyn
   await showSizeSetting(page, "height", "max-height");
   await setLayoutInput(page, "layout-size-max-height", "40vh");
 
-  // The fixture authors a 4 / 3 ratio, so the lock starts on. The ratio itself has no field of its own.
   const lock = page.locator('[data-test="layout-size-lock"]');
   await expect(lock).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('[data-test="layout-size-aspect-ratio"]')).toHaveCount(0);
 
-  // Unlocking writes auto; locking again measures the element's own proportions.
   await lock.click();
   await expect(lock).toHaveAttribute("aria-pressed", "false");
   await expect.poll(async () => computedPropOn(page, "sizing-box", "aspect-ratio"), { timeout: 5000 }).toBe("auto");

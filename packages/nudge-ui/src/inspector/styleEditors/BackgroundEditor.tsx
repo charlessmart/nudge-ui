@@ -27,7 +27,6 @@ import type { GradientStop, GradientType, GradientValue } from "./gradientValue.
 const MODES = [{ value: "solid", label: "Solid" }, { value: "gradient", label: "Gradient" }, { value: "image", label: "Image" }] as const;
 const TYPES = [{ value: "linear", label: "Linear" }, { value: "radial", label: "Radial" }, { value: "conic", label: "Conic" }];
 
-/** Background layers are displayed in CSS paint order, with the top layer first. */
 export function BackgroundEditor(props: ColorPickerProps): ReactElement {
   const { element, selection } = props;
   const el = element.domElement;
@@ -139,7 +138,6 @@ function BackgroundLayerEditor(props: BackgroundLayerEditorProps): ReactElement 
     const result = replaceColorPreservingOpacity(stop.color, color, { tokenTable });
     if (result.ok) updateStop(index, { color: result.value });
   }
-  /** Lets go of the dragged stop, and the track springs back from any stretch past an end. */
   function endStopDrag(stopElement: HTMLElement): void {
     dragCommit.current = null;
     stopElement.toggleAttribute("data-dragging", false);

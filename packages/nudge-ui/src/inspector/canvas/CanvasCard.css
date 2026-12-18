@@ -11,9 +11,7 @@
   overflow: hidden;
 }
 
-/* Continues the URL bar's 1px border around the frame, in toolbar pixels so it stays a hairline at any zoom.
-   An overlay rather than a border, so it lines up with the bar's edges, paints above the page, and leaves the
-   frame's content box (and every measurement taken from it) unchanged. */
+/* Overlay border continues the URL bar edge without changing the frame's content box. */
 .canvas-card:not(.is-focus-presentation) .canvas-card__frame::before {
   content: "";
   position: absolute;
@@ -32,7 +30,6 @@
   outline: none;
 }
 
-/* A heavier ring flashes over the selection outline and fades on `opacity`, so the card itself never repaints. */
 .canvas-card.is-focused.is-selected:not(.is-linked) .canvas-card__frame::after {
   content: "";
   position: absolute;
@@ -55,9 +52,6 @@
   }
 }
 
-/* A just-opened flow's frames slide in from the left, one column after another. `translate` rather than
-   `transform`, so it composes with anything else that moves the card. Distance is in toolbar pixels,
-   so the slide reads the same at any zoom. */
 .canvas-card.is-entering {
   animation: canvas-card-slide-in 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: calc(var(--canvas-card-entrance-column, 0) * 70ms);
@@ -80,7 +74,6 @@
   position: absolute;
   left: 0;
   right: 0;
-  /* The URL bar is the frame's own chrome, so it sits flush on the frame's top edge. */
   bottom: 100%;
   height: calc((var(--control-height-large) + var(--space-8)) * var(--canvas-toolbar-scale, 1));
   container-type: inline-size;
@@ -89,7 +82,6 @@
 }
 
 .canvas-card__bar {
-  /* Sized in toolbar pixels, unlike the header, so its own controls can respond to the space they really have. */
   container: canvas-card-bar / inline-size;
   display: flex;
   align-items: center;
@@ -97,7 +89,6 @@
   gap: var(--space-8);
   width: calc(100% * var(--canvas-toolbar-inverse-scale, 1));
   height: calc(var(--control-height-large) + var(--space-8));
-  /* The 24px controls sit 8px from the top in this 40px bar, so the sides match that inset (less the 1px border). */
   padding: calc(var(--space-4) - 1px) calc(var(--space-8) - 1px);
   border: 1px solid var(--border-subtle);
   border-bottom: 0;
@@ -106,7 +97,6 @@
   box-shadow: none;
   transform: scale(var(--canvas-toolbar-scale, 1));
   transform-origin: left top;
-  /* Every zoom tick resizes every bar. Bars outside the viewport skip restyling and laying out their controls, which is most of them once a board holds many frames. */
   content-visibility: auto;
   cursor: grab;
   user-select: none;
@@ -117,13 +107,11 @@
   cursor: grabbing;
 }
 
-/* Iteration frames have no bar chrome, so their actions float just above the frame instead of attaching to it. */
 .canvas-card__header[data-kind="iteration"] {
   bottom: calc(100% + (var(--space-8) * var(--canvas-toolbar-scale, 1)));
 }
 
 .canvas-card__header[data-kind="iteration"] .canvas-card__bar {
-  /* The bar keeps its 40px height, so its 24px controls sit on its bottom edge rather than centred, or the gap above the frame doubles. */
   align-items: flex-end;
   padding: 0;
   border: 0;
@@ -131,7 +119,6 @@
   box-shadow: none;
 }
 
-/* The title gets the controls' height, so it stays centred on them now that they sit on the bottom edge. */
 .canvas-card__header[data-kind="iteration"] .canvas-card__start {
   height: var(--control-height-small);
 }
@@ -141,7 +128,6 @@
   background: var(--surface-control);
 }
 
-/* History, live status and the URL lead the bar; the frame actions trail it. */
 .canvas-card__start {
   display: flex;
   flex: 1 1 auto;
@@ -184,7 +170,6 @@
   transition: background-color 120ms ease;
 }
 
-/* The URL reads as plain text in the bar and only shows its field while pointed at or edited. */
 .text-input.canvas-card__url:hover,
 .text-input.canvas-card__url:focus {
   background: var(--surface-well-2x);
@@ -227,7 +212,6 @@
   white-space: nowrap;
 }
 
-/* Sized to its items; the shared popup's 280px width is for editor panels. */
 .inspector-popover__popup.canvas-card__menu {
   width: max-content;
   min-width: 160px;
@@ -322,7 +306,6 @@
   user-select: none;
 }
 
-/* The edge's long axis follows the zoomed card; only its thickness is inverse-scaled. The board sets the scale. */
 .canvas-card__resize-handle--top,
 .canvas-card__resize-handle--bottom {
   right: 16px;
@@ -399,8 +382,6 @@
   color: var(--accent);
 }
 
-/* Focus centres a narrower frame on the board, so its side grips sit in the gutter beside the page instead of over it.
-   A frame that fills the board pushes them past its clipped edges. */
 .canvas-card.is-focus-presentation .canvas-card__resize-handle--left {
   left: -16px;
 }
@@ -453,7 +434,6 @@
   background: var(--surface-raised-2x);
 }
 
-/* Narrow frames drop the action labels first, then Back and Forward, so the URL keeps room. */
 @container canvas-card-bar (max-width: 520px) {
   .canvas-card__action-label {
     display: none;
@@ -490,7 +470,6 @@
   color: var(--danger-text);
 }
 
-/* A flow frame says whether it shows a snapshot or the live app, and offers the switch (ADR-0057). */
 .flow-frame-mode {
   position: absolute;
   top: var(--space-8);
@@ -506,7 +485,6 @@
   box-shadow: var(--shadow-popup);
   color: var(--text-muted);
   font-size: var(--font-size-small);
-  /* Kept at a readable, clickable size at any zoom, like the frame's own bar. */
   transform: scale(var(--canvas-toolbar-scale, 1));
   transform-origin: right top;
 }

@@ -6,7 +6,6 @@ import { getClipboardHandoffRecords } from "../prompt/clipboardHandoff.ts";
 import { getCommentsForTarget, removeComment, type ElementComment } from "../comments/store.ts";
 import type { DraftTarget } from "../drafts/model.ts";
 
-/** Handed-off work that verification has not confirmed and the user has not changed since. */
 export interface SentItems {
   readonly draftId: string;
   readonly changes: readonly ChangeRecord[];
@@ -28,7 +27,6 @@ export function sentItemCount(items: SentItems): number {
   return items.changes.length + items.structuralChanges.length + items.comments.length;
 }
 
-/** Removes sent items and their draft history, preserving newer, unsent edits. */
 export function clearSentItems(items: SentItems): void {
   const current = getActiveDraftChanges();
   if (current.draftId !== items.draftId || !canEditDraft(items.draftId) || sentItemCount(items) === 0) return;

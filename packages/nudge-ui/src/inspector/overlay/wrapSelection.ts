@@ -29,7 +29,6 @@ function whenWrapperRendered(doc: Document, wrapId: string, callback: (wrapper: 
   observer.observe(doc.documentElement, { childList: true, subtree: true });
 }
 
-/** Wraps the selected elements and selects the new wrapper, so its spacing can be edited straight away. */
 export function wrapSelectedElements(): boolean {
   const elements = getSelectedElements().map((selected) => selected.domElement);
   const doc = elements[0]?.ownerDocument;
@@ -46,15 +45,10 @@ export function wrapSelectedElements(): boolean {
   return true;
 }
 
-/** The wrap that added this element, when it is a wrapper Nudge added. */
 export function wrapIdOfElement(element: HTMLElement): string | null {
   return isWrapperElement(element) ? wrapIdFromSource(element.getAttribute("data-src")) : null;
 }
 
-/**
- * Takes the element away and keeps what it held, which stays selected, as removing auto layout keeps its contents
- * selected. A wrapper Nudge added is removed by reverting its wrap; an element the page renders becomes an unwrap.
- */
 export function removeWrapper(element: HTMLElement): boolean {
   const contents = Array.from(element.querySelectorAll<HTMLElement>(":scope > :not([data-nudge-ui])"));
   const wrapId = wrapIdOfElement(element);

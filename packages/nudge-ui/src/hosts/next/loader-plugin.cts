@@ -36,13 +36,13 @@ const { transformNextModuleSource } = require("./loader.ts") as {
     },
   ) => { code: string } | null;
 };
-// SAFETY: `typeof import(...)` derives the asserted shape from the module's own declaration, so the required exports cannot drift.
+// SAFETY: `typeof import(...)` derives the shape from the module's declaration, so exports cannot drift.
 const {
   formatComponentPolicyWarning,
   groupComponentPolicyDiagnostics,
   mergeComponentModuleProtocols,
 } = require("../../compiler/index.ts") as typeof import("../../compiler/index.ts");
-// SAFETY: `typeof import(...)` derives the asserted shape from the module's own declaration, so the required exports cannot drift.
+// SAFETY: `typeof import(...)` derives the shape from the module's declaration, so exports cannot drift.
 const { reactComponentFramework: framework } = require("../componentFramework/react.ts") as typeof import("../componentFramework/react.ts");
 // SAFETY: A local require of the sibling repository-scope module, whose export shape is asserted by its own contract.
 const { nudgeUiRepositoryPackagePattern } = require("./repositoryScope.ts") as {
@@ -54,12 +54,10 @@ const nodeFs = require("node:fs");
 
 /** Compilers report canonical resourcePaths while the wrapper's root comes from `process.cwd()`, whose textual form can differ on symlinked paths (macOS /tmp vs /private/tmp); canonicalizing both keeps the sidecar's aggregation key identical. */
 const canonicalRootCache = new Map<string, string>();
-// Provenance checks canonicalise the same files repeatedly, so memoise them for the loader process.
 const canonicalFileCache = new Map<string, string>();
 const reportedComponentPolicyDiagnostics = new Set<string>();
 let reportedMissingResolver = false;
 
-/** Without host import resolution the semantic layer degrades silently to identity attributes, so report once per loader process. */
 function warnMissingResolver(context: NudgeUiLoaderContext): void {
   if (reportedMissingResolver) return;
   reportedMissingResolver = true;
@@ -78,7 +76,6 @@ function canonicalProjectRoot(root: string): string {
   try {
     realRoot = nodeFs.realpathSync(root);
   } catch {
-    /* unresolvable roots keep their textual form */
   }
   canonicalRootCache.set(root, realRoot);
   return realRoot;
@@ -91,7 +88,6 @@ function canonicalSourceFile(file: string): string {
   try {
     canonical = nodeFs.realpathSync(file);
   } catch {
-    /* an unresolvable file keeps its resolved form */
   }
   canonicalFileCache.set(file, canonical);
   return canonical;
@@ -105,9 +101,7 @@ function isInsideSourceRoot(file: string, root: string): boolean {
       && !nodePath.isAbsolute(relativeFile));
 }
 
-/** Publishes one file's contracts to the sidecar's aggregation endpoint; the port comes from the state file under `<root>/.next`. */
 function postContracts(root: string, relativeFile: string, source: string): void {
-  // Empty results are published too, so a file whose components were all removed prunes its stale entry.
   const contracts = framework.extractFileContracts(source, relativeFile).contracts;
   let port = 0;
   try {
@@ -145,8 +139,7 @@ function nudgeUiLoader(
   this: NudgeUiLoaderContext,
   source: string,
 ): string | undefined {
-  // Defense-in-depth: Next sets NEXT_PHASE per invocation, so even a misconfigured production
-  // build skips every transform; unknown/absent phases still transform so dev harnesses work.
+  // Defense-in-depth: `phase-production-build` skips every transform; other phases still transform for dev harnesses.
   if (process.env.NEXT_PHASE === "phase-production-build") {
     return source;
   }
@@ -168,22 +161,16 @@ function nudgeUiLoader(
     const normalized = canonicalFile.split("\\").join("/");
     if (normalized.includes("/node_modules/") || normalized.includes("/.next/")) return false;
     if (!matchedSourceRoot(canonicalFile)) return false;
-    // An explicit sourceRoots entry outranks the repository-tooling exclusion, so a
-    // consumer's similarly-named package stays instrumentable.
     return isExplicitlyOwned(canonicalFile) || !nudgeUiRepositoryPackagePattern.test(canonicalFile);
   };
-  // Identity paths stay project-root relative (a `../` prefix for outside files) rather
-  // than serialising a machine path; matches the Vite Adapter.
+  // Identity paths stay project-root relative (never machine paths), matching the Vite adapter.
   const sourcePath = (resolvedId: string): string =>
     nodePath.relative(canonicalRoot, canonicalSourceFile(resolvedId)).split("\\").join("/");
 
-  // Contracts are extracted from the authored source so line/column provenance matches
-  // what prompts name; first-party-only, exactly like identity injection.
   if (root && moduleId && isProjectSource(moduleId)) {
     try {
       postContracts(root, sourcePath(moduleId), source);
     } catch {
-      /* never break compilation for knowledge transport */
     }
   }
 

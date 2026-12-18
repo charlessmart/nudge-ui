@@ -25,7 +25,6 @@ export interface PreparedHandoff extends HandoffSnapshot {
   readonly comments: readonly ElementComment[];
 }
 
-/** Names the flow state the edit was made in, since its elements may only exist there. */
 function flowStateContext(cardId: string | null | undefined): string[] {
   const binding = flowStateOf(getCanvasCards().find((card) => card.id === cardId)?.content);
   if (!binding) return [];
@@ -73,7 +72,6 @@ export async function prepareIterationImplementationPrompt(request: HandoffReque
   return htmlIterationImplementationPrompt(card.content.artifactId, label, page, generated);
 }
 
-/** Copies a prompt and records the checkpoint that later clipboard verification reconciles. */
 export async function copyHandoff(handoff: PreparedHandoff): Promise<void> {
   await copyToClipboard(handoff.prompt);
   markCommentsHandedOff(handoff.comments);

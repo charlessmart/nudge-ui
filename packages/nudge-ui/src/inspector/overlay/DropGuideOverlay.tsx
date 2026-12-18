@@ -5,7 +5,6 @@ export interface ViewportDropGuide {
   orientation: "horizontal" | "vertical";
   line: DropGuideRect;
   target?: DropGuideRect;
-  /** Where the dropped element would sit, when the page has reflowed around it; the line then runs across it. */
   slot?: DropGuideRect;
 }
 

@@ -31,11 +31,7 @@ export interface InjectResult {
 export interface InjectIdentityOptions extends ComponentInstrumentationOptions {
   instrumentComponents?: boolean;
   componentRuntimeModule?: string;
-  /**
-   * Modules whose exports render platform elements, such as `react-native`. Their elements are host elements, not
-   * component callsites, and carry identity in a `dataSet` prop, which react-native-web writes out as `data-*`
-   * attributes while dropping `data-*` props.
-   */
+  /** Platform-element modules (e.g. `react-native`): identity goes in `dataSet` because `data-*` props are dropped. */
   primitiveModules?: readonly string[];
 }
 
@@ -127,7 +123,6 @@ function serialiseAttribute(attr: Node): string | null {
     if (expr.type === "BooleanLiteral") {
       return `${key}:${expr.value ? "true" : "false"}`;
     }
-    // Inline functions render as `fn(key)`; bare identifiers and other expressions are omitted.
     if (
       expr.type === "ArrowFunctionExpression" ||
       expr.type === "FunctionExpression"
@@ -209,7 +204,6 @@ function authoredChildrenKind(children: Node[]): "literal" | "expression" | "spr
   return kind;
 }
 
-/** True when the element's root binding is imported from a module that renders platform elements. */
 function isPrimitiveElement(
   componentName: string | null,
   options: InjectIdentityOptions,
@@ -229,7 +223,6 @@ function findAttr(attrs: Node[], attrName: string): Node | undefined {
   );
 }
 
-/** Writes identity into `dataSet`, merging under an authored one so the author's keys win. */
 function injectPrimitiveIdentity(
   ms: MagicString,
   nameEnd: number,
@@ -258,10 +251,8 @@ interface WalkState {
   changed: boolean;
   instrumentedComponents: boolean;
   componentPolicy: ComponentInstrumentationPolicy;
-  /** Callsites left unwrapped, registered so the runtime can still name them. */
   registeredCallsites: ComponentInvocationMeta[];
   code: string;
-  /** Bindings to `StyleSheet.create` results, whose members compile to classes rather than inline styles. */
   compiledStyleSheets: ReadonlySet<string>;
 }
 
@@ -405,7 +396,7 @@ function walk(
   if (node.type === "JSXOpeningElement" && !isReactFragment(elementName(node.name), state.componentPolicy)) {
     const attrs = (node.attributes as Node[]) ?? [];
     const nameNode = node.name as Node;
-    // JSX type arguments (`<Button<Props> size="small" />`) must stay adjacent to the name, so attributes go after the complete type argument list.
+    // JSX type arguments must stay next to the name, so attributes follow the complete type argument list.
     const typeArguments =
       (node.typeArguments as Node | null | undefined) ??
       (node.typeParameters as Node | null | undefined);
@@ -459,9 +450,7 @@ function walk(
           state.changed = true;
         }
       }
-      // Spreads forward the callsite's identity onto this root, so the definition site is recorded after them.
-      // Component tags count too: `<Comp {...props}>` and `<Slot.Root {...props}>` usually render the root host element,
-      // and the innermost definition wins because each one is appended after its own spread.
+      // Spreads forward callsite identity, so the definition site follows them; component tags count too, innermost wins.
       const lastAttribute = attrs[attrs.length - 1];
       if (
         elementName(nameNode)

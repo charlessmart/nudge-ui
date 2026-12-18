@@ -4,7 +4,6 @@ import { getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
 import { parseStyleProvenance, STYLE_PROVENANCE_ATTRIBUTE } from "../../compiler/styleProvenanceFormat.ts";
 import type { InlineStyleSource } from "../changes/types.ts";
 
-// A `style`-attribute shorthand authors the keyed longhand. Inline values with a known source preview with `!important` (ADR-0053).
 const SHORTHAND_SOURCES: StringListRecord = {
   "font-family": ["font"],
   "font-style": ["font"],
@@ -71,7 +70,6 @@ const SHORTHAND_SOURCES: StringListRecord = {
   "grid-column-end": ["grid-column", "grid-area", "grid"],
 };
 
-// Blocked when any longhand is inline-authored, even if the shorthand itself is not.
 const LINKED_LONGHANDS: StringListRecord = {
   "border-width": ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"],
   "border-style": ["border-top-style", "border-right-style", "border-bottom-style", "border-left-style"],
@@ -84,7 +82,6 @@ interface InlineDeclaration {
   value: string;
 }
 
-/** The inline declaration that sets the property, through a shorthand or a linked longhand when needed. */
 function inlineDeclaration(el: HTMLElement, property: string): InlineDeclaration | null {
   for (const source of [property, ...(SHORTHAND_SOURCES[property] ?? [])]) {
     const value = el.style.getPropertyValue(source).trim();
@@ -97,20 +94,18 @@ function inlineDeclaration(el: HTMLElement, property: string): InlineDeclaration
   return null;
 }
 
-/** Every CSS name whose authored entry could write the property. */
 function provenanceKeys(property: string): string[] {
   const keys = [property, ...(SHORTHAND_SOURCES[property] ?? [])];
   for (const longhand of LINKED_LONGHANDS[property] ?? []) keys.push(...provenanceKeys(longhand));
   return [...new Set(keys)];
 }
 
-/** Hosts whose compiler records `style` prop provenance (ADR-0053); elsewhere inline values stay blocked. */
+/** Hosts whose compiler records `style` prop provenance; elsewhere inline values stay blocked. */
 export function recordsInlineStyleProvenance(): boolean {
   const { framework } = getNudgeUiRuntimeConfig();
   return framework === "React" || framework === "React Native";
 }
 
-/** Where an editable inline value is written in source; null when the property is not inline or has no source. */
 export function inlineStyleSource(el: HTMLElement, property: string): InlineStyleSource | null {
   if (isLayoutPreview(el, property) || !inlineDeclaration(el, property)) return null;
   if (!recordsInlineStyleProvenance()) return null;
@@ -123,7 +118,6 @@ export function inlineStyleSource(el: HTMLElement, property: string): InlineStyl
   return provenance.opaque.length > 0 ? { kind: "opaque", source: provenance.opaque.join(", ") } : null;
 }
 
-/** Non-null means the field must present as blocked: the inline value has no source an edit could change. */
 export function inlineAuthoredValue(el: HTMLElement, property: string): string | null {
   if (isLayoutPreview(el, property)) return null;
   const declaration = inlineDeclaration(el, property);

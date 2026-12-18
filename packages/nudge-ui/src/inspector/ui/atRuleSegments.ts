@@ -2,7 +2,6 @@ import type { AtRuleCandidate, AtRuleContext, AtRuleKind } from "../../css/model
 
 export interface AtRuleSegment {
   key: string;
-  /** The unconditional declaration is the base segment; every conditional rule adds one more. */
   kind: AtRuleKind | "base";
   params: string | null;
   active: boolean;
@@ -15,7 +14,6 @@ function pixels(value: string, unit: string): number {
   return unit.toLowerCase() === "px" ? amount : amount * 16;
 }
 
-/** The first viewport-width bound in a media prelude, as a direction and a pixel size. */
 function widthBound(params: string): { direction: "max" | "min"; size: number } | null {
   const match = WIDTH_BOUND.exec(params);
   if (!match) return null;
@@ -23,7 +21,6 @@ function widthBound(params: string): { direction: "max" | "min"; size: number } 
   return { direction: match[4]!.startsWith("<") ? "max" : "min", size: pixels(match[5]!, match[6]!) };
 }
 
-/** Segments ordered like a ruler from the largest viewport down. A base declaration sits at the large end when the conditions are max-width (desktop first) and at the small end for min-width. */
 export function atRuleSegments(atRules: readonly (AtRuleContext | AtRuleCandidate)[]): AtRuleSegment[] {
   const conditional = atRules.map((atRule, index): AtRuleSegment & { size: number | null } => ({
     key: `${atRule.kind}-${atRule.params}-${index}`,

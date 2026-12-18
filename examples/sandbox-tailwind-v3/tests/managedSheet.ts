@@ -1,6 +1,5 @@
 import type { FrameLocator } from "@playwright/test";
 
-/** Read the live CSSOM; the managed style element intentionally has no text mirror. */
 export async function managedSheetText(frame: FrameLocator): Promise<string> {
   return frame.locator("html").evaluate(() => {
     const debugWindow = window as Window & {

@@ -213,8 +213,6 @@ const defaultConfig: FluidConfig = {
   dyeScale: 0.35,
   curl: 8,
   velocityDissipation: 0.94,
-  // Holds the reveal for roughly 0.7s after the cursor stops before the
-  // blocks drop below the first depth threshold.
   dyeDissipation: 0.96,
   pressureDissipation: 0.8,
   pressureIterations: 12,
@@ -258,7 +256,6 @@ export class FluidSim {
     return this.dye.read.texture;
   }
 
-  /** Allocates targets for a CSS-pixel viewport; the sim runs at a fraction of it. */
   resize(cssWidth: number, cssHeight: number): void {
     this.disposeTargets();
     this.aspect = cssWidth / Math.max(cssHeight, 1);
@@ -276,10 +273,6 @@ export class FluidSim {
     this.curl = this.createTarget(sim.width, sim.height, gl.R16F, gl.RED);
   }
 
-  /**
-   * Paints a stroke between two points in UV space (origin bottom-left).
-   * `force` is the velocity to inject; `amount` is the reveal dye deposited.
-   */
   splat(point: [number, number], prevPoint: [number, number], force: [number, number], amount: number, radius: number): void {
     const { gl } = this;
     const program = this.programs.splat;
@@ -297,8 +290,6 @@ export class FluidSim {
 
     if (amount > 0) {
       gl.useProgram(program.program);
-      // The dye brush is wider than the force brush so the reveal halo trails
-      // further than the swirl that carries it.
       gl.uniform1f(program.uniforms.radius ?? null, (radius * 1.25) ** 2);
       gl.uniform1f(program.uniforms.saturate ?? null, 1);
       gl.uniform3f(program.uniforms.color ?? null, amount, 0, 0);

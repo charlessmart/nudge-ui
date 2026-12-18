@@ -35,7 +35,6 @@ function invocation(callsiteId: string, componentName: string): RuntimeComponent
 
 let unregister: (() => void) | null = null;
 
-/** Every element answers with the same ancestry, nearest first; root invocations may differ per element. */
 function runtime(
   targets: RuntimeComponentTarget[],
   roots: ComponentRootInvocation[] | ((element: HTMLElement) => ComponentRootInvocation[]) = [],

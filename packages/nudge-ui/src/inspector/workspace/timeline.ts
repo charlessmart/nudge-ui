@@ -6,7 +6,6 @@ export interface EditHistoryEntry {
   readonly group?: symbol;
   readonly before: DraftContents;
   readonly after: DraftContents;
-  /** Where replay should take the user: the draft's owning frame, when one was known. */
   readonly focus?: {
     readonly draftId: string;
     readonly cardId?: string;
@@ -31,7 +30,6 @@ export interface CanvasHistoryEntry {
 type HistoryEntry = EditHistoryEntry | CanvasHistoryEntry;
 type ContentsEqual = (a: DraftContents, b: DraftContents) => boolean;
 
-/** Session undo: one ordered history shared by draft edits and Canvas operations. */
 export interface Timeline {
   subscribe(listener: () => void): () => void;
   status(): { canUndo: boolean; canRedo: boolean };

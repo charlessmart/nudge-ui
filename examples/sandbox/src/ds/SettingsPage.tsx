@@ -6,7 +6,6 @@ import { Switch } from "./Switch";
 import { TextField } from "./TextField";
 import "./SettingsPage.css";
 
-/** A small product screen built only from the sandbox design system, for editing components beside real usage. */
 export function SettingsPage() {
   const [notifications, setNotifications] = useState(true);
   const [digest, setDigest] = useState(false);

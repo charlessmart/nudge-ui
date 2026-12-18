@@ -21,12 +21,10 @@ let overridesByCallsite = new Map<string, FiberProps>();
 export interface TaggedInvocation {
   meta: ComponentInvocationMeta;
   fiber: Fiber;
-  /** Distance above the inspected host fiber, for ordering against boundaries. */
   depth: number;
   root: FiberRoot | null;
 }
 
-/** Called from transformed modules before any of their JSX renders. */
 export function registerReactCallsites(metas: readonly ComponentInvocationMeta[]): void {
   for (const meta of metas) callsites.set(meta.callsiteId, meta);
   registrations += 1;
@@ -47,7 +45,6 @@ export function invocationProps(fiber: Fiber): FiberProps {
   return props;
 }
 
-/** A DOM node can point into React's alternate tree; fibers from it are swapped for their current counterparts. */
 interface TreePosition {
   root: FiberRoot | null;
   onCurrentTree: boolean;
@@ -177,7 +174,6 @@ export function canPreviewLive(root: FiberRoot | null): boolean {
 interface AuthoredValue {
   present: boolean;
   value: unknown;
-  /** The override last written, which is how a later render is told apart from the author's own. */
   applied: unknown;
 }
 
@@ -270,7 +266,6 @@ function observeCommits(): void {
   if (trackedRootsAvailable()) stopObserving = stop;
 }
 
-/** Test/runtime teardown hook. */
 export function resetTaggedCallsites(): void {
   callsites.clear();
   overridesByCallsite = new Map();

@@ -8,14 +8,12 @@ export interface LayoutModeEdit {
 const FLEX_DISPLAYS = new Set(["flex", "inline-flex"]);
 const GRID_DISPLAYS = new Set(["grid", "inline-grid"]);
 
-/** Display values that have no segment (inline, none, contents, table...) read as no mode. */
 export function layoutModeOf(display: string, flexDirection: string): LayoutMode | null {
   if (FLEX_DISPLAYS.has(display)) return flexDirection.startsWith("column") ? "column" : "row";
   if (GRID_DISPLAYS.has(display)) return "grid";
   return display === "block" ? "block" : null;
 }
 
-/** Edits that move an element to `target`, keeping an inline outer display and a reverse direction. With an unknown current state (a mixed selection) every property is written. */
 export function layoutModeEdits(
   current: { readonly display: string; readonly flexDirection: string } | null,
   target: LayoutMode,

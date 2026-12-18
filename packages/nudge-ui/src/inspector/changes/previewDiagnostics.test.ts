@@ -18,7 +18,6 @@ import { appendChanges, getActiveDraftChanges, resetDrafts, undo } from "../draf
 
 const TEST_FRAME = { logicalDocument: "test-frame", sessionId: "test-session" };
 
-/** A started preview document, standing in for a frame. */
 function testFrameDocument(): typeof TEST_FRAME {
   startPreviewDocumentSession(TEST_FRAME);
   return TEST_FRAME;
@@ -82,7 +81,6 @@ describe("preview diagnostics", () => {
 
     appendChanges([change]);
 
-    // New commits must not delete earlier diagnostics; the revision stamp rejects late publishes per key.
     expect(getAnyPreviewDiagnostic(changeKey(change))?.result).toMatchObject(result);
     expect(publishPreviewDiagnostic(attempt, changeKey(change), result)).toBe(false);
 

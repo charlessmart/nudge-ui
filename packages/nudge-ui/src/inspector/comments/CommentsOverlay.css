@@ -16,11 +16,9 @@
   font-size: var(--font-size-base);
   cursor: pointer;
   pointer-events: auto;
-  /* The pin opens to its note's size at once (size never animates); the colour eases so it does not flash from accent to surface. */
   transition: background-color 120ms ease;
 }
 
-/* A 0fr to 1fr grid track sizes the pin to exactly the width of its note. */
 .comment-pin__reveal {
   display: grid;
   grid-template-columns: 0fr;
@@ -94,7 +92,6 @@
 .comment-editor .text-input { flex: 1; min-width: 0; padding-inline: var(--space-8); }
 .comment-editor { flex-wrap: wrap; }
 
-/* The banner sits above the input row on the same surface, so the surface grows upward. */
 .comment-editor__banner {
   order: -1;
   display: flex;

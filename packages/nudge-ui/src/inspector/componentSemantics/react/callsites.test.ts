@@ -24,7 +24,6 @@ import type { ComponentInvocationMeta } from "../types.ts";
 let createRoot: typeof import("react-dom/client").createRoot;
 
 beforeAll(async () => {
-  // The capture script runs before the renderer loads, as it does in the page head.
   new Function(REACT_RENDERER_CAPTURE_SCRIPT)();
   ({ createRoot } = await import("react-dom/client"));
 });
@@ -45,7 +44,6 @@ function meta(callsiteId: string, componentName: string, componentId = `src/ui#$
 const BOX = meta("src/App.tsx:4:3", "Box", "@fixture/ds#Box");
 const BADGE = meta("src/App.tsx:5:5", "Badge");
 
-/** Identity tags arrive as ordinary props, exactly as the compiler emits them. */
 type Tagged<P> = P & { [tag: `data-${string}`]: string };
 
 const BoxImpl = (props: { children?: ReactNode }) => createElement("section", null, props.children);
@@ -104,7 +102,6 @@ describe("tagged React callsites", () => {
       props: { tone: "info" },
       mountedCount: 1,
     });
-    // Live is the default, so only a prompt-only target carries the flag.
     expect(targets[0]).not.toHaveProperty("livePreview");
     expect(targets[0]!.props).not.toHaveProperty("data-src");
     expect(targets[1]!.meta.componentId).toBe("@fixture/ds#Box");

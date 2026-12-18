@@ -159,7 +159,6 @@ function orderEvidence(entries: readonly StoredArtifact[]): ReadonlyMap<string, 
   return result;
 }
 
-/** Preserve an authored declaration id when the transform retains its position. */
 function reconciledDeclarationId(
   authored: StoredObservation | undefined,
   cssName: string,
@@ -253,7 +252,6 @@ function setLiteralToken(
   });
 }
 
-/** FNV-1a 32-bit fingerprint. */
 function fnv1a(input: string): string {
   let hash = 0x811c9dc5;
   for (let index = 0; index < input.length; index += 1) {

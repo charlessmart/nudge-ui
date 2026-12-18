@@ -12,6 +12,7 @@ import {
   getInlineTextSession,
 } from "../inline-text/inlineTextEditor.ts";
 import { CanvasElementOverlay } from "./CanvasElementOverlay.tsx";
+import { setHoveredLayer } from "../layers/layerHoverStore.ts";
 import {
   PROTOCOL_VERSION,
   type FrameIdentity,
@@ -48,9 +49,43 @@ describe("CanvasElementOverlay", () => {
     cancelInlineTextEdit();
     clearActiveDraft();
     setSelectedElement(null);
+    setHoveredLayer(null);
     unregisterCardFrame(cardId);
     host.remove();
     iframe.remove();
+  });
+
+  it("outlines the layer hovered in the panel through its frame viewport", () => {
+    const frameDocument = iframe.contentDocument!;
+    const card = frameDocument.createElement("section");
+    card.setAttribute("data-cid", "Card");
+    card.setAttribute("data-src", "/src/Card.tsx:12:3");
+    card.setAttribute("data-renderer-id", "r1");
+    frameDocument.body.append(card);
+    Object.defineProperty(iframe, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({ left: 100, top: 40, width: 300, height: 200, right: 400, bottom: 240 } as DOMRect),
+    });
+    Object.defineProperty(card, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({ left: 10, top: 10, width: 200, height: 120, right: 210, bottom: 130 } as DOMRect),
+    });
+
+    expect(host.querySelector('[data-test="canvas-hover-outline"]')).toBeNull();
+    act(() => {
+      setHoveredLayer(card);
+    });
+    const outline = host.querySelector<HTMLElement>('[data-test="canvas-hover-outline"]');
+    expect(outline).not.toBeNull();
+    expect(outline?.style.left).toBe("110px");
+    expect(outline?.style.top).toBe("50px");
+    expect(outline?.style.width).toBe("200px");
+    expect(outline?.style.height).toBe("120px");
+
+    act(() => {
+      setHoveredLayer(null);
+    });
+    expect(host.querySelector('[data-test="canvas-hover-outline"]')).toBeNull();
   });
 
   it("clears controller selection when its renderer sends Escape", () => {
@@ -406,10 +441,8 @@ describe("CanvasElementOverlay", () => {
     dispatch({ type: "element-drag-move", point: { x: 100, y: 32 } });
     dispatch({ type: "element-drag-end", point: { x: 100, y: 32 } });
 
-    // Dropping the inline preview before the renderer applies the managed rule would flash the authored 20px.
     expect(card.style.paddingTop).toBe("32px");
 
-    // The projected sheet lands in the renderer, then it acknowledges.
     const sheet = frameDocument.createElement("style");
     sheet.textContent = '[data-cid="Card"] { padding-top: 32px; }';
     frameDocument.head.append(sheet);
@@ -464,7 +497,6 @@ describe("CanvasElementOverlay", () => {
     dispatch({ type: "element-drag-move", point: { x: 100, y: 32 } });
     dispatch({ type: "element-drag-end", point: { x: 100, y: 32 } });
 
-    // The renderer still shows the authored 20px, so the inline preview must stay.
     dispatch({ type: "projection-applied", revision: 1 });
     expect(card.style.paddingTop).toBe("32px");
 
@@ -523,7 +555,6 @@ describe("CanvasElementOverlay", () => {
     dispatch({ type: "element-drag-end", point: { x: 100, y: 32 } });
     expect(card.style.paddingTop).toBe("32px");
 
-    // Undo removes the committed rule first; the held inline must follow the workspace intent.
     act(() => {
       undo();
     });
@@ -804,7 +835,6 @@ describe("CanvasElementOverlay", () => {
       spacing: { kind: "padding", property: "padding-top", side: "top" },
     });
     dispatch({ type: "element-drag-move", point: { x: 100, y: 32 }, shiftKey: true });
-    // Shift anchors on the nearest 8px step (24) and steps from there.
     expect(card.style.paddingTop).toBe("32px");
 
     dispatch({ type: "element-drag-end", point: { x: 100, y: 32 }, shiftKey: true });

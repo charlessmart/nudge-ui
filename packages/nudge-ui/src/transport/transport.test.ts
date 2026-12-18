@@ -20,7 +20,6 @@ describe("reserved routes", () => {
   });
 });
 
-// These routes are imported by browser mount components, so a Node import here breaks bundles rather than this test.
 it("stays browser-safe", () => {
   const offenders = readdirSync(transportDir)
     .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))

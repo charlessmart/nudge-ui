@@ -39,7 +39,6 @@ async function readRevision(target: string): Promise<HtmlArtifactRevision> {
   return { document: revision(document), preview: revision(preview) };
 }
 
-/** Waits for every write before rethrowing, so cleanup never races a file still being written. */
 async function settleAll(operations: ReadonlyArray<Promise<unknown>>): Promise<void> {
   const failure = (await Promise.allSettled(operations)).find((result) => result.status === "rejected");
   if (failure) throw failure.reason;
@@ -102,7 +101,7 @@ function respond(response: ServerResponse, status: number, content: string, type
   response.end(content);
 }
 
-/** Handles only the reserved artifact namespace. A false return lets the host continue. */
+/** Handles the reserved artifact namespace; false lets the host continue. */
 export async function handleHtmlArtifactRequest(
   request: IncomingMessage,
   response: ServerResponse,
@@ -188,7 +187,6 @@ export async function handleHtmlArtifactRequest(
           respond(response, 400, "Invalid document"); return true;
         }
         const expected = input.expected;
-        // One read serves the revision check, the committed document, and the preview rollback.
         const [documentBefore, previewBefore] = await Promise.all([
           readFile(join(target, "document.html")), readFile(join(target, "preview.html")),
         ]);
@@ -250,7 +248,6 @@ export async function handleHtmlArtifactRequest(
   return true;
 }
 
-/** Newest first and bounded; one unreadable artifact must not hide the rest. */
 async function listArtifacts(root: string): Promise<HtmlArtifactMetadata[]> {
   let artifacts: string;
   try {
@@ -272,7 +269,6 @@ async function listArtifacts(root: string): Promise<HtmlArtifactMetadata[]> {
       const value: unknown = JSON.parse(await readFile(join(artifacts, entry.name, "metadata.json"), "utf8"));
       return isHtmlArtifactMetadata(value) && value.id === entry.name ? value : null;
     } catch {
-      /* An artifact without readable metadata is not offered. */
       return null;
     }
   }));
@@ -287,7 +283,6 @@ interface NewArtifact {
   readonly html: string;
 }
 
-/** Creation input has no capturedAt; the host stamps it. */
 function validArtifact(value: unknown): value is NewArtifact {
   if (!isRecord(value)) return false;
   const viewport = value.viewport;

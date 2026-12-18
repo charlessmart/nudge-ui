@@ -32,7 +32,6 @@ export async function runCli(args = process.argv.slice(2), projectRoot = process
 
   const detected = detectFrameworks(projectRoot, manifest);
   const framework = options.framework ?? await selectFramework(detected);
-  // One package serves every host; the framework only picks the configuration subpath it imports.
   const command = installCommand(packageManager, `nudge-ui@${initializerVersion()}`);
   const change = planConfiguration(projectRoot, framework);
   const staticRoot = framework === "standalone" ? detectStaticRoot(projectRoot) : undefined;

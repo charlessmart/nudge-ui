@@ -5,7 +5,6 @@ function isScrollable(element: HTMLElement): boolean {
   return (overflowY === "auto" || overflowY === "scroll") && element.scrollHeight > element.clientHeight;
 }
 
-/** The closest inspector element that can consume the wheel gesture, from the event target upwards. */
 function nearestScroller(path: readonly EventTarget[]): HTMLElement | null {
   for (const node of path) {
     if (node instanceof HTMLElement && isScrollable(node)) return node;

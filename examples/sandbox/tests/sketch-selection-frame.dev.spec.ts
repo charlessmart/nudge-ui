@@ -31,13 +31,11 @@ test("a drawn rectangle shows a frame that moves, resizes and rotates it", async
   await expect(frame).toHaveCount(1);
   await expect(frame.locator('[data-test="sketch-selection-corner"]')).toHaveCount(4);
   await expect(frame.locator('[data-test="sketch-selection-rotate"]')).toHaveCount(1);
-  // Handles stay 8 screen pixels wide even though the card is scaled on the board.
   const handle = await box(frame.locator('[data-test="sketch-selection-corner"]').first());
   expect(handle.width).toBeCloseTo(8, 1);
 
   const drawn = await box(mark);
 
-  // Corners resize: the opposite corner stays put.
   const southEast = frame.locator('[data-test="sketch-selection-corner"]').nth(3);
   await page.mouse.move((await center(southEast)).x, (await center(southEast)).y);
   await expect(canvas).toHaveCSS("cursor", "nwse-resize");
@@ -49,7 +47,6 @@ test("a drawn rectangle shows a frame that moves, resizes and rotates it", async
   expect(resized.width).toBeCloseTo(drawn.width + 40, 0);
   expect(resized.height).toBeCloseTo(drawn.height + 30, 0);
 
-  // Edges drag it around and show the drag cursor.
   const border = await box(frame.locator("rect").first());
   const onEdge = { x: border.x + border.width * 0.25, y: border.y };
   await page.mouse.move(onEdge.x, onEdge.y);
@@ -63,7 +60,6 @@ test("a drawn rectangle shows a frame that moves, resizes and rotates it", async
   expect(moved.y).toBeCloseTo(resized.y + 20, 0);
   expect(moved.width).toBeCloseTo(resized.width, 0);
 
-  // The top handle rotates; Shift snaps to a right angle, which swaps the width and height.
   const pivot = await center(mark);
   const rotate = await center(frame.locator('[data-test="sketch-selection-rotate"]'));
   await page.keyboard.down("Shift");
@@ -73,7 +69,6 @@ test("a drawn rectangle shows a frame that moves, resizes and rotates it", async
   expect(rotated.width).toBeCloseTo(moved.height, 0);
   expect(rotated.height).toBeCloseTo(moved.width, 0);
 
-  // Each drag is one undo step.
   await page.keyboard.press("ControlOrMeta+z");
   const unrotated = await box(mark);
   expect(unrotated.width).toBeCloseTo(moved.width, 0);

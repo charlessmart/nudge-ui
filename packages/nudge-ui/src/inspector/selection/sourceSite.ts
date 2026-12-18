@@ -2,7 +2,6 @@ import { escapeAttrValue } from "../projection/cssEscapes.ts";
 
 const SOURCE_POSITION = /^(.+):\d+:\d+$/;
 
-/** Stable JSX instrumentation selector, shared by source and instance edits. */
 export function sourceSiteSelector(cid: string, src: string): string | null {
   if (!cid) return null;
   if (!src) return `[data-cid="${escapeAttrValue(cid)}"]`;
@@ -10,7 +9,6 @@ export function sourceSiteSelector(cid: string, src: string): string | null {
   return `[data-cid="${escapeAttrValue(cid)}"][data-src="${escapeAttrValue(src)}"]`;
 }
 
-/** Returns a moved position only when the original renders nothing and exactly one other position in the file matches. */
 export function relocateSourceSite(
   doc: Document,
   site: { readonly cid: string; readonly src: string },

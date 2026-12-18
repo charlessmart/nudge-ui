@@ -7,7 +7,6 @@ import { NudgeLogoIcon } from "./NudgeLogoIcon.tsx";
 
 const CLOSED_ROOT_ID = "nudge-ui-closed-root";
 
-/** The plain page keeps one Nudge button, in the same style as the collapsed panel. */
 export function mountClosedNudge(): void {
   if (document.getElementById(CLOSED_ROOT_ID)) return;
   const host = document.createElement("div");

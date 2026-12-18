@@ -32,7 +32,6 @@ describe("token inventory contract", () => {
     const definition = snapshot.definitions[0]!;
     expect(definition).toMatchObject({ cssName: "--color-surface", name: "--color-surface" });
     expect(definition.declarations).toHaveLength(1);
-    // id = artifact identity + cssName + source(artifact:line) + context + local order
     expect(definition.declarations[0]!.id).toBe(
       `vite\u0000src/theme.css\u0000authored\u0000--color-surface\u0000src/theme.css:2\u0000{"selector":":root"}\u00000`,
     );

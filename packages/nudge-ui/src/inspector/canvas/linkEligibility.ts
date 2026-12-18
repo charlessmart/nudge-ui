@@ -30,7 +30,6 @@ export function isEligibleNavigation(
   return isEligibleLink(anchor);
 }
 
-/** Hover previews only offer routes that would actually change the frame's page. */
 export function isLinkPreviewTarget(anchor: HTMLAnchorElement): boolean {
   return isEligibleLink(anchor) && hasDifferentRoute(anchor);
 }

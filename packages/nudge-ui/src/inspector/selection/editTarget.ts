@@ -1,4 +1,3 @@
-/** Deliberately just the DOM nodes receiving a declaration; source metadata stays in the selection module. */
 export type EditTarget = HTMLElement | readonly HTMLElement[];
 
 function isElementList(target: EditTarget): target is readonly HTMLElement[] {

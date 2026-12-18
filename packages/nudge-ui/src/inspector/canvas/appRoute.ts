@@ -8,7 +8,6 @@ export type ResolvedFrameUrl =
   | { readonly href: string; readonly error: null }
   | { readonly href: null; readonly error: string };
 
-/** Resolves a user-entered frame URL against the app's same-origin route rules. */
 export function resolveFrameUrl(value: string, origin: string): ResolvedFrameUrl {
   const trimmed = value.trim();
   if (!trimmed) return { href: null, error: "Enter a route or URL." };

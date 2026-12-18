@@ -46,7 +46,6 @@ describe("RollingText", () => {
   it("lines slots up from the end when the text grows or shrinks", () => {
     render("1×");
     render("0.9×");
-    // The "1" slot rolls to "9"; the new "0" and "." slots appear in place without rolling.
     expect(rollingIn().map((glyph) => glyph.textContent)).toEqual(["9"]);
     expect(rollingOut().map((glyph) => glyph.textContent)).toEqual(["1"]);
   });

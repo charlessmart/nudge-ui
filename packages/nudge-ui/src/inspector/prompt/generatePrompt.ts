@@ -34,7 +34,6 @@ export interface FrameworkHints {
 
 export const EMPTY_SENTINEL = "There are no changes to export yet. Make a change in the Nudge UI inspector first.";
 
-/** The ways a prompt can point at an element, best first: a location or id finds the code directly, copy and labels are searchable, props and DOM paths are the weakest guides. */
 const INDICATOR_RANK = ["source", "elementId", "text", "ariaLabel", "props", "domPath"] as const;
 type Indicator = (typeof INDICATOR_RANK)[number];
 
@@ -47,7 +46,6 @@ interface TargetFacts {
   domPath?: string;
 }
 
-/** More than two pointers makes the prompt read like a dump; two are enough to find the right element. */
 const MAX_INDICATORS = 2;
 
 const INDICATOR_PHRASES = {
@@ -59,7 +57,6 @@ const INDICATOR_PHRASES = {
   domPath: (value: string) => `located at ${value}`,
 } satisfies Record<Indicator, (value: string) => string>;
 
-/** `one` edits a single rendered item; `all` edits every item rendered from the same source location. */
 type GroupScope = "default" | "one" | "all";
 
 interface ElementGroup {
@@ -74,7 +71,6 @@ interface ElementGroup {
   changes: ElementChangeRecord[];
 }
 
-/** Everything the prompt says about one target; the heading is written last, once all facts are merged. */
 interface PromptGroup {
   noun: string;
   scope: GroupScope;
@@ -99,7 +95,6 @@ const ELEMENT_NOUNS = new Map<string, string>([
   ["textarea", "text area"], ["select", "dropdown"], ["form", "form"], ["nav", "navigation"], ["section", "section"],
 ]);
 
-/** Nouns describe the observed tag, without guessing its role in the page. */
 function nounFor(tag: string | undefined): string {
   const normalized = tag ? normalizeRuntimeTag(tag) : "";
   if (!normalized) return "element";
@@ -133,7 +128,6 @@ function evidenceFacts(evidence: EvidenceFields, source: string | null = null): 
   return facts;
 }
 
-/** The first group to mention a fact keeps it, so later contributors cannot reword the target. */
 function addFacts(into: TargetFacts, from: TargetFacts): void {
   for (const kind of INDICATOR_RANK) {
     const value = from[kind];
@@ -145,7 +139,6 @@ function topIndicators(facts: TargetFacts, omit: readonly Indicator[] = [], limi
   return INDICATOR_RANK.filter((kind) => facts[kind] !== undefined && !omit.includes(kind)).slice(0, limit);
 }
 
-/** Indicators that only locate the code cannot tell identical outputs apart, so a bare source location falls back to the render position. */
 function targetDetails(facts: TargetFacts, ordinal?: number): string[] {
   const kinds = topIndicators(facts);
   const details = kinds.map((kind) => INDICATOR_PHRASES[kind](facts[kind]!));
@@ -171,7 +164,6 @@ function groupHeading(group: PromptGroup): string {
   return `The ${[noun, ...details].join(" ")}:`;
 }
 
-/** Runtime IDs identify one DOM element; authored sites can render several items. */
 function elementPromptKey(
   cid: string,
   src: string,
@@ -188,7 +180,6 @@ function refPromptKey(ref: RenderedInstanceRef): string {
   return elementPromptKey(ref.sourceSite.cid, ref.sourceSite.src, "rendered-instance", ref.locator);
 }
 
-/** Plain paragraphs, not a document: the prompt is read in a text box and spoken in the user's voice. */
 const REACT_NATIVE_FRAMEWORK = "React Native";
 
 /** The inspector reads react-native-web's CSS output; the source is React Native styles, which have no cascade or units. */
@@ -259,7 +250,6 @@ function elementChangeLine(rec: ElementChangeRecord): string {
   } else if (rec.oldToken && rec.rawValue !== undefined) {
     change = `change ${rec.property} from the ${rec.oldToken.name} token to ${rec.rawValue}`;
   } else if (rec.newToken || rec.rawValue !== undefined) {
-    // Adapter token names are not always custom-property names, so emit the literal the stylesheet wrote.
     const after = rec.newToken ? tokenReference(rec.newToken) : rec.rawValue;
     change = rec.oldRawValue !== undefined
       ? `change ${rec.property} from ${rec.oldRawValue} to ${after}`
@@ -277,7 +267,6 @@ function sourceIntentLine(rec: ElementChangeRecord): string | null {
   return `  In the code this is written as ${rec.sourceProperty}${authored}. I previewed it using ${rec.property}.`;
 }
 
-/** States what the token is in the dialect's own source, without claiming that is how this element is styled. */
 function dialectSourceLine(rec: ElementChangeRecord): string | null {
   if (!rec.newToken) return null;
   const dialect = stylingDialect(rec.newToken.adapter);
@@ -343,7 +332,6 @@ function elementEvidence(group: ElementGroup): EvidenceFields {
   return group.runtimeEvidence ?? group.sourceEvidence ?? group.instanceOverride?.target.locator ?? {};
 }
 
-/** Combine identical final requests for individually selected elements. */
 function selectedStyleGroupKey(group: ElementGroup): string {
   const requests = group.changes.map((change) => JSON.stringify(elementChangeLines(change))).sort();
   return JSON.stringify(["selected-styles", requests]);
@@ -359,7 +347,6 @@ function selectedItemLine(group: ElementGroup, sourceLocation: string | null, sh
   return `  - ${details}${invocation ? ` (component used at ${invocation.callsiteId})` : ""}`;
 }
 
-/** Precision follows each element's identity origin, not the framework hint; hosts that declare nothing are exact everywhere. */
 function hasExactAuthoredCoordinates(
   policy: SourceCoordinatePolicy | null,
   cid: string | undefined,
@@ -386,7 +373,6 @@ function isAuthoredSource(src: string): boolean {
   return src !== "" && !isRuntimeGeneratedSource(src) && !isWrapperSource(src);
 }
 
-/** What each wrap in this prompt is called: "the new wrapper" when there is one, numbered when there are several. */
 type WrapNames = ReadonlyMap<string, string>;
 
 const UNKNOWN_WRAPPER = "the new wrapper";
@@ -413,7 +399,6 @@ function refDescription(ref: RenderedInstanceRef, names: WrapNames = new Map()):
     ?? `the ${[nounFor(ref.locator.tagName), ...targetDetails(refFacts(ref), ref.locator.occurrence)].join(" ")}`;
 }
 
-/** Names a parent by its component when the source is known, since its rendered copy is rarely a useful pointer. A parent that renders an invocation's children is edited at that callsite, not where its own JSX is defined. */
 function containerDescription(ref: RenderedInstanceRef, childrenOf?: InvocationRef, names: WrapNames = new Map()): string {
   const wrapper = wrapperName(ref, names);
   if (wrapper) return wrapper;
@@ -427,7 +412,6 @@ function siteFile(site: string | undefined): string | null {
   return site && isAuthoredSource(site) ? SITE_PATTERN.exec(site)?.[1] ?? null : null;
 }
 
-/** An element written in the same file as the wrap's parent is named by its line; the parent's location gives the file. */
 function wrappedElementDescription(element: WrappedElement, contextFile: string | null, names: WrapNames): string {
   const wrapper = wrapperName(element.target, names);
   if (wrapper) return wrapper;
@@ -436,7 +420,6 @@ function wrappedElementDescription(element: WrappedElement, contextFile: string 
   return `the <${element.name}> at ${site[1] === contextFile ? `line ${site[2]}` : element.site}`;
 }
 
-/** The parent as the agent finds it in source; the wrapper's own markup is left to the agent and the project's components. */
 function wrapParentDescription(change: StructuralWrap, names: WrapNames): string {
   const wrapper = wrapperName(change.parent, names);
   if (wrapper) return wrapper;
@@ -464,7 +447,6 @@ const SHORTHANDS: readonly (readonly [string, readonly string[]])[] = [
   ["margin", ["margin-top", "margin-right", "margin-bottom", "margin-left"]],
 ];
 
-/** Longhands the editors write are folded into their shorthand, in the first longhand's place, when all ask for one value. */
 function foldDeclarations(declarations: ReadonlyMap<string, string>): [string, string][] {
   let entries = [...declarations];
   for (const [shorthand, longhands] of SHORTHANDS) {
@@ -480,7 +462,6 @@ function foldDeclarations(declarations: ReadonlyMap<string, string>): [string, s
   return entries;
 }
 
-/** A wrapper has no source yet, so its styles are stated as the values it should end up with. */
 function wrapperStyleLines(name: string, records: readonly ElementChangeRecord[]): string[] {
   const byState = new Map<NonNullable<ElementChangeRecord["state"]>, Map<string, string>>();
   const notes: string[] = [];
@@ -503,7 +484,6 @@ function wrapperStyleLines(name: string, records: readonly ElementChangeRecord[]
   return [...lines, ...notes];
 }
 
-/** Compare durable rendered-instance identity without child-text evidence. */
 function structuralParentIdentityKey(ref: RenderedInstanceRef): string {
   const { sourceSite, locator } = ref;
   return JSON.stringify([
@@ -515,7 +495,6 @@ function structuralParentIdentityKey(ref: RenderedInstanceRef): string {
   ]);
 }
 
-/** The group heading already names the moved or removed element, so each line refers to it as "it". */
 function structuralChangeLine(change: Exclude<StructuralChange, StructuralWrap>, names: WrapNames): string {
   if (change.kind === "unwrap") {
     const count = change.children.length;
@@ -554,12 +533,10 @@ function renderedInstanceKey(ref: RenderedInstanceRef): string {
   ]);
 }
 
-/** Export final intent, not the gesture history required to replay the preview. */
 function canonicalizeStructuralChanges(changes: readonly StructuralChange[]): StructuralChange[] {
   const historyByTarget = new Map<string, { changes: StructuralChange[]; lastIndex: number }>();
 
   changes.forEach((change, index) => {
-    // A wrap creates its wrapper, so it has no earlier history to collapse.
     const targetKey = change.kind === "wrap" ? JSON.stringify(["wrap", change.id]) : renderedInstanceKey(change.target);
     const history = historyByTarget.get(targetKey) ?? { changes: [], lastIndex: index };
     history.changes.push(change);
@@ -589,7 +566,6 @@ function canonicalizeStructuralChanges(changes: readonly StructuralChange[]): St
       && first.presentation.fromIndex === latest.presentation.toIndex;
     if (returnedToStart) continue;
 
-    // Keep the first source context so the prompt describes the authored move, not the drag history.
     if (first && first !== latest && latest.kind === "move") {
       canonical.push({
         ...latest,
@@ -607,7 +583,6 @@ function canonicalizeStructuralChanges(changes: readonly StructuralChange[]): St
   return canonical;
 }
 
-/** Counts the exported intents, not the raw gesture history. */
 export function countPromptChanges(changes: readonly ChangeRecord[], structuralChanges: readonly StructuralChange[] = []): number {
   return canonicalizeChanges([...changes]).length + canonicalizeStructuralChanges(structuralChanges).length;
 }
@@ -628,7 +603,6 @@ export function generatePrompt(
   const textChanges = deduplicated.filter(isTextContentChange);
   const wraps = structuralIntent.filter((change): change is StructuralWrap => change.kind === "wrap");
   const wrapNames = wrapNamesFor(wraps);
-  // A wrapper's styles belong to the wrap that creates it; styles for a wrapper no longer in the draft stay ordinary.
   const wrapperStyles = new Map<string, ElementChangeRecord[]>();
   const elementChanges = deduplicated.filter(isElementChange).filter((change) => {
     const wrapId = wrapIdOfStyleChange(change);
@@ -654,7 +628,6 @@ export function generatePrompt(
     if (tag) group.noun = nounFor(tag);
     return group;
   }
-  /** A group that already has a scope keeps it; later contributors only fill in the default. */
   function scopeGroup(group: PromptGroup, scope: GroupScope): void {
     if (group.scope === "default") group.scope = scope;
   }
@@ -767,7 +740,6 @@ export function generatePrompt(
     }
     const ref = change.target;
     const wrapId = wrapIdOfRef(ref);
-    // "It" in a line under a wrap's heading is that wrapper.
     if (wrapId !== null && wrapNames.has(wrapId)) {
       groupFor(wrapGroupKey(wrapId)).lines.push(structuralChangeLine(change, wrapNames));
       continue;

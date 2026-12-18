@@ -23,13 +23,12 @@ describe("NEXT_PHASE production-build guard", () => {
 
   it("skips every transform during phase-production-build (ADR-0002)", () => {
     process.env.NEXT_PHASE = "phase-production-build";
-    // The loader refuses to transform during a production build even under NODE_ENV=development.
     expect(
       transform('"use client";\nexport function A() { return <div/>; }\n', `${ROOT}/src/A.tsx`),
     ).toBeNull();
     expect(
       instrumentRootLayout('export default function L(){return <html><body></body></html>;}'),
-    ).not.toBeNull(); // The pure helper stays pure; the entry-level guard covers the pipeline
+    ).not.toBeNull();
   });
 
   it("transforms when the phase is the development server", () => {
@@ -70,7 +69,6 @@ describe("transformNextModuleSource — identity injection", () => {
     );
 
     expect(result).not.toBeNull();
-    // `data-cid` matches the Vite Adapter's component-name semantics; `data-src` is project-relative with 1-indexed columns.
     expect(result!.code).toContain('data-cid="Card"');
     expect(result!.code).toContain('data-src="src/app/Card.tsx:2:11"');
     expect(result!.map).not.toBeNull();
@@ -110,7 +108,6 @@ describe("transformNextModuleSource — client-component policy", () => {
     expect(result!.clientComponent).toBe(true);
     expect(result!.code).toContain(NEXT_COMPONENT_RUNTIME_MODULE);
     expect(result!.code).toContain("__nudgeUiInstrumentComponent(");
-    // Host elements are attributed but never wrapped.
     expect(result!.code).toContain('data-cid="Button"');
   });
 
@@ -129,7 +126,6 @@ describe("transformNextModuleSource — client-component policy", () => {
   it("keeps the use client directive in prologue position when injecting the runtime import", () => {
     const result = transform(CLIENT_BUTTON, `${ROOT}/src/Button.tsx`);
 
-    // SWC rejects a module whose first statement is not the directive.
     expect(result!.code.trimStart().startsWith('"use client";')).toBe(true);
     expect(
       result!.code.indexOf('"use client"'),
@@ -160,7 +156,6 @@ describe("transformNextModuleSource — client-component policy", () => {
   });
 
   it("does not treat app/pages/** as Pages Router (stays server-side)", () => {
-    // An App Router route under a same-named directory stays a server component; wrapping breaks the RSC graph.
     const result = transform(
       "export default function Card() { return <p>card</p>; }\n",
       `${ROOT}/app/pages/Card.tsx`,
@@ -223,7 +218,6 @@ describe("instrumentRootLayout", () => {
     const mountExpression = "{__NudgeUiCreateElement(__NudgeUiMountElement)}";
     const mountIndex = result!.code.indexOf(mountExpression);
     expect(mountIndex).toBeGreaterThan(result!.code.indexOf("<body"));
-    // Mounting inside <body> before its closing tag lets Next evaluate the bootstrap from the initial document.
     expect(mountIndex).toBeLessThan(result!.code.lastIndexOf("</body>"));
     expect(result!.code.indexOf(mountExpression, mountIndex + 1)).toBe(-1);
   });
@@ -288,7 +282,6 @@ describe("instrumentRootLayout", () => {
     const first = transform(source, LAYOUT_ID)!;
     const second = transform(first.code, LAYOUT_ID);
 
-    // The mount container is invisible to the identity pass and the layout marker blocks re-insertion.
     expect(second).toBeNull();
 
     expect(instrumentRootLayout(first.code)).toBeNull();

@@ -28,7 +28,6 @@ interface CommitObserver {
   /** Each root with the renderer that committed it; -1 for a root found from the DOM before any commit. */
   readonly roots: Map<FiberRoot, number>;
   readonly listeners: Set<(root: FiberRoot) => void>;
-  /** Counts commits, so callers can tell whether a mounted tree may have changed. */
   generation: number;
 }
 
@@ -38,7 +37,7 @@ function hook(): ReactDevtoolsHook | null {
   return typeof value === "object" && value !== null ? value : null;
 }
 
-/** A fiber must only be edited by its own renderer: a known owner without the toolkit (a production build) answers null rather than borrowing another copy's; an unknown owner resolves only when exactly one capable renderer exists. */
+/** Edit a fiber only through its own renderer; an unknown owner resolves only when exactly one capable renderer exists. */
 export function propEditingRenderer(root?: FiberRoot): ReactRendererInternals | null {
   const renderers = hook()?.renderers;
   if (!(renderers instanceof Map)) return null;
@@ -51,7 +50,6 @@ export function propEditingRenderer(root?: FiberRoot): ReactRendererInternals | 
   return capable.length === 1 ? capable[0]! : null;
 }
 
-/** Observes commits through the hook once per realm; roots are recorded so the runtime can walk mounted trees without a DOM query. */
 function commitObserver(): CommitObserver | null {
   const target = hook();
   if (!target) return null;
@@ -76,7 +74,6 @@ export function commitGeneration(): number | null {
   return commitObserver()?.generation ?? null;
 }
 
-/** True once commits are observable, which needs a hook on the page. */
 export function trackedRootsAvailable(): boolean {
   return commitObserver() !== null;
 }
@@ -85,7 +82,6 @@ export function trackedRoots(): FiberRoot[] {
   return [...(commitObserver()?.roots.keys() ?? [])];
 }
 
-/** Records a root found from the DOM, for trees that committed before observation began. */
 export function rememberRoot(root: FiberRoot): void {
   const observer = commitObserver();
   if (observer && !observer.roots.has(root)) observer.roots.set(root, -1);

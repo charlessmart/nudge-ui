@@ -6,7 +6,6 @@ export const SPACING_SIDES: StringArrayMap = {
   inset: ["top", "right", "bottom", "left"],
 };
 
-/** CSS `gap` shorthand order: row gap, then column gap. */
 export const GAP_AXES: StringArrayMap = {
   gap: ["row-gap", "column-gap"],
 };
@@ -20,7 +19,6 @@ export const BORDER_RADIUS_CORNERS: StringArrayMap = {
   ],
 };
 
-/** Writing facts the integration reads from the selected element's computed style. */
 export interface Directionality {
   direction: string;
   writingMode: string;
@@ -42,7 +40,6 @@ export function expandTwoValueShorthand<T>(values: readonly T[]): [T, T] | null 
   return values.length === 1 ? [values[0]!, values[0]!] : [values[0]!, values[1]!];
 }
 
-/** Maps logical margin/padding/inset properties to physical sides; null for non-logical properties. */
 export function logicalPhysicalSides(property: string, directionality?: Directionality): string[] | null {
   const match = /^(margin|padding|inset)-(inline|block)(?:-(start|end))?$/.exec(property.toLowerCase());
   if (!match) return null;

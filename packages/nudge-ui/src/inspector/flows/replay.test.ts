@@ -2,12 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FLOW_REPLAYING_GLOBAL, closestNames, locate, missingTargetMessage, replayFlowSteps, waitForAppReady } from "./replay.ts";
 
-// jsdom lays nothing out, so every element would count as hidden.
 Element.prototype.getClientRects = function getClientRects(this: Element) {
   return (this as HTMLElement).hidden ? [] as unknown as DOMRectList : [{}] as unknown as DOMRectList;
 };
 
-// jsdom has no CSS namespace.
 vi.stubGlobal("CSS", { escape: (value: string) => value });
 
 beforeEach(() => { document.body.innerHTML = ""; });
@@ -101,7 +99,6 @@ describe("replayFlowSteps", () => {
   });
 
   it("does not start a step's deadline until the page has rendered", async () => {
-    // The app is still booting: the button arrives later than the step's whole budget.
     window.setTimeout(() => { document.body.insertAdjacentHTML("beforeend", "<p>Loading</p>"); }, 100);
     window.setTimeout(() => { document.body.insertAdjacentHTML("beforeend", "<button>Go</button>"); }, 200);
     const result = await replayFlowSteps(window, [{ click: { role: "button", name: "Go" } }], 50);

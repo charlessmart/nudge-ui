@@ -2,7 +2,6 @@ import { DRAG_CURSOR, DRAG_CURSOR_HOTSPOT, DRAG_CURSOR_SIZE, DRAG_CURSOR_URL } f
 
 export const DRAG_CURSOR_STYLES = `:host { --nudge-drag-cursor: ${DRAG_CURSOR}; }`;
 
-/** Shows the same cursor at a fixed viewport point while the native cursor is locked. */
 export function showLockedDragCursor(doc: Document, point: { x: number; y: number }): { remove: () => void; setOffset: (dx: number, dy?: number) => void } {
   const cursor = doc.createElement("img");
   cursor.src = DRAG_CURSOR_URL;

@@ -4,11 +4,7 @@ import { getRegisteredFrames, subscribeFrameRegistry } from "./projection.ts";
 const SHEET_ROOT = "[data-nudge-ui-component-sheet]";
 const MIRRORED = "data-nudge-ui-mirrored";
 
-/**
- * Themes usually live on the application's `<html>` and `<body>` (`.dark`, `data-theme`, a design system's colour
- * scheme class), which a component sheet never runs the application code to set. Sheets copy those attributes from
- * a live application frame and follow them as the application changes theme.
- */
+/** Mirrors app-owned html/body theme attributes from a live frame into component sheets and follows theme changes. */
 export function mirrorAppRootIntoSheets(): () => void {
   let observer: MutationObserver | null = null;
   const loadListeners = new Map<CanvasFrame, () => void>();
@@ -20,7 +16,6 @@ export function mirrorAppRootIntoSheets(): () => void {
     const frames = [...getRegisteredFrames().values()];
     for (const frame of frames) {
       if (loadListeners.has(frame) || !(frame instanceof EventTarget)) continue;
-      // A reloaded sheet (HMR or contract change) starts without the copied attributes.
       const listener = (): void => sync();
       frame.addEventListener("load", listener);
       loadListeners.set(frame, listener);
@@ -50,7 +45,6 @@ export function mirrorAppRootIntoSheets(): () => void {
   };
 }
 
-/** Copies application-owned attributes; Nudge's own markers and inline styles stay with each document. */
 export function copyRootAttributes(from: Element, to: Element): void {
   const previous = new Set((to.getAttribute(MIRRORED) ?? "").split(" ").filter(Boolean));
   const copied: string[] = [];
@@ -60,7 +54,6 @@ export function copyRootAttributes(from: Element, to: Element): void {
     copied.push(name);
     previous.delete(name);
   }
-  // An attribute the application removed (switching back to light) must leave the sheet too.
   for (const name of previous) to.removeAttribute(name);
   to.setAttribute(MIRRORED, copied.join(" "));
 }

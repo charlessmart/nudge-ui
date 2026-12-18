@@ -128,7 +128,6 @@ export function LayoutComboField(props: LayoutComboFieldProps): ReactElement {
         pendingProjectionRef.current = null;
       }
 
-      // The same target keeps the user's draft; a new target always starts from its own value.
       if (!targetChanged && dirty) return;
       setCurrentValue(meaningfulLayoutValue(el, property));
     } catch {}

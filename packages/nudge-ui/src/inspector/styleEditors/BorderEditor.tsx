@@ -340,7 +340,6 @@ interface BorderStyleSettingsMenuProps {
   domElement: HTMLElement;
   selection?: StyleSelection | null;
   dataTest?: string;
-  /** Returns false when the style was not written. */
   onSelectStyle: (property: string, style: string) => boolean;
 }
 

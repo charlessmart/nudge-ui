@@ -1,6 +1,6 @@
 import type { ElementChangeRecord } from "../changes/types.ts";
 
-/** Says where an inline value lives in source, so the agent edits the `style` prop rather than adding CSS (ADR-0053). */
+/** Names where an inline value lives in source so the agent edits the `style` prop rather than adding CSS. */
 export function inlineSourceNote(rec: ElementChangeRecord): string | null {
   const inline = rec.inlineSource;
   if (!inline) return null;

@@ -25,7 +25,6 @@ import { IconTextBoxNormal, IconTextBoxTrim, IconUpright } from "./TypographyIco
 import { readTextWrap, TEXT_WRAP_CHOICES, textWrapDeclarations, type StyleReader, type TextWrap } from "./textWrap.ts";
 
 const SEGMENT_ICON = { size: 16, stroke: 1.8, "aria-hidden": true } as const;
-// `oblique` has no segment of its own; a page that sets it shows neither selected.
 const FONT_STYLE_OPTIONS: TextSegmentOption[] = [
   { value: "normal", label: "Regular", icon: <IconUpright /> },
   { value: "italic", label: "Italic", icon: <IconItalic {...SEGMENT_ICON} /> },
@@ -56,16 +55,13 @@ export interface TypographyOptionsProps {
   editTarget: EditTarget;
   selection?: StyleSelection | null;
   tokenRows: readonly ResolvedProperty[];
-  /** Advances when the element's styles are resolved again, so an open menu follows an undo or another field's write. */
   revision: number;
 }
 
-/** `text-box` is new; a browser without it gets a disabled control rather than an edit that paints nothing. */
 function supportsTextBox(): boolean {
   return typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("text-box", TEXT_BOX_TRIM);
 }
 
-/** The text settings used less often than the fields in the section: style, decoration, case, trim, wrapping and truncation. */
 export function TypographyOptions(props: TypographyOptionsProps): ReactElement {
   const { domElement, editTarget, selection, tokenRows, revision } = props;
   const [open, setOpen] = useState(false);
@@ -176,14 +172,10 @@ export function TypographyOptions(props: TypographyOptionsProps): ReactElement {
 interface StyleSelectFieldProps {
   label: string;
   dataTest: string;
-  /** The properties the field writes; an inline style on any of them blocks it. */
   properties: readonly string[];
-  /** The property whose @media or @supports context the field shows, when it has one. */
   atRuleProperty?: string;
-  /** Reads the current choice from the element's styles. */
   read: (style: StyleReader) => string;
   options: (current: string) => SelectOption[];
-  /** The declarations that move from the current choice to the next; none means nothing to write. */
   declarations: (current: string, next: string) => StyleDeclaration[];
   editMetadata?: StyleEditMetadata;
   domElement: HTMLElement;
@@ -192,7 +184,6 @@ interface StyleSelectFieldProps {
   revision: number;
 }
 
-/** A choice read from several style properties and written as the declarations that reach it, such as wrapping or truncation. */
 function StyleSelectField(props: StyleSelectFieldProps): ReactElement {
   const { label, dataTest, properties, atRuleProperty, read, options, declarations, editMetadata, domElement: el, editTarget, selection, revision } = props;
   const blockedBy = inlineBlockedBy(selection?.domElements ?? [el], ...properties);
@@ -230,7 +221,6 @@ function StyleSelectField(props: StyleSelectFieldProps): ReactElement {
   );
 }
 
-/** A label on the left and its control on the right; not a `<label>`, which would press the first segment when its text is clicked. */
 function OptionRow({ label, children }: { label: string; children: ReactNode }): ReactElement {
   return (
     <div className="typography__option-row" role="group" aria-label={label}>

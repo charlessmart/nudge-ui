@@ -45,7 +45,6 @@ test.describe("Canvas durable session", () => {
     await setInput(page, "padding-top", "32px");
     await expect.poll(() => managedSheetText(page)).toContain("padding-top: 32px;");
 
-    // The clear action is available as soon as the first edit is committed.
     await expect(page.locator('[data-test="clear-session"]')).toBeVisible();
     await expect(page.locator('[data-test="changes-log"]')).toBeVisible();
 
@@ -176,7 +175,6 @@ test.describe("Canvas durable session", () => {
       els.map((el) => getComputedStyle(el).fontSize));
     await expect.poll(fontSize).toEqual(["18px", "18px", "24px", "18px", "18px", "18px"]);
 
-    // A host refresh restores canonical refs, resolves the third item again, and derives a new local marker rather than persisting a DOM node id.
     await page.reload();
     await waitForInspector(page);
     await expect.poll(fontSize).toEqual(["18px", "18px", "24px", "18px", "18px", "18px"]);

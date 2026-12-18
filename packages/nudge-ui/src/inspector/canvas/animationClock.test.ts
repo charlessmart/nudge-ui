@@ -7,7 +7,6 @@ interface FakeWindow {
   __nudgeUiAnimationClock?: AnimationClock;
 }
 
-/** A window whose real clock and frames the test drives by hand. */
 function fakeWindow(): { win: FakeWindow; advance: (ms: number) => void; frame: () => void } {
   let real = 1_000;
   const callbacks: FrameRequestCallback[] = [];
@@ -52,7 +51,6 @@ describe("animation clock", () => {
 
     clock.setRate(1);
     advance(100);
-    // Monotonic: the 300ms it fell behind is kept, rather than jumping every animation forward.
     expect(win.performance.now()).toBe(1_200);
   });
 
@@ -78,7 +76,6 @@ describe("animation clock", () => {
 
   it("runs as a self-contained head script", () => {
     const { win, advance } = fakeWindow();
-    // Evaluated as hosts inline it into `<head>`, with no module around it.
     new Function("window", ANIMATION_CLOCK_SCRIPT)(win);
     win.__nudgeUiAnimationClock!.setRate(0.5);
     advance(100);

@@ -19,19 +19,16 @@ import {
   type MountHandle,
 } from "./_testUtils.ts";
 
-/** Opens a width or height chevron and picks one of its "Add ..." items. */
 function addSizeSetting(host: HTMLElement, dimension: "width" | "height", setting: string): void {
   act(() => (host.querySelector(`[data-test="layout-size-${dimension}-options"]`) as HTMLButtonElement).click());
   act(() => (document.body.querySelector(`[data-test="layout-size-add-${setting}"]`) as HTMLElement).click());
 }
 
-/** The open size menu as "label" or "label (disabled)". */
 function sizeMenuItems(): string[] {
   return [...document.body.querySelectorAll('[data-test^="layout-size-add-"]')]
     .map((item) => `${item.textContent}${item.hasAttribute("data-disabled") ? " (disabled)" : ""}`);
 }
 
-/** A selection of two elements, which the size controls keep separate from the primary element's own values. */
 function makeMultiSelection(primary: SelectedElement, other: SelectedElement): StyleSelection {
   return {
     primary,
@@ -78,7 +75,6 @@ describe("LayoutSection", () => {
     expect(columnGap).toBeTruthy();
     expect(handle.host.querySelector('[data-test="layout-spacing-icon-column-gap"]')).toBeTruthy();
 
-    // The gap suggestions hug their labels rather than opening the default wide menu.
     const gapInput = handle.host.querySelector('[data-test="layout-combo-input-column-gap"]') as HTMLInputElement;
     act(() => gapInput.focus());
     expect(document.body.querySelector(".popover-listbox__popup--fit")).toBeTruthy();
@@ -133,7 +129,6 @@ describe("LayoutSection", () => {
     expect(handle.host.querySelector('[data-test="layout-spacing-icon-row-gap"]')).toBeTruthy();
     expect(handle.host.querySelector('[data-test="layout-spacing-icon-column-gap"]')).toBeFalsy();
 
-    // In a column layout the top-middle cell is justify-content: flex-start + align-items: center.
     act(() => {
       (handle.host.querySelector('[data-test="layout-align-center-flex-start"]') as HTMLButtonElement).click();
     });
@@ -169,7 +164,6 @@ describe("LayoutSection", () => {
     expect(glyph.dataset.axis).toBe("row");
     expect(glyph.style.flexDirection).toBe("row");
     expect(glyph.style.alignItems).toBe("center");
-    // Middle row, right column.
     expect(glyph.style.gridRow).toBe("2");
     expect(glyph.style.gridColumn).toBe("3");
     expect([...glyph.children].map((bar) => (bar as HTMLElement).style.height)).toEqual(["8px", "16px", "12px"]);
@@ -185,7 +179,6 @@ describe("LayoutSection", () => {
     expect(glyph.dataset.axis).toBe("column");
     expect(glyph.style.flexDirection).toBe("column-reverse");
     expect(glyph.style.alignItems).toBe("flex-end");
-    // Reversed, the start of the main axis is the bottom; the end of the cross axis is the right.
     expect(glyph.style.gridRow).toBe("3");
     expect(glyph.style.gridColumn).toBe("3");
     expect([...glyph.children].map((bar) => (bar as HTMLElement).style.width)).toEqual(["8px", "16px", "12px"]);
@@ -251,7 +244,6 @@ describe("LayoutSection", () => {
     act(() => (document.body.querySelector('[data-test="layout-size-add-min-width"]') as HTMLElement).click());
     expect(handle.host.querySelector('[data-test="layout-size-min-width"]')).toBeTruthy();
 
-    // The limits stay in the menu, dimmed once shown.
     const widthChevron = handle.host.querySelector('[data-test="layout-size-width-options"]') as HTMLButtonElement;
     act(() => widthChevron.click());
     expect(sizeMenuItems()).toEqual(["Add min width (disabled)", "Add max width"]);
@@ -267,7 +259,6 @@ describe("LayoutSection", () => {
     for (const property of ["width", "height", "min-width", "min-height", "max-width", "max-height"]) {
       expect(handle.host.querySelector(`[data-test="layout-size-${property}"]`)).toBeTruthy();
     }
-    // The chevrons always stay, with every limit dimmed once it is shown.
     act(() => widthChevron.click());
     expect(sizeMenuItems()).toEqual(["Add min width (disabled)", "Add max width (disabled)"]);
     act(() => widthChevron.click());
@@ -292,7 +283,6 @@ describe("LayoutSection", () => {
     expect(sizeMenuItems()).toEqual(["Add min width", "Add max width"]);
     act(() => (document.body.querySelector('[data-test="layout-size-add-max-width"]') as HTMLElement).click());
 
-    // A field that was added but never set has nothing to undo, so nothing is written.
     act(() => (handle.host.querySelector('[data-test="layout-size-remove-max-height"]') as HTMLButtonElement).click());
     expect(sheetText()).not.toContain("max-height");
     expect(handle.host.querySelector('[data-test="layout-size-max-height"]')).toBeFalsy();
@@ -340,7 +330,6 @@ describe("LayoutSection", () => {
       expect(svg?.getAttribute("stroke-width")).toBe("var(--icon-stroke-width)");
       return [...svg!.querySelectorAll("path")].map((path) => path.getAttribute("d")).join("|");
     });
-    // Every icon is different.
     expect(new Set(icons).size).toBe(4);
   });
 
@@ -353,7 +342,6 @@ describe("LayoutSection", () => {
     expect(handle.host.querySelector('[data-test="layout-size-min-height"]')).toBeTruthy();
     expect(handle.host.querySelector('[data-test="layout-size-min-width"]')).toBeFalsy();
     expect(handle.host.querySelector('[data-test="layout-size-max-width"]')).toBeFalsy();
-    // What is already shown stays in the menu, dimmed.
     act(() => (handle.host.querySelector('[data-test="layout-size-height-options"]') as HTMLButtonElement).click());
     expect(sizeMenuItems()).toEqual(["Add min height (disabled)", "Add max height"]);
 
@@ -482,9 +470,7 @@ describe("LayoutSection", () => {
       '[data-test="layout-flex-distribution-space-between"]',
     ) as HTMLElement;
     expect(distribution).toBeTruthy();
-    // The menu hugs its labels rather than opening the default wide menu.
     expect(distribution.closest(".popover-listbox__popup--fit")).toBeTruthy();
-    // The current distribution is checked at the row's trailing edge, matching every other menu.
     const packed = document.body.querySelector('[data-test="layout-flex-distribution-packed"]') as HTMLElement;
     expect(packed.querySelector(".popover-listbox__leading")).toBeNull();
     expect(packed.lastElementChild?.getAttribute("data-test")).toBe("popover-listbox-indicator");
@@ -495,7 +481,6 @@ describe("LayoutSection", () => {
     act(() => {
       (handle.host.querySelector('[data-test="layout-options"]') as HTMLButtonElement).click();
     });
-    // The alignment pair carries a heading, like Advanced grid CSS does for the grid options.
     const flexAlignment = document.body.querySelector('[data-test="layout-flex-alignment"]');
     expect(flexAlignment?.querySelector(".editor__title")?.textContent).toBe("Flex alignment");
     expect(flexAlignment?.querySelector('[data-test="layout-select-align-items"]')).toBeTruthy();
@@ -656,7 +641,6 @@ describe("LayoutSection", () => {
 
     expect(handle.host.querySelector('[data-test="layout-flex-container"]')).toBeFalsy();
 
-    // The browser applies the new display in the same task as the edit; the section re-reads it after the revision bump.
     act(() => {
       (handle.host.querySelector('[data-test="layout-mode-row"]') as HTMLButtonElement).click();
       display = "flex";
@@ -711,7 +695,6 @@ describe("LayoutSection", () => {
     expect(advanced?.querySelector('[data-test="layout-grid-input-grid-template-columns"]')).toBeTruthy();
     expect(advanced?.querySelector('[data-test="layout-grid-alignment"]')).toBeTruthy();
 
-    // Alignment comes first, and both groups carry a heading like the rest of the options menu.
     const sections = Array.from(advanced?.querySelectorAll<HTMLElement>(".layout__options-section") ?? []);
     expect(sections.map((section) => section.querySelector(".editor__title")?.textContent))
       .toEqual(["Grid alignment", "Advanced grid CSS"]);
@@ -824,7 +807,6 @@ describe("LayoutSection", () => {
 
     expect(document.body.querySelector('[data-test="add-margin"]')).toBeTruthy();
     expect(document.body.querySelector('[data-test="add-inset"]')).toBeFalsy();
-    // The button carries the margin glyph the margin fields use, not a generic plus.
     const addMargin = document.body.querySelector('[data-test="add-margin"]') as HTMLElement;
     expect(addMargin.querySelector("svg.side-values__icon")).toBeTruthy();
     expect(addMargin.querySelector(".tabler-icon-plus")).toBeNull();
@@ -921,7 +903,6 @@ describe("LayoutSection", () => {
     }) as typeof getComputedStyle;
 
     handle = mount(createElement(LayoutSection, { element: selected }));
-    // The fields live in the options menu, even once a value is set.
     expect(handle.host.querySelector('[data-test="layout-flex-child"]')).toBeFalsy();
     expect(handle.host.querySelector('[data-test="layout-combo-input-flex-grow"]')).toBeFalsy();
 

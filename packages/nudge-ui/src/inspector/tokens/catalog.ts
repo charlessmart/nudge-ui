@@ -116,7 +116,6 @@ function pickWinningDeclaration(
   return winner;
 }
 
-/** Strips host-declared scoping markers for labels; `context.selector` keeps the raw selector for matching. */
 export function humanizeSelector(selector: string, scopingPattern: RegExp | null): string {
   const stripped = scopingPattern === null ? selector : selector.replace(scopingPattern, "");
   return stripped
@@ -187,9 +186,7 @@ export function buildTokenCatalogRows(
 }
 
 export interface TokenStylesheet {
-  /** The source file of the declarations; empty when a declaration carries no source. */
   file: string;
-  /** How many tokens have a declaration in the file. */
   count: number;
 }
 
@@ -197,7 +194,6 @@ function declarationFile(declaration: TokenDeclaration): string {
   return sourceParts(declaration.source).file;
 }
 
-/** The stylesheets that declare tokens, most populated first; ties keep the order they were first seen in. */
 export function tokenStylesheets(rows: readonly TokenCatalogRow[]): TokenStylesheet[] {
   const counts = new Map<string, number>();
   for (const row of rows) {
@@ -218,24 +214,16 @@ function selectorParts(selector: string): string[] {
   return humanizeSelector(selector, getScopingSelectorPattern()).split(",").map((part) => part.trim());
 }
 
-/** `:root`, `:host`, `html`, or a list of them: each means the whole document, so none narrows where a token applies. */
 function isRootEquivalentSelector(selector: string | undefined): boolean {
   return !selector || selectorParts(selector).every((part) => ROOT_EQUIVALENT_SELECTORS.has(part));
 }
 
 const PER_ELEMENT_PART = /^(\*|\*?::[a-z-]+|\*?:(before|after))$/i;
 
-/** `*`, `::before`, `::after`, `::backdrop` and the like declare a default on every element, as Tailwind's `--tw-*` properties do. */
 export function isPerElementSelector(selector: string | undefined): boolean {
   return selector !== undefined && selectorParts(selector).every((part) => PER_ELEMENT_PART.test(part));
 }
 
-/**
- * The mode a declaration belongs to: only the selector, `@media` and `@scope` conditions that choose which design applies.
- * `@layer` orders the cascade and `@supports` picks a fallback for the browser, and root-equivalent selectors are all the document, so they fold into Default,
- * where the declaration in effect is shown and the others stay listed as its variants.
- * Per-element declarations are plumbing rather than a mode, so they join Default whatever wraps them.
- */
 export function tokenModeKey(context: TokenContext): string {
   if (isPerElementSelector(context.selector)) return DEFAULT_TOKEN_MODE;
   const labels: string[] = [];
@@ -251,7 +239,6 @@ function sentenceCase(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** The theme a selector part names: `.dark`, `.theme-ocean`, `[data-theme="dark"]` or `[data-density=compact]`, on its own or on the root. */
 function themeName(part: string): string | null {
   const rest = part
     .replace(/^:host\((.+)\)$/, "$1")
@@ -278,7 +265,6 @@ const MEDIA_FEATURE_LABELS: Record<string, (value: string) => string | null> = {
   "max-width": (value) => `≤ ${value}`,
 };
 
-/** One plain media feature reads as what it means; anything richer keeps its query. */
 function mediaModeLabel(query: string): string {
   const condition = query.trim().replace(/^(only\s+)?screen\s+and\s+/i, "");
   if (/^print$/i.test(condition)) return "Print";
@@ -289,7 +275,6 @@ function mediaModeLabel(query: string): string {
   return range ? `${range[1] === ">=" ? "≥" : "≤"} ${range[2]}` : `@media ${query}`;
 }
 
-/** How a mode reads in the picker: `Dark` for `.dark` or `[data-theme="dark"]`, `Dark (system)` for `prefers-color-scheme`. */
 export function tokenModeLabel(context: TokenContext): string {
   if (isPerElementSelector(context.selector)) return DEFAULT_TOKEN_MODE;
   const labels: string[] = [];
@@ -301,7 +286,6 @@ export function tokenModeLabel(context: TokenContext): string {
   return labels.join(" · ") || DEFAULT_TOKEN_MODE;
 }
 
-/** A token whose value comes only from per-element declarations, listed apart from the design tokens. */
 export function isInternalTokenRow(row: TokenCatalogRow): boolean {
   const declarations = row.activeDeclaration ? [row.activeDeclaration] : row.definition.declarations;
   return declarations.length > 0 && declarations.every((declaration) => isPerElementSelector(declaration.context.selector));
@@ -312,20 +296,13 @@ function isDefaultContext(context: TokenContext): boolean {
 }
 
 export interface TokenMode {
-  /** The declarations' mode key, `Default` for the unconditional one. */
   key: string;
-  /** How the mode reads in the picker. */
   label: string;
-  /** How many tokens declare a value in the mode. */
   count: number;
 }
 
 const OPPOSITE_SCHEME: Record<string, string> = { Dark: "Light", Light: "Dark" };
 
-/**
- * Names Default for the scheme it stands in for when the other modes are only the opposite one (a `.dark` beside it makes it Light),
- * and keeps two modes that read the same apart by their source.
- */
 function finishModeLabels(modes: TokenMode[]): TokenMode[] {
   const schemes = new Set<string | undefined>(modes
     .filter((mode) => mode.key !== DEFAULT_TOKEN_MODE)
@@ -339,7 +316,6 @@ function finishModeLabels(modes: TokenMode[]): TokenMode[] {
     : mode);
 }
 
-/** The modes a stylesheet's tokens are declared in, the unconditional one first, then the most populated. */
 export function tokenModes(rows: readonly TokenCatalogRow[], file: string): TokenMode[] {
   const counts = new Map<string, number>();
   const labels = new Map<string, string>();
@@ -376,12 +352,6 @@ function rowWithDeclaration(row: TokenCatalogRow, definition: TokenDefinition, d
   };
 }
 
-/**
- * The tokens one stylesheet declares, each reduced to that stylesheet's own declarations.
- * With a `mode`, only the tokens declared in that mode, each showing the declaration in effect when it is one of them, otherwise the last,
- * so it can be read and edited without being the one in effect; the mode's other declarations of the token stay listed as variants.
- * Without one, a token another stylesheet overrides shows this stylesheet's default declaration.
- */
 export function scopeRowsToStylesheet(rows: readonly TokenCatalogRow[], file: string, mode: string | null = null): TokenCatalogRow[] {
   return rows.flatMap((row) => {
     const declarations = row.definition.declarations.filter((declaration) =>

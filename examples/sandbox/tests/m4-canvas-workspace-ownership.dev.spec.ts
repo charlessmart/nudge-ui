@@ -7,7 +7,6 @@ async function waitForInactive(page: import("@playwright/test").Page): Promise<v
   await expect(page.locator('[data-nudge-workspace="inactive"]')).toBeAttached();
 }
 
-/** A tab takes the workspace back when the person comes to it. */
 async function focusTab(page: import("@playwright/test").Page): Promise<void> {
   await page.evaluate(() => window.dispatchEvent(new FocusEvent("focus")));
 }
@@ -46,7 +45,6 @@ test.describe("Canvas workspace lease — single ownership", () => {
 
     await focusTab(page2);
 
-    // Takeover is an in-place handoff: the second tab becomes editable without a reload.
     await waitForInspector(page2);
     await expect(page2.locator('[data-nudge-workspace="inactive"]')).toHaveCount(0);
     if (await page2.locator('[data-test="canvas-workspace"]').getAttribute("data-presentation") === "focus") await showCanvas(page2);
@@ -72,7 +70,6 @@ test.describe("Canvas workspace lease — expiry recovery", () => {
     await page.frameLocator(".canvas-card__iframe").first().getByRole("button", { name: "Save a change", exact: true }).click();
     await waitForInspector(page);
 
-    // Write an expired lease (old heartbeat) directly.
     await page.evaluate(() => {
       const keys = Object.keys(localStorage).filter((k) => k.startsWith("nudge-ui:") && k.endsWith(":lease"));
       if (keys.length > 0) {
@@ -111,7 +108,6 @@ test.describe("Canvas workspace — stale change detection", () => {
     await setInput(page, "padding-top", "48px");
     await expect.poll(() => managedSheetText(page)).toContain("padding-top: 48px;");
 
-    // Sessions auto-save on change.
     await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("nudge-ui-drafts:")))).toBe(true);
 
     await page.addInitScript(() => {
@@ -160,7 +156,6 @@ test.describe("Canvas workspace — stale change detection", () => {
 
     await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("nudge-ui-drafts:")))).toBe(true);
 
-    // Keep the saved layout; only the draft's changes are replaced.
     await page.addInitScript(() => {
       const key = Object.keys(localStorage).find((key) => key.startsWith("nudge-ui-drafts:") && key.endsWith(":v2"));
       if (!key) throw new Error("expected persisted draft history");
@@ -180,11 +175,9 @@ test.describe("Canvas workspace — stale change detection", () => {
 
     await expect(page.locator('[data-test="clear-session"]')).toBeVisible();
 
-    // Wait for the stale-detection timeout.
     await page.waitForTimeout(7000);
 
     const sheet = await managedSheetText(page);
-    // Stale does not mean deleted: the rule still applies.
     expect(sheet).toContain("16px");
 
     const clearBtn = page.locator('[data-test="clear-session"]');

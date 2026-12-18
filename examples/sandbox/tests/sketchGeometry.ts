@@ -10,7 +10,6 @@ export interface Box extends Point {
   readonly height: number;
 }
 
-/** Geometry only: Playwright's own bounding box adds an SVG shape's stroke width. */
 export function box(locator: Locator): Promise<Box> {
   return locator.evaluate((element) => {
     const { x, y, width, height } = element.getBoundingClientRect();

@@ -1,4 +1,3 @@
-/** Pseudo-classes the sheet can force through a `data-nudge-ui-sheet-state` ancestor. */
 const STATE_PSEUDO = /(?<!:):(hover|active|focus-visible|focus|disabled)(?![\w-])/g;
 
 export const SHEET_STATE_ATTRIBUTE = "data-nudge-ui-sheet-state";
@@ -10,7 +9,6 @@ export interface StatePseudoUsage {
   disabled: boolean;
 }
 
-/** Each state pseudo also matches inside a cell that forces that state. */
 export function rewriteStateSelector(selector: string): string {
   return selector.replace(STATE_PSEUDO, (_match, name: string) => {
     const state = name === "focus" ? "focus-visible" : name;
@@ -20,7 +18,6 @@ export function rewriteStateSelector(selector: string): string {
 
 export type StatePseudo = keyof StatePseudoUsage;
 
-/** Per state, selectors with every state pseudo neutralised, so a sheet can ask which states style its own elements. */
 export type StateSelectors = Record<StatePseudo, Set<string>>;
 
 export function emptyStateSelectors(): StateSelectors {
@@ -32,10 +29,7 @@ function pseudoState(name: string): StatePseudo {
   return "focus";
 }
 
-/**
- * Drops the state condition from a selector: a state pseudo matches anything, except inside `:not()`, where it must
- * match nothing, so `.b:hover:not(.disabled, :disabled)` still finds an enabled `.b`.
- */
+/** State pseudos match anything, except inside :not(), where they must match nothing. */
 export function neutralizeStatePseudos(selector: string): string {
   let result = "";
   const negated: boolean[] = [];
@@ -74,7 +68,6 @@ export function selectorStateUsage(selector: string, usage: StatePseudoUsage, se
   }
 }
 
-/** Which states have rules that style an element inside `scopes`; selectors the browser rejects are ignored. */
 export function statesUsedWithin(scopes: readonly Element[], selectors: StateSelectors): StatePseudoUsage {
   const used = (state: StatePseudo): boolean => [...selectors[state]].some((selector) => scopes.some((scope) => {
     try {
@@ -86,7 +79,6 @@ export function statesUsedWithin(scopes: readonly Element[], selectors: StateSel
   return { hover: used("hover"), focus: used("focus"), active: used("active"), disabled: used("disabled") };
 }
 
-/** The slice of a CSSOM rule this module reads; real rules and test doubles both satisfy it. */
 export interface RuleLike {
   type?: number;
   cssText: string;
@@ -117,10 +109,7 @@ function serializeRules(rules: ArrayLike<RuleLike>, usage: StatePseudoUsage, sel
   return css;
 }
 
-/**
- * The document's style rules with every state pseudo made forceable, in cascade order so the copy
- * keeps the original specificity and source-order relationships.
- */
+/** Style rules with state pseudos made forceable, in cascade order so specificity and source order hold. */
 export function buildStateStyles(sheets: ReadonlyArray<ArrayLike<RuleLike>>): {
   css: string;
   usage: StatePseudoUsage;

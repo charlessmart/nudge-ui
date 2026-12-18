@@ -1,9 +1,6 @@
 import { createNudgeUiEditorUrl } from "../../transport/editor.ts";
 
-/**
- * Mirrors the active frame's page into the address bar. History entries can only name this document's own origin, and
- * a saved iteration remembers the origin it was captured on, so a different dev port or host is skipped, not thrown.
- */
+/** Mirrors the active frame's page into the address bar, skipping different-origin pages instead of throwing. */
 export function mirrorEditorAddress(sourceUrl: string): void {
   let editorUrl: string;
   try {

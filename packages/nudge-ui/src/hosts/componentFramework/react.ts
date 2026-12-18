@@ -13,7 +13,6 @@ import { createWorkerRunner } from "./typeAwareContracts.ts";
 export const REACT_COMPONENT_RUNTIME_MODULE = "nudge-ui/internal/component-runtime";
 export const REACT_COMPONENT_SHEET_RUNTIME_MODULE = "nudge-ui/internal/component-sheet";
 
-/** Modules a sheet cannot load in the browser: they declare themselves server-only, read request state, or export server metadata. */
 const SERVER_ONLY_IMPORT = /\bimport\s*(?:[\w*${}\s,]+?\s*from\s*)?["'](?:server-only|next\/headers|next\/cache)["']/;
 const SERVER_ONLY_EXPORT = /\bexport\s+(?:const|let|var|async\s+function|function)\s+(?:metadata|generateMetadata|generateStaticParams|generateViewport|viewport|revalidate|dynamic)\b/;
 const SERVER_DIRECTIVE = /^\s*(?:\/\/[^\n]*\n\s*|\/\*[\s\S]*?\*\/\s*)*["']use server["']/;

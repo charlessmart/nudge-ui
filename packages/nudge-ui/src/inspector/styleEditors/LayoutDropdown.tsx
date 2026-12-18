@@ -19,7 +19,6 @@ export interface LayoutDropdownProps {
   editTarget?: EditTarget;
   selection?: StyleSelection | null;
   stacked?: boolean;
-  /** Sizes the menu to its options; the layout options popover uses `fit`. */
   popupWidth?: PopupWidth;
   revision?: number;
   onAfterEdit?: () => void;

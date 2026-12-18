@@ -22,7 +22,7 @@ export interface ComponentInstrumentationPolicy {
   componentId(componentName: string): string | null;
 }
 
-/** Unknown and shadowed bindings are deliberately excluded: losing a semantic control beats altering an app's protocol. */
+/** Unknown and shadowed bindings are excluded: losing a semantic control beats altering an app's protocol. */
 export function createComponentInstrumentationPolicy(
   ast: SyntaxNode,
   options: ComponentInstrumentationOptions,
@@ -103,7 +103,6 @@ export function createComponentInstrumentationPolicy(
   };
   visit(program);
 
-  // Authored in this module, so its JSX children are not handed to an opaque third-party interface.
   const isProjectLocalComponent = (componentName: string): boolean => {
     const [root, ...members] = componentName.split(".");
     if (!root || ambiguous.has(root)) return false;

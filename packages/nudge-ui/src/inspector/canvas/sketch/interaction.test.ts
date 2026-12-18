@@ -25,7 +25,6 @@ function stroke(id: string): SketchStroke {
 
 const roots: Root[] = [];
 
-/** Renders the hook for one key and hands back its latest controls. */
 function renderMarks(key: string): () => SketchMarksControls {
   let latest: SketchMarksControls | null = null;
   function Probe(): null {

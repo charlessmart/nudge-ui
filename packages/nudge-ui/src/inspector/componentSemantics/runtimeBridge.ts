@@ -119,7 +119,6 @@ export function replaceHostRuntimeAdapterOverrides(
   }
 }
 
-/** Hands the component contracts to every host Adapter, now and when one registers later. */
 export function publishHostRuntimeVariantContracts(contracts: readonly ComponentContract[]): void {
   const hostRegistry = registry();
   hostRegistry.variantContracts = structuredClone([...contracts]);
@@ -185,7 +184,6 @@ export function copyComponentOverrides(
 }
 
 function isHostRuntimeRegistry(
-  // The page-global value comes from a separately bundled host Adapter.
   // oxlint-disable-next-line anti-slop/no-unknown-parameters
   value: unknown,
 ): value is HostRuntimeRegistry {

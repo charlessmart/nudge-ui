@@ -10,7 +10,6 @@ interface StorageErrorNoticeProps {
   onRetry: () => void | Promise<void>;
 }
 
-/** Shown when saved changes cannot be read; retrying reclaims ownership before loading again. */
 export function StorageErrorNotice({ onRetry }: StorageErrorNoticeProps): ReactElement {
   const [retrying, setRetrying] = useState(false);
 

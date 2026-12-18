@@ -70,7 +70,6 @@ describe("overlayDraftEdits", () => {
     const [row] = overlayDraftEdits(card, [linkedRow("padding-top", SPACE_4)], changes(), "base", [SPACE_4]);
 
     expect(row).toMatchObject({ property: "padding-top", tokenName: null, declaredValue: "14px", resolvedValue: "14px" });
-    // What the resolver learned about where the value comes from survives the edit.
     expect(row?.evidence).toMatchObject({ selector: ".card", sourceOrder: 3, reason: "recorded edit" });
   });
 
@@ -144,7 +143,6 @@ describe("overlayDraftEdits", () => {
     setActiveStyleState("hover");
     setStyle(card, "width", "10px");
     setActiveStyleState("base");
-    // The page's own :focus rule sets padding, so the base edit leaves focus alone.
     const recorded = changes().map((change) =>
       isElementChange(change) && change.property === "padding-top" ? { ...change, preservedStates: ["focus" as const] } : change);
     const rows = [linkedRow("padding-top", SPACE_4), rawRow("width", "4px")];

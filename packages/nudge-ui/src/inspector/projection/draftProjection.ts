@@ -33,7 +33,6 @@ export interface DraftProjectionPlan<ManagedStyles> {
   readonly structuralChanges: readonly StructuralChange[];
   readonly textContentChanges: readonly TextContentChangeRecord[];
   readonly componentOverrides: readonly ComponentOverride[];
-  /** Omitted by hold-to-view-original plans, which keep the attached identities. */
   readonly runtimeIdentities?: readonly RuntimeIdentityClaim[];
 }
 
@@ -68,7 +67,7 @@ export function compileDraftProjection(
   };
 }
 
-/** Order matters: identities first (selectors resolve by them), then structural, then managed CSS last (selectors use the instance markers above). */
+/** Projection order matters: identities first, then structural, then managed CSS last. */
 export function applyDraftProjection<ManagedStyles>(
   adapter: DocumentProjectionAdapter<ManagedStyles>,
   plan: DraftProjectionPlan<ManagedStyles>,

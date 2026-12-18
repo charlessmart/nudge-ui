@@ -47,12 +47,10 @@ export function appLocator(page: Page, selector: string): Locator {
   return page.frameLocator('[data-test^="canvas-card-iframe-"]').first().locator(selector);
 }
 
-/** Takes over a restored editor session when a previous browser page still owns it. */
 export async function ensureEditorOwnership(page: Page): Promise<void> {
   const workspace = page.locator('[data-test="canvas-workspace"]');
   const inactive = page.locator('[data-nudge-workspace="inactive"]');
   await expect.poll(async () => (await workspace.count()) + (await inactive.count())).toBeGreaterThan(0);
-  // An inactive tab takes the workspace back when it gains focus.
   if (await inactive.count()) await page.evaluate(() => window.dispatchEvent(new FocusEvent("focus")));
   await expect(workspace).toBeVisible();
 }
@@ -277,7 +275,6 @@ export async function runCompatibilityManifest(
   return { inspections, managedPreviews };
 }
 
-/** Shared ADR-0002 runtime contract for every standalone production preview. */
 export async function assertProductionContract(page: Page): Promise<void> {
   const facts = await page.evaluate(() => ({
     identityAttributes: document.querySelectorAll("[data-cid], [data-src], [data-cprops]").length,

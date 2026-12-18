@@ -5,7 +5,6 @@ import { readAuthoredStyleValue } from "../styleEditors/layoutValue.ts";
 
 const SIDES = ["top", "right", "bottom", "left"] as const;
 
-/** Derived from SIDES so the union and the iteration set cannot drift apart. */
 export type ProjectionSide = (typeof SIDES)[number];
 export type ProjectionGroup = "padding" | "margin" | "inset";
 export type ProjectionAxis = "horizontal" | "vertical";
@@ -114,7 +113,6 @@ function spacingProjection(
   rows: ResolvedProperty[],
   property: ProjectionGroup,
 ): InspectorSpacingProjection {
-  // SAFETY: SIDES contains exactly the ProjectionSide keys, so the resulting record is complete.
   const fields = Object.fromEntries(SIDES.map((side) => {
     const field = fieldProjection(el, rows, property === "inset" ? side : `${property}-${side}`);
     return [side, field];
@@ -200,7 +198,6 @@ function selectionSpacing(
   selection: StyleSelection,
   property: ProjectionGroup,
 ): InspectorSpacingProjection {
-  // SAFETY: SIDES supplies exactly the ProjectionSide keys, so fromEntries yields that exact record shape.
   const fields = Object.fromEntries(SIDES.map((side) => {
     const field = selectionField(selection, property === "inset" ? side : `${property}-${side}`);
     return [side, field];

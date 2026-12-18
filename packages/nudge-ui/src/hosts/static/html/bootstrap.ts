@@ -20,7 +20,6 @@ export interface StandaloneBootstrapResult {
   readonly injected: boolean;
 }
 
-/** Inserts text at an existing boundary rather than reserializing, and marker checks make a second pass idempotent. */
 export function injectStandaloneBootstrap(
   html: string,
   options: StandaloneBootstrapOptions = {},
@@ -42,8 +41,7 @@ export function injectStandaloneBootstrap(
     );
   }
 
-  // First in the head, so animation libraries read the clock the Inspection tool can slow. A document without an
-  // explicit head, html or body start tag has nowhere ahead of its scripts to put it.
+  // First in head so animation libraries see the slowed clock; no head/html/body start tag leaves nowhere to inject.
   const clockOffset = sourceFacts.hasClock ? null : sourceFacts.headStartOffset;
   if (nodes.length === 0 && clockOffset === null) return { html, injected: false };
 
@@ -64,7 +62,6 @@ interface SourceFacts {
   hasMount: boolean;
   hasClient: boolean;
   hasClock: boolean;
-  /** Just after the head's start tag, or failing that the html or body start tag. */
   headStartOffset: number | null;
   bodyEndOffset: number | null;
   htmlEndOffset: number | null;

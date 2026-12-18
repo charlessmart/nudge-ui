@@ -2,7 +2,7 @@ import type { SystemFontSource } from "nudge-ui/internal/page-inspector";
 import { createChannelClient } from "./bridge.ts";
 import { fontListChannel } from "./channels.ts";
 
-/** Lists fonts through `chrome.fontSettings`, which shows no browser prompt. The service worker releases the list on a site only after the user has chosen the request row there once; `allowed` reports that at injection. */
+/** Lists fonts via `chrome.fontSettings` (no prompt); the service worker releases the list on a site only after the user chooses the request row there. */
 export function createExtensionSystemFonts(allowed: boolean): SystemFontSource {
   const client = createChannelClient(fontListChannel);
   return {

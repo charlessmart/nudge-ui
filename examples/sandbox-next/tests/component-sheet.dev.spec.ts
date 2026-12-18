@@ -7,7 +7,6 @@ test("dev: a component sheet renders inside the root layout (ADR-0050)", async (
 
   const sheet = page.locator("[data-nudge-ui-sheet-host] .nudge-sheet");
   await expect(sheet.locator(".nudge-sheet-title")).toHaveText("ClientBadge", { timeout: 45_000 });
-  // tone × disabled: two rows, two state columns.
   await expect(sheet.locator(".nudge-sheet-cell")).toHaveCount(4);
   await expect(sheet.locator('[data-testid="client-badge"]')).toHaveCount(4);
   expect(errors).toEqual([]);

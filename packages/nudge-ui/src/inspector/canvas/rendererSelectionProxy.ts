@@ -5,7 +5,6 @@ import type { FrameConnection } from "./frameConnection.ts";
 import { selectCard } from "./canvasStore.ts";
 import { inspectComponentTargets } from "../componentSemantics/index.ts";
 
-/** Selects the exact DOM node the user clicked. Falls back to the card when that node is gone. */
 export function handleElementClick(msg: ElementClickMessage, frame: FrameConnection): void {
   const el = frame.element(msg);
 

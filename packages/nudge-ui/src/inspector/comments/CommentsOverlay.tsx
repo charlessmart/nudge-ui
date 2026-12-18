@@ -54,7 +54,6 @@ function anchorFor(iframe: CanvasFrame, element: HTMLElement): Anchor | null {
   const frameRight = frame.left + frame.width;
   const frameBottom = frame.top + frame.height;
   if (bottomLeft.y < frame.top || topRight.y > frameBottom || bottomLeft.x > frameRight || topRight.x < frame.left) return null;
-  // An element larger than the frame still anchors to its visible part, keeping the pin inside the frame.
   return {
     left: Math.max(frame.left, Math.min(topRight.x, frameRight - PIN_EDGE_INSET)),
     top: Math.max(frame.top, topRight.y),
@@ -62,10 +61,8 @@ function anchorFor(iframe: CanvasFrame, element: HTMLElement): Anchor | null {
 }
 
 const EDITOR_MARGIN = 8;
-/** Gap between the commented element's edge and the editor. */
 const EDITOR_OFFSET = 12;
 
-/** Window space the open inspector panel takes from each side, in pixels. */
 function panelReserve(): { start: number; end: number } {
   const container = portalContainer();
   if (!container) return { start: 0, end: 0 };
@@ -80,7 +77,6 @@ function panelReserve(): { start: number; end: number } {
   return { start, end };
 }
 
-/** The window minus the panel, so the editor flips or shifts away from the page edge and the panel instead of sliding under it. */
 function editorBoundary(): { x: number; y: number; width: number; height: number } {
   const { start, end } = panelReserve();
   return { x: start, y: 0, width: Math.max(0, window.innerWidth - start - end), height: window.innerHeight };
@@ -221,7 +217,6 @@ export function CommentsOverlay(): ReactElement | null {
         return;
       }
       if (observation.timer !== null) return;
-      // Let the change that triggered this settle, and keep the backoff interval.
       observation.timer = setTimeout(() => run(doc, observation),
         Math.max(CHECK_DELAY_MS, observation.lastCheckEndedAt + observation.interval - Date.now()));
     };
@@ -250,7 +245,6 @@ export function CommentsOverlay(): ReactElement | null {
         run(doc, observation);
       }
     };
-    // Returning to the page is when an agent's source edit is most likely to have landed.
     const returned = (): void => {
       for (const [doc, observation] of observations.current) {
         observation.interval = CHECK_DELAY_MS;

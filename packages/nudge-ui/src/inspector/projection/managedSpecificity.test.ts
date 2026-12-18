@@ -11,7 +11,6 @@ function applyRules(rules: StyleRule[]): void {
 
 function getManagedSheetText(): string {
   const sheet = (document.getElementById("nudge-ui-styles") as HTMLStyleElement | null)?.sheet;
-  // jsdom serializes rules without the spaces `rulesToCssText` writes.
   return sheet ? Array.from(sheet.cssRules, (rule) => rule.cssText.replace(/\{/g, "{ ").replace(/\}/g, " }")).join("\n") : "";
 }
 
@@ -97,7 +96,6 @@ describe("managed rule specificity", () => {
       await nextFrame();
 
       expect(managedSheetFollowsPageCss()).toBe(true);
-      // The app unmounts the route, as a single-page app does when it navigates.
       root.querySelector(".route")!.remove();
       await nextFrame();
       expect(document.getElementById("nudge-ui-styles")?.isConnected).toBe(true);
@@ -117,10 +115,8 @@ describe("managed rule specificity", () => {
       const pending = lateCss("");
       await nextFrame();
       expect(getManagedSheetText()).toBe(`${TARGET} { color: blue; }`);
-      // The inspector reads the page's rules while the link is still loading.
       collectRules(document);
 
-      // A link's rules land when it loads, with no mutation; inserting into the empty sheet stands in for that.
       pending.sheet!.insertRule(".landing a.button.button { color: red; }");
       pending.dispatchEvent(new Event("load"));
       await nextFrame();

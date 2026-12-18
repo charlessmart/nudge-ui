@@ -57,16 +57,13 @@ const NO_PSEUDOS: DocumentPseudos = { hover: false, focus: false, active: false,
 
 export type SheetComponentLoader = () => Promise<unknown>;
 
-/** What every cell is rendered inside: the project's providers, from its sheet wrapper file. */
 export type SheetWrapperComponent = ComponentType<{
   children?: ReactNode;
   component: { id: string; name: string };
 }>;
 
 export interface SheetWrapperOptions {
-  /** Project-relative path: the existing wrapper, else where the setup prompt asks for one. */
   file: string;
-  /** Imports the wrapper's component, or null when the project has no wrapper file. */
   load: (() => Promise<unknown>) | null;
 }
 
@@ -113,7 +110,6 @@ ${headingRule(".nudge-sheet-title")}
 .nudge-sheet-list li { margin: 4px 0; }
 `;
 
-/** Returns an unmount, for hosts that mount the sheet from a component of their own. */
 export function mountComponentSheet(options: MountComponentSheetOptions): () => void {
   installChrome();
   const container = options.container ?? document.getElementById("root") ?? document.body;
@@ -160,7 +156,6 @@ function documentRuleLists(): Array<ArrayLike<RuleLike>> {
   return lists;
 }
 
-/** Keeps a forced-state copy of the document's CSS current while Nudge edits stylesheets. */
 function useStateSelectors(): StateSelectors {
   const [selectors, setSelectors] = useState<StateSelectors>(emptyStateSelectors);
   useEffect(() => {
@@ -270,7 +265,6 @@ type WrapperState =
   | { status: "ready"; component: SheetWrapperComponent | null }
   | { status: "error"; message: string };
 
-/** The project's wrapper, loaded beside the component so a wrapper that fails to import is reported, not fatal. */
 function useSheetWrapper(options: SheetWrapperOptions | undefined): WrapperState {
   const load = options?.load ?? null;
   const [state, setState] = useState<WrapperState>(load ? { status: "loading" } : { status: "none" });
@@ -297,10 +291,7 @@ function useSheetWrapper(options: SheetWrapperOptions | undefined): WrapperState
 
 const XLINK_NAMESPACE = "http://www.w3.org/1999/xlink";
 
-/**
- * Sprite symbols that icons in `scope` point at by fragment (`<use href="#id">`) but `document` does not contain. A
- * missing symbol draws nothing and throws nothing, so it never reaches a cell's error boundary.
- */
+/** Missing sprite symbols draw nothing and throw nothing, so they never reach a cell's error boundary. */
 export function missingSpriteSymbols(scope: ParentNode, document: Document): string[] {
   const missing = new Set<string>();
   for (const use of scope.querySelectorAll("use")) {
@@ -310,7 +301,6 @@ export function missingSpriteSymbols(scope: ParentNode, document: Document): str
     try {
       id = decodeURIComponent(id);
     } catch {
-      // A malformed escape is looked up as written.
     }
     if (!document.getElementById(id)) missing.add(id);
   }
@@ -319,7 +309,6 @@ export function missingSpriteSymbols(scope: ParentNode, document: Document): str
 
 const NO_SYMBOLS: readonly string[] = [];
 
-/** Rescans as cells render and as a sprite arrives in the page, so icons that recover clear the banner. */
 function useMissingSpriteSymbols(grid: HTMLElement | null): readonly string[] {
   const [symbols, setSymbols] = useState<readonly string[]>(NO_SYMBOLS);
   useEffect(() => {
@@ -359,7 +348,6 @@ const LOCK_ICON = createElement(
   createElement("path", { d: "M5.5 7V5a2.5 2.5 0 0 1 5 0v2", stroke: "currentColor", strokeWidth: 1.5 }),
 );
 
-/** Writes through the async clipboard when the frame may, else through a selected textarea. */
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -382,7 +370,6 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** "auto" picks the backdrop from the components themselves; otherwise any CSS colour the user chose. */
 type SheetBackground = "auto" | (string & {});
 const BACKGROUND_STORAGE_KEY = "nudge-ui:component-sheet-background";
 
@@ -403,12 +390,10 @@ function useSheetBackground(): [SheetBackground, (background: SheetBackground) =
       if (next === "auto") localStorage.removeItem(BACKGROUND_STORAGE_KEY);
       else localStorage.setItem(BACKGROUND_STORAGE_KEY, next);
     } catch {
-      // The choice still applies until the frame reloads.
     }
   }];
 }
 
-/** The stylesheets the inspector's colour picker and the controls inside it need. */
 const PICKER_STYLES = [
   foundationStyles,
   controlSurfaceStyles,
@@ -432,10 +417,7 @@ const PICKER_STYLES = [
   }`,
 ].join("\n");
 
-/**
- * The sheet renders in the application's document, which never loads the inspector's stylesheets. The picker's popup
- * goes into a shadow root of its own that carries them, so they neither leak into the application nor pick up its CSS.
- */
+/** Shadow root carries the inspector stylesheets without leaking into the application or inheriting its CSS. */
 function usePickerShadowRoot(): ShadowRoot | null {
   const [shadow, setShadow] = useState<ShadowRoot | null>(null);
   useLayoutEffect(() => {
@@ -518,7 +500,6 @@ function BackgroundPicker({ background, color, onChange }: {
   );
 }
 
-/** Relative luminance of any CSS colour, through the colour picker's own parser. */
 function colorLuminance(color: string): number | null {
   const rgba = parseCssColor(color);
   return rgba ? luminance(`rgb(${rgba.r}, ${rgba.g}, ${rgba.b})`) : null;
@@ -535,14 +516,12 @@ function luminance(color: string): number | null {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
-/** Design systems often paint a control's fill on a pseudo-element so it can animate separately from the label. */
 function paintsSurface(element: Element): boolean {
   return luminance(getComputedStyle(element).backgroundColor) !== null
     || luminance(getComputedStyle(element, "::before").backgroundColor) !== null
     || luminance(getComputedStyle(element, "::after").backgroundColor) !== null;
 }
 
-/** Picks the backdrop the components were designed for: text drawn straight on the canvas votes by its own lightness. */
 export function prefersDarkBackdrop(cells: readonly Element[], pageIsDark?: boolean): boolean {
   let lightText = 0;
   let darkText = 0;
@@ -600,8 +579,7 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
   const reportFailure = useCallback((cellKey: string, failure: string) => {
     setFailures((current) => new Map(current).set(cellKey, failure));
   }, []);
-  // A new component, or a wrapper that finished loading, renders every cell afresh. Resetting while rendering, not in
-  // an effect, keeps the reset ahead of the failures those new cells report as they mount.
+  // Reset while rendering, not in an effect, so the reset lands before new cells report failures as they mount.
   const generation = `${contract?.componentId ?? ""}|${wrapper.status}`;
   const [seenGeneration, setSeenGeneration] = useState(generation);
   if (seenGeneration !== generation) {
@@ -633,7 +611,6 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
       resize.disconnect();
     };
   }, []);
-  // The application's own page colour is the most faithful backdrop; rendered text is the fallback signal.
   const [appBackdrop, setAppBackdrop] = useState<string | null>(null);
   useLayoutEffect(() => {
     const page = [document.body, document.documentElement]
@@ -645,15 +622,11 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
     if (!grid) return;
     const nextDark = prefersDarkBackdrop([...grid.querySelectorAll('[data-nudge-ui-sheet-state="base"]')], pageIsDark);
     setAutoDark(nextDark);
-    // The page colour is only the backdrop when it agrees with what the components need.
     setAppBackdrop(page && pageIsDark === nextDark ? page : null);
-    // Stylesheet changes (the app's CSS arriving, Nudge edits) can change the page colour and text colours.
   }, [background, loaded.status, contract?.componentId, rootRevision, stateSelectors]);
-  // A chosen colour sets the chrome's own text colours by its lightness, like the application's page colour does.
   const dark = background === "auto" ? autoDark : (colorLuminance(background) ?? 1) < 0.4;
   const backdrop = background === "auto" ? appBackdrop : background;
   const swatchColor = background === "auto" ? appBackdrop ?? (autoDark ? "#1e1e1e" : "#f5f5f5") : background;
-  // Columns follow the states this component's own elements are styled for, not every state the page's CSS uses.
   useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
@@ -683,7 +656,6 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
     );
   }
 
-  // Its source is not in this project, so the inspector has no element of it to select and nowhere to write a style.
   const fromPackage = isPackageComponent(contract);
   const header = createElement(
     "header",
@@ -763,7 +735,6 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
     );
   }
 
-  // Cells that fail are usually missing the providers the application's root supplies; a wrapper file supplies them.
   const wrapperError = wrapper.status === "error" ? wrapper.message : null;
   const setup = options.sheetWrapper;
   const banner = setup && (failures.size > 0 || wrapperError !== null || missingSymbols.length > 0)

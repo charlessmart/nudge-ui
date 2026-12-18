@@ -171,7 +171,6 @@ describe("Typography", () => {
 
       act(() => segment("font-style", "italic").click());
       expect(sheetText()).toContain("font-style: italic;");
-      // The element that was already italic needs no change.
       expect(getChangeRecords()).toHaveLength(1);
     } finally {
       style.remove();

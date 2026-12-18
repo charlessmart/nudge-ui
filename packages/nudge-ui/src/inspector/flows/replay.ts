@@ -66,18 +66,12 @@ function candidatesFor(document: Document, locator: FlowLocator): Element[] {
   return [...document.querySelectorAll("body *")];
 }
 
-/**
- * Finds the visible element a step names; an exact name beats a partial one, then document order decides. Names and text
- * are matched before visibility, since asking for layout is the expensive part, and a text the page does not contain at
- * all is ruled out with one read of the body's text.
- */
 export function locate(document: Document, locator: FlowLocator, { includeHidden = false }: { readonly includeHidden?: boolean } = {}): Element | null {
   const shown = includeHidden ? () => true : isVisible;
   if (locator.text) {
     const wanted = normalize(locator.text);
     if (!normalize(document.body?.textContent).includes(wanted)) return null;
     const containing = candidatesFor(document, locator).filter((element) => normalize(element.textContent).includes(wanted)).filter(shown);
-    // The deepest match is what a person would point at; its ancestors contain the same text.
     const deepest = containing.filter((element) => !containing.some((other) => other !== element && element.contains(other)));
     return deepest.find((element) => normalize(element.textContent) === wanted) ?? deepest[0] ?? null;
   }
@@ -90,7 +84,6 @@ export function locate(document: Document, locator: FlowLocator, { includeHidden
     ?? null;
 }
 
-/** What a step looks for, as a noun phrase: `a button named "Pay"`, `the text "Done"`. */
 function describe(locator: FlowLocator): string {
   if (locator.selector) return `an element matching ${locator.selector}`;
   if (locator.testId) return `an element with test id "${locator.testId}"`;
@@ -124,7 +117,6 @@ function editDistance(left: string, right: string): number {
   return previous[b.length]!;
 }
 
-/** Lower is closer: edit distance relative to length, halved when one name contains the other. */
 function distance(wanted: string, candidate: string): number {
   const score = editDistance(wanted, candidate) / Math.max(wanted.length, candidate.length, 1);
   return candidate.includes(wanted) || wanted.includes(candidate) ? score / 2 : score;
@@ -132,7 +124,6 @@ function distance(wanted: string, candidate: string): number {
 
 const NAMED_TEXT = "button,a[href],[role=button],[role=link],[role=tab],[role=menuitem],h1,h2,h3,h4,h5,h6,label,summary";
 
-/** Up to three visible names on the page nearest to the one a step asked for, so a renamed control is easy to spot. */
 export function closestNames(document: Document, locator: FlowLocator, limit = 3): string[] {
   const wanted = normalize(locator.name ?? locator.text);
   if (!wanted) return [];
@@ -150,10 +141,6 @@ export function closestNames(document: Document, locator: FlowLocator, limit = 3
     .map((item) => item.raw);
 }
 
-/**
- * Says why a step found nothing in words that point at the recipe, not at the app's speed: the usual cause is a page
- * that changed since the flow was written.
- */
 export function missingTargetMessage(document: Document, locator: FlowLocator, timeoutMs: number): string {
   const what = describe(locator);
   if (locate(document, locator, { includeHidden: true })) {
@@ -170,15 +157,12 @@ function sleep(win: Window, ms: number): Promise<void> {
   return new Promise((resolve) => { win.setTimeout(resolve, ms); });
 }
 
-/** The frame's own constructor, so observers belong to its realm; absent in minimal test windows. */
 function frameMutationObserver(win: Window): typeof MutationObserver | undefined {
   // SAFETY: a same-origin frame's window exposes its realm's DOM constructors; the property is read, never trusted.
   return (win as Window & { MutationObserver?: typeof MutationObserver }).MutationObserver;
 }
 
-/** How often a step looks again after the page changed. */
 const MUTATION_CHECK_MS = 50;
-/** How often it looks with no change seen, which catches an element revealed by CSS alone. */
 const IDLE_CHECK_MS = 250;
 
 async function waitForElement(win: Window, locator: FlowLocator, timeoutMs: number, enabled = false): Promise<Element> {
@@ -211,16 +195,9 @@ async function waitForElement(win: Window, locator: FlowLocator, timeoutMs: numb
   }
 }
 
-/** How long the page must go without structural change to count as rendered. */
 export const READY_QUIET_MS = 300;
-/** The most a replay waits for that, in visible time, before trying its first step anyway. */
 export const READY_MAX_MS = 8000;
 
-/**
- * Waits until the document has loaded and its DOM has stopped changing for a moment, so a step's deadline is not spent
- * while the application boots and its lazy route renders. Bounded, since some pages never stop changing; attribute-only
- * changes such as animated styles do not count. Time the tab spends hidden does not count either.
- */
 export async function waitForAppReady(win: Window, quietMs = READY_QUIET_MS, maxMs = READY_MAX_MS): Promise<void> {
   const document = win.document;
   const deadline = createVisibleDeadline(document, maxMs);
@@ -271,7 +248,6 @@ function setNativeValue(win: FrameEvents, element: Element, value: string, focus
   element.dispatchEvent(new win.Event("change", { bubbles: true }));
 }
 
-/** Replaces a contenteditable's text the way typing does, so editors that read the DOM notice the change. */
 function setEditableText(win: FrameEvents, element: Element, value: string, focus: boolean): void {
   if (focus) (element as HTMLElement).focus?.();
   const document = element.ownerDocument;
@@ -282,7 +258,6 @@ function setEditableText(win: FrameEvents, element: Element, value: string, focu
   selection?.addRange(range);
   const execCommand = (document as Document & { execCommand?: (name: string, ui: boolean, value: string) => boolean }).execCommand;
   if (typeof execCommand === "function" && execCommand.call(document, "insertText", false, value) && (element.textContent ?? "") === value) return;
-  // Without the editing command, replace the text and still announce it as typed input.
   element.textContent = value;
   const InputEventCtor = win.InputEvent;
   element.dispatchEvent(InputEventCtor
@@ -293,7 +268,6 @@ function setEditableText(win: FrameEvents, element: Element, value: string, focu
 async function runStep(win: FrameEvents, step: FlowStep, timeoutMs: number, focus: boolean): Promise<void> {
   if ("click" in step) {
     const element = await waitForElement(win, step.click, timeoutMs, true);
-    // Lets a state update from the previous step settle, as the gap between two real clicks would.
     await sleep(win, 0);
     if (focus) (element as HTMLElement).focus?.();
     pressPointer(win, element, ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]);
@@ -317,13 +291,8 @@ async function runStep(win: FrameEvents, step: FlowStep, timeoutMs: number, focu
   }
 }
 
-/** Marks the frame while steps run, so the renderer lets their clicks reach the application. */
 export const FLOW_REPLAYING_GLOBAL = "__nudgeUiFlowReplaying";
 
-/**
- * Runs a state's steps inside a same-origin frame, stopping at the first that fails. Unless the caller already did,
- * it first waits for the application to render, so step deadlines measure the page and not its boot.
- */
 export async function replayFlowSteps(
   win: Window,
   steps: readonly FlowStep[],

@@ -33,7 +33,6 @@ function sized(element: HTMLElement, geometry: () => DOMRect): HTMLElement {
 }
 
 describe("resize handles", () => {
-  // 8px handles: the hit square reaches 6px out from the handle's centre, and at most a quarter of the box inward.
   const SIZE = 8;
   const element = (): HTMLElement => sized(box(), () => rect(100, 100, 200, 100));
 
@@ -48,11 +47,9 @@ describe("resize handles", () => {
 
   it("hits only the drawn handles, leaving the left and top edges and the rest of the outline to clicks", () => {
     const target = element();
-    // Left and top resizes would move the opposite edge, so they have no handle.
     expect(getResizeHandleAtPoint(target, 100, 150, SIZE)).toBeNull();
     expect(getResizeHandleAtPoint(target, 200, 100, SIZE)).toBeNull();
     expect(getResizeHandleAtPoint(target, 100, 100, SIZE)).toBeNull();
-    // Along the right and bottom edges away from their handles, a neighbour or child still gets the click.
     expect(getResizeHandleAtPoint(target, 301, 110, SIZE)).toBeNull();
     expect(getResizeHandleAtPoint(target, 240, 201, SIZE)).toBeNull();
   });
@@ -71,7 +68,6 @@ describe("resize handles", () => {
     expect(getResizeHandleAtPoint(inline, 50, 20, SIZE)).toBeNull();
     const image = sized(box({ display: "inline" }, document.body, "img"), () => rect(0, 0, 50, 20));
     expect(isResizable(image)).toBe(true);
-    // The page target and the root fill the frame, so handles there would sit on its own edges.
     expect(isResizable(document.body)).toBe(false);
     expect(isResizable(document.documentElement)).toBe(false);
   });
@@ -88,7 +84,6 @@ describe("resize values", () => {
   });
 
   it("keeps the dragged edge under the pointer while the top-left corner stays put", () => {
-    // Normal flow keeps the box's left and top where they are; the written size moves only the right and bottom.
     let size = { width: 200, height: 100 };
     const target = sized(box(), () => rect(40, 30, size.width, size.height));
     const plan = planResize(target, "bottom-right");
@@ -113,7 +108,6 @@ describe("resize values", () => {
   });
 
   it("works in the element's own px under a scaled ancestor", () => {
-    // A preview scaled up 2x: laid out 300px wide, painted 600px wide on screen.
     const target = sized(box(), () => rect(0, 0, 600, 100));
     Object.defineProperty(target, "offsetWidth", { configurable: true, value: 300 });
     Object.defineProperty(target, "offsetHeight", { configurable: true, value: 50 });

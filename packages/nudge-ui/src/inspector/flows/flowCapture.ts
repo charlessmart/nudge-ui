@@ -21,14 +21,12 @@ import { waitForAppReady } from "./replay.ts";
 type FlowsState = Pick<ReturnType<typeof getFlowsSnapshot>, "snapshots" | "sourceRevision" | "sourceChangedAt" | "liveCardId">;
 import { createVisibleDeadline } from "./visibleDeadline.ts";
 
-/** Why a state's snapshot needs capturing, or null when the stored one is current. */
 export type SnapshotStaleness = "missing" | "recipe" | "source" | null;
 
 export function flowRecipeOf(binding: FlowStateBinding): string {
   return flowRecipeHash(binding);
 }
 
-/** A snapshot is out of date when its recipe changed, or when application source changed since it was taken. */
 export function snapshotStaleness(
   binding: FlowStateBinding,
   stored: FlowSnapshotMetadata | undefined,
@@ -40,7 +38,6 @@ export function snapshotStaleness(
   return null;
 }
 
-/** Source saves come in bursts; a capture waits for this long without another before it reflects them. */
 export const SOURCE_QUIET_MS = 4000;
 
 export interface CaptureCandidate {
@@ -49,18 +46,15 @@ export interface CaptureCandidate {
   readonly binding: FlowStateBinding;
   readonly size: { readonly width: number; readonly height: number };
   readonly reason: Exclude<SnapshotStaleness, null> | "refresh";
-  /** Lower runs first. */
   readonly priority: number;
 }
 
-/** The next capture to run: the selected frame, then frames on screen nearest first, then the rest. */
 export function pickNextCapture(candidates: readonly CaptureCandidate[]): CaptureCandidate | null {
   let best: CaptureCandidate | null = null;
   for (const candidate of candidates) if (!best || candidate.priority < best.priority) best = candidate;
   return best;
 }
 
-/** How far a frame sits outside the visible board, in screen pixels; 0 when any of it is on screen. */
 export function cardScreenDistance(
   card: Pick<CanvasCard, "x" | "y" | "width" | "height">,
   camera: { readonly x: number; readonly y: number; readonly zoom: number },
@@ -75,7 +69,6 @@ export function cardScreenDistance(
   return Math.hypot(dx, dy);
 }
 
-/** Priority bands: the selected frame, frames on screen, frames off screen, and the live frame, which needs no picture yet. */
 export function capturePriority(selected: boolean, live: boolean, distance: number): number {
   if (live) return 3_000_000 + distance;
   if (selected) return 0;
@@ -83,19 +76,16 @@ export function capturePriority(selected: boolean, live: boolean, distance: numb
 }
 
 export interface CaptureRunner {
-  /** Looks for work; starts the next capture unless one is running. */
   kick(): void;
   isRunning(): boolean;
 }
 
-/** Runs captures one at a time: each finished capture looks for the next, so priorities are read fresh every time. */
 export function createCaptureRunner(
   next: () => CaptureCandidate | null,
   run: (candidate: CaptureCandidate) => Promise<void>,
 ): CaptureRunner {
   let running = false;
   const kick = (): void => {
-    // A running capture looks for the next one when it ends, so a kick now has nothing to add.
     if (running) return;
     const candidate = next();
     if (!candidate) return;
@@ -108,9 +98,7 @@ export function createCaptureRunner(
   return { kick, isRunning: () => running };
 }
 
-/** The most a capture frame may take to load, in visible time, before the state is reported as unreachable. */
 const FRAME_LOAD_MS = 45_000;
-/** After the last step, how long the page may keep changing before it is captured anyway. */
 const SETTLE_MS = 3000;
 
 function waitForFrameLoad(iframe: HTMLIFrameElement): Promise<boolean> {
@@ -146,11 +134,7 @@ async function storeSnapshot(binding: FlowStateBinding, html: string, recipe: st
   return metadata;
 }
 
-/**
- * Loads one state in a hidden frame of the frame's size, replays its recipe, and stores what the page shows as static
- * HTML. The frame is a Canvas renderer so the application does not hand itself to the editor, but it is never registered
- * as a card: no draft is projected into it, so a capture never bakes in pending edits.
- */
+/** Loads one state in a hidden, unregistered frame so pending draft edits are never baked into the capture. */
 export async function captureFlowState(candidate: CaptureCandidate, sourceRevision: string): Promise<void> {
   const { binding, size } = candidate;
   const recipe = flowRecipeOf(binding);
@@ -187,16 +171,13 @@ export async function captureFlowState(candidate: CaptureCandidate, sourceRevisi
   }
 }
 
-/** States whose capture failed, by key, with what they were tried against, so they are not retried until that changes. */
 const failedCaptures = new Map<string, string>();
-/** States the person asked to capture again, whatever their snapshot says. */
 const refreshRequests = new Set<string>();
 
 function attemptKey(binding: FlowStateBinding, sourceRevision: string | undefined): string {
   return `${flowRecipeOf(binding)}\u0000${sourceRevision ?? ""}`;
 }
 
-/** Captures the given states again, or every open state of a flow. */
 export function refreshFlowSnapshots(flowId: string, stateId?: string): void {
   for (const card of getCanvasCards()) {
     const binding = flowStateOf(card.content);
@@ -208,7 +189,6 @@ export function refreshFlowSnapshots(flowId: string, stateId?: string): void {
   scheduler?.runner.kick();
 }
 
-/** What every open flow frame needs captured now, in no order. */
 export function captureCandidates(flows: FlowsState = getFlowsSnapshot(), now = Date.now()): CaptureCandidate[] {
   const selected = getSelectedCardId();
   const camera = getBoardCamera();
@@ -260,13 +240,11 @@ function startScheduler(): Scheduler {
     },
   );
   let frame = 0;
-  // Camera moves arrive every frame; one look per animation frame is plenty.
   const kickSoon = (): void => {
     if (frame) return;
     frame = window.requestAnimationFrame(() => { frame = 0; runner.kick(); });
   };
   const unsubscribers = [subscribeCanvasCards(kickSoon), subscribeFlows(kickSoon), subscribeCanvasView(kickSoon)];
-  // Source-stale captures become due once saves go quiet, with no event to announce it.
   const timer = window.setInterval(() => runner.kick(), 1000);
   runner.kick();
   return {
@@ -279,7 +257,6 @@ function startScheduler(): Scheduler {
   };
 }
 
-/** Keeps flow snapshots current while a flow frame is on the Canvas. */
 export function useFlowCapture(): void {
   useEffect(() => {
     schedulerUsers += 1;

@@ -3,7 +3,6 @@ import { WorkbenchBadge } from "./components/WorkbenchBadge.tsx";
 import { WorkbenchButton } from "./components/WorkbenchButton.tsx";
 import { WorkbenchCard } from "./components/WorkbenchCard.tsx";
 
-/** Visible instances for selecting with the outer Nudge inspector. */
 export function ComponentExamples(): ReactElement {
   return <section className="workbench-components" aria-label="Component examples">
     <h2>Components</h2>

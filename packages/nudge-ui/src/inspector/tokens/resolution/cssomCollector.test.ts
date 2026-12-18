@@ -359,7 +359,6 @@ describe("document revision observer", () => {
 
     disposeDocumentResolution(document);
 
-    // Disposal bumps the monotonic counters once to invalidate pre-disposal caches, then disconnects.
     expect(oldRevisions).toEqual({
       element: beforeDisposal.element + 1,
       stylesheet: beforeDisposal.stylesheet + 1,

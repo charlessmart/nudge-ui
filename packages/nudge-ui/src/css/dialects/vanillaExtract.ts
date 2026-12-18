@@ -25,7 +25,6 @@ export interface ReadThemeContractOptions {
   readonly source: string;
   readonly origin: TokenEntry["origin"];
   readonly editable: boolean;
-  /** Omit when the host did not observe the emitted CSS; entries then keep their `var()` reference. */
   readonly cssValues?: Readonly<Record<string, string>>;
 }
 

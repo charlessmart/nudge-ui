@@ -1,9 +1,5 @@
-/**
- * A host that can picture the visible tab without asking, such as the Chrome extension's `captureVisibleTab`. Without
- * one, screenshots ask the browser to share the screen.
- */
+/** Host that can capture the visible tab without asking, such as the Chrome extension's `captureVisibleTab`. */
 export interface TabCaptureSource {
-  /** The whole visible tab at the size the browser delivers it; the caller crops and scales. */
   capture(): Promise<ImageBitmap>;
 }
 

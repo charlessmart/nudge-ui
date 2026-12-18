@@ -95,7 +95,6 @@ export interface StyleEditMetadata {
   sourceAuthoredValue?: string;
 }
 
-/** True only when a write can address every element in the target. */
 export function canEditStyles(target: EditTarget): boolean {
   return canPlanBatchEditScopes(targetElements(target));
 }
@@ -110,7 +109,6 @@ function variantFields(el: HTMLElement, plan: { scope?: string } | undefined): P
   return variantScope ? { variantScope } : {};
 }
 
-/** Only a base edit can reach a state that sets the property itself. */
 function preservedStateFields(
   el: HTMLElement,
   state: NonNullable<ElementChangeRecord["state"]>,
@@ -121,7 +119,6 @@ function preservedStateFields(
   return preservedStates.length > 0 ? { preservedStates } : {};
 }
 
-/** An edit to a value the element writes inline records where that value lives, so it previews and is handed off as such. */
 function inlineSourceFields(el: HTMLElement, property: string): Pick<ElementChangeRecord, "inlineSource"> {
   const inlineSource = isPageTarget(el) ? null : inlineStyleSource(el, property);
   return inlineSource ? { inlineSource } : {};
@@ -150,7 +147,6 @@ export interface TokenSwap {
   metadata?: StyleEditMetadata;
 }
 
-/** Applies several token swaps as one history batch. */
 export function swapTokens(
   target: EditTarget,
   changes: readonly TokenSwap[],
@@ -194,12 +190,8 @@ export function swapTokens(
 export interface StyleDeclaration {
   property: string;
   value: string;
-  /** Optional baseline captured before a transient preview changed the DOM. */
   oldRawValue?: string;
-  /**
-   * The token the authored value referenced before this write. Detaching paints the token's own value,
-   * so without it the edit equals the computed baseline and the draft drops it as no change.
-   */
+  /** Token the authored value referenced before this write, so a detach is not dropped as no change. */
   oldToken?: TokenEntry | null;
   metadata?: StyleEditMetadata;
 }
@@ -229,7 +221,6 @@ export function setStyle(target: EditTarget, property: string, value: string, me
   return setStyles(target, [{ property, value, metadata }])[0] ?? null;
 }
 
-/** Writes a raw value in place of a token, recording the token as the baseline it replaces. */
 export function detachToken(
   target: EditTarget,
   property: string,
@@ -255,7 +246,6 @@ export function setStyles(
   })));
 }
 
-/** Applies element-specific declarations as one history batch. */
 export function setElementStyles(edits: readonly ElementStyleEdit[]): ElementChangeRecord[] {
   return commitElementStyles(edits);
 }

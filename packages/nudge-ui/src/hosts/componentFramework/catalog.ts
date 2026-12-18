@@ -5,47 +5,28 @@ import { mergeComponentContracts } from "../../compiler/projectComponentContract
 import type { ComponentFrameworkAdapter } from "./adapter.ts";
 import { createTypeAwareContracts, type TypeAwareContracts } from "./typeAwareContracts.ts";
 
-/** What a catalog asks of its host; paths are absolute file ids unless named otherwise. */
 export interface ComponentCatalogHost {
   root(): string | undefined;
-  /** Project-owned sources: dependencies, generated output and Nudge's own packages are not. */
   isHostSource(file: string): boolean;
-  /** The project-relative path recorded in contracts and diagnostics. */
   catalogPath(file: string): string;
   warn(message: string): void;
 }
 
 export interface ComponentCatalogOptions {
-  /** Hand-written contracts for packages whose public types cannot describe an editable prop; these win. */
   componentMetadata?: readonly ComponentContract[];
-  /** Runs the adapter's checker pass, when it has one. Defaults to true. */
   typeAware?: boolean;
-  /** Directories never scanned; dependency and build folders are always skipped. */
   ignoredDirectories?: readonly string[];
-  /** Bounds a warm-up scan of a very large tree. */
   maxScannedFiles?: number;
 }
 
-/**
- * One framework's component contracts for one project, independent of the bundler that observes its files:
- * per-file syntax, the package types the project renders, and the checker pass, merged in that order.
- */
 export interface ComponentCatalog {
   readonly framework: ComponentFrameworkAdapter;
-  /** True when the file's extension belongs to the adapter; ownership of the path is the host's call. */
   owns(file: string): boolean;
-  /** Reads every adapter source under the root, then runs the package and checker passes. */
   warmUp(): void;
-  /**
-   * Rereads the tree after an event the host cannot attribute to one file, and forgets sources that are gone.
-   * The checker pass is queued only when a source changed.
-   */
   rescan(): void;
-  /** `refreshPackages` false defers the package and checker passes, for callers observing many files at once. */
   observe(file: string, code: string, refreshPackages?: boolean): void;
   forget(file: string): void;
   contracts(): ComponentContract[];
-  /** Called when an asynchronous pass changes what `contracts()` returns; synchronous `observe` calls do not notify. */
   onContractsChanged(listener: () => void): void;
   dispose(): void;
 }
@@ -54,7 +35,6 @@ const ALWAYS_SKIPPED = new Set(["node_modules", ".git", ".next", ".nudge", "buil
 const PACKAGE_MANIFESTS_KEY = "package-manifests";
 const PACKAGE_TYPES_PREFIX = "package-types:";
 
-/** Cheap change detector: observing an unchanged module must not queue a checker pass. */
 function fingerprintSource(code: string): string {
   let hash = 5381;
   for (let index = 0; index < code.length; index++) hash = ((hash << 5) + hash + code.charCodeAt(index)) | 0;
@@ -100,7 +80,6 @@ export function createComponentCatalog(
     })));
   }
 
-  /** Fingerprinted on the rendered package exports, so an unchanged import graph costs nothing. */
   function refreshPackageContracts(): void {
     const importsByKey = new Map<string, PackageComponentImport>();
     for (const imports of packageImportsByFile.values()) {
@@ -151,7 +130,6 @@ export function createComponentCatalog(
             files.push(full);
           }
         } catch {
-          // ignore unreadable entries
         }
       }
     };
@@ -163,7 +141,6 @@ export function createComponentCatalog(
     return { files, truncated };
   }
 
-  /** Observes every source under the root; true when any source was added, changed or forgotten. */
   function sync(): boolean {
     const root = host.root();
     if (!root) return false;
@@ -173,7 +150,6 @@ export function createComponentCatalog(
       try {
         catalog.observe(file, readFileSync(file, "utf8"), false);
       } catch {
-        // skip unreadable component sources
       }
     }
     let changed = false;
@@ -242,7 +218,6 @@ export function createComponentCatalog(
     contracts() {
       const syntactic = [...contractsByFile.values()].flat();
       if (typeAwareContracts.size === 0) return syntactic;
-      // Checker-only components (props from `PropsWithChildren`, imported types) still get the parser's role.
       const wrapperIds = new Set([...wrapperIdsByFile.values()].flat());
       return mergeComponentContracts(syntactic, typeAwareContracts, manualComponentIds)
         .map((contract) => contract.role || !wrapperIds.has(contract.componentId)

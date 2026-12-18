@@ -1,21 +1,11 @@
-/**
- * One request/response channel over the page's DOM events. Every capability the extension bridges (storage, screenshots,
- * fonts) is the same three things — an event pair, a way to encode each side, and a timeout — so they share one
- * implementation instead of three hand-rolled ones.
- */
-
 export interface ChannelProtocol<Body, Reply extends { id: number }> {
-  /** Used in timeout and failure messages. */
   readonly name: string;
-  /** Dispatched on the page by the inspector. */
   readonly request: string;
-  /** Dispatched on the page by the isolated-world bridge. */
   readonly response: string;
   readonly encodeRequest: (body: Body & { id: number }) => unknown;
   readonly decodeRequest: (detail: unknown) => (Body & { id: number }) | null;
   readonly encodeReply: (reply: Reply) => unknown;
   readonly decodeReply: (detail: unknown) => Reply | null;
-  /** A reply the bridge sends when its handler throws. */
   readonly encodeFailure: (id: number, error: Error) => Reply;
 }
 
@@ -25,15 +15,12 @@ export interface ChannelClient<Body, Reply extends { id: number }> {
 }
 
 export interface ChannelOptions {
-  /** Defaults to the page's `document`. */
   readonly target?: EventTarget;
-  /** Defaults to 5 seconds; a bridge that never answers must not leave a caller waiting forever. */
   readonly timeoutMs?: number;
 }
 
 export const DEFAULT_CHANNEL_TIMEOUT_MS = 5_000;
 
-/** The inspector's half: sends a request and settles when the bridge answers with the same id. */
 export function createChannelClient<Body, Reply extends { id: number }>(
   protocol: ChannelProtocol<Body, Reply>,
   options: ChannelOptions = {},
@@ -81,7 +68,6 @@ export function createChannelClient<Body, Reply extends { id: number }>(
   };
 }
 
-/** The bridge's half: answers each request, including a failure reply when the handler throws. */
 export function serveChannel<Body, Reply extends { id: number }>(
   protocol: ChannelProtocol<Body, Reply>,
   handler: (body: Body) => Promise<Omit<Reply, "id">> | Omit<Reply, "id">,
@@ -104,7 +90,6 @@ export function serveChannel<Body, Reply extends { id: number }>(
   return () => target.removeEventListener(protocol.request, onRequest);
 }
 
-/** Fire-and-forget events, such as a stored preference, where nothing waits for an answer. */
 export function sendNotification(target: EventTarget, event: string, detail: unknown): void {
   target.dispatchEvent(new CustomEvent(event, { detail }));
 }

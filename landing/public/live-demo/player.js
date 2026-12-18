@@ -1,8 +1,4 @@
-// Plays a short loop over the frozen Nudge editor in editor.html, open on the jukebox browse page: scrub the grid's
-// column gap, swap the cover radius for a token, measure to the neighbouring covers, delete the "Browse" eyebrow,
-// rewrite the heading, sketch over the filters, copy the prompt, then ⌘⇥ to Claude Code to send it. The panel states are real
-// captures (see scripts/capture-live-demo.mjs); this script only swaps them, changes values, and adds a cursor.
-// The landing page sends {type: "live-demo", playing} so the loop only runs while the demo is on screen.
+// Plays a loop over the frozen editor in editor.html; panel states come from scripts/capture-live-demo.mjs and the landing page sends {type: "live-demo", playing}.
 (() => {
   const root = document.querySelector("#nudge-ui-root")?.shadowRoot;
   if (!root) return;
@@ -13,7 +9,6 @@
   document.head.append(Object.assign(document.createElement("style"), { textContent: NO_SCROLLBARS }));
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // ---------- clock: virtual time that stops while paused, so the loop resumes where it left off
   let playing = window.top === window && !reduceMotion;
   let clock = 0;
   let last = performance.now();
@@ -36,7 +31,6 @@
     if (event.data?.type === "live-demo") playing = Boolean(event.data.playing) && !reduceMotion;
   });
 
-  // ---------- the page lives in the editor's frame (a srcdoc copy), so wait for it before touching anything
   const frame = [...root.querySelectorAll("iframe.canvas-card__iframe")].find((element) => element.getAttribute("srcdoc")?.includes("album-grid"));
   if (!frame) return;
   const start = () => {
@@ -44,7 +38,6 @@
     if (!doc?.querySelector(".album-grid")) return;
     // The demo leaves out the player's progress row, which would show through behind the toolbar.
     doc.head.append(Object.assign(doc.createElement("style"), { textContent: `${NO_SCROLLBARS}.player-bar .tabular-nums{display:none!important}` }));
-    // ---------- the captured page and panel states
     const grid = doc.querySelector(".album-grid");
     const covers = [...doc.querySelectorAll(".album-cover")];
     const cover = covers[1];
@@ -74,7 +67,6 @@
       columnGap: parseFloat(getComputedStyle(grid).columnGap),
       toolbar: [...toolbarPortal.childNodes].map((node) => node.cloneNode(true)),
     };
-    // The "Browse" eyebrow the demo deletes, and where it goes back on reset.
     const eyebrow = heading?.previousElementSibling;
     const eyebrowParent = eyebrow?.parentNode;
     const query = (selector) => panel.querySelector(selector);
@@ -85,11 +77,9 @@
       const offset = frame.getBoundingClientRect();
       return { left: offset.left + box.left, top: offset.top + box.top, width: box.width, height: box.height };
     };
-    // Nudge's tag and size chip under the selection: 8px below, centred, and kept inside the page frame.
     const sizeLabel = root.querySelector(".selection-label");
     const syncLabel = (box) => {
       if (!sizeLabel) return;
-      // When the selection runs off the bottom of the page the label would sit pinned under the toolbar, so it hides.
       const shown = box && box.top + box.height + 8 < frame.getBoundingClientRect().bottom - 30;
       sizeLabel.style.display = shown ? "" : "none";
       if (!shown) return;
@@ -124,7 +114,6 @@
       syncOutline();
     };
 
-    // ---------- cursor: Nudge's pointer, plus a resize cursor while scrubbing
     const POINTER = "M19.8289 10.9379L14.499 12.9999L14.1844 13.1399C13.9474 13.2324 13.7322 13.373 13.5524 13.5529C13.3725 13.7327 13.2319 13.9479 13.1395 14.1849L10.9376 19.8288C10.3047 21.4538 7.97489 21.3668 7.46494 19.6988L3.08331 5.38099C2.65134 3.97101 3.97123 2.65202 5.38111 3.08302L19.6989 7.46496C21.3668 7.97595 21.4537 10.3039 19.8289 10.9379Z";
     const cursor = document.createElement("div");
     cursor.className = "ld-cursor";
@@ -184,14 +173,12 @@
 
     const press = async () => { cursor.setAttribute("data-down", ""); await sleep(110); cursor.removeAttribute("data-down"); };
 
-    // Sketch marks: Nudge draws them as red ink over the page and frames the last mark with blue handles.
     let sketch = null;
     const clearSketch = () => { sketch?.remove(); sketch = null; };
     const sketchAround = async (target) => {
       const page = frame.getBoundingClientRect();
       const box = rectOf(target);
       const cx = box.left + box.width / 2, cy = box.top + box.height / 2, rx = box.width / 2 + 22, ry = box.height / 2 + 16;
-      // A loose hand-drawn loop: starts top left, goes round once, and overshoots its own start.
       const points = [];
       for (let i = 0; i <= 64; i += 1) {
         const t = i / 64, angle = -2.5 + t * (Math.PI * 2 + 0.55), wobble = 1 + Math.sin(t * 9) * 0.035 + t * 0.06;
@@ -211,7 +198,6 @@
         place(x, y);
       });
       cursor.removeAttribute("data-down");
-      // The selection frame Nudge puts round a finished mark: a box, four corner handles and a rotate handle.
       const xs = points.map(([x]) => x - page.left), ys = points.map(([, y]) => y - page.top);
       const left = Math.min(...xs) - 4, top = Math.min(...ys) - 4, right = Math.max(...xs) + 4, bottom = Math.max(...ys) + 4, mid = (left + right) / 2;
       const handle = (x, y) => `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" fill="#ffffff" stroke="#0096ff" stroke-width="1"></rect>`;
@@ -219,7 +205,6 @@
     };
     const setToolbar = (nodes) => toolbarPortal.replaceChildren(...nodes.map((node) => node.cloneNode(true)));
 
-    // ---------- the agent: a Claude Code window that comes forward with a ⌘⇥ switch and takes the pasted prompt
     const PROMPT = [
       "Please make these UI changes for me.",
       "",
@@ -337,7 +322,6 @@
     document.body.append(cursor);
     const win = agent.querySelector(".window");
     const switcher = agent.querySelector(".switcher");
-    // The real app icons, in most-recently-used order like the macOS app switcher.
     const APPS = { safari: ["Safari", "icons/safari.png"], claude: ["Claude", "icons/claude.png"] };
     switcher.innerHTML = Object.entries(APPS).map(([id, [name, src]]) => `<div class="app" data-app="${id}"><img src="${new URL(src, document.baseURI)}" alt=""><span class="label">${name}</span></div>`).join("");
     const empty = agent.querySelector(".empty");
@@ -359,8 +343,6 @@
       action.removeAttribute("data-send");
       action.innerHTML = icon.mic;
     };
-    // ⌘⇥ as macOS does it: the switcher appears at once with the next app already highlighted, and letting go of ⌘
-    // brings that app's window straight to the front. No fades.
     const commandTab = async (from, to) => {
       const apps = [...switcher.children];
       apps.sort((a, b) => (a.dataset.app === from ? -1 : b.dataset.app === from ? 1 : 0)).forEach((app) => switcher.append(app));
@@ -370,7 +352,6 @@
       switcher.removeAttribute("data-open");
       win.style.opacity = to === "claude" ? "1" : "0";
     };
-    // Sending: the prompt leaves the composer for the thread, and Claude works through it.
     const REPLY = [
       ["text", "I'll apply the changes from Nudge to the jukebox browse page."],
       ["tool", "Read", "src/components/browse/album-grid.tsx"],
@@ -450,7 +431,6 @@
       setChanges(0);
     };
 
-    // Highlights the old heading, then types the new one behind a caret.
     const retype = async (next) => {
       const style = doc.createElement("style");
       style.className = "ld-text";
@@ -482,7 +462,6 @@
         await sleep(900);
         cursor.style.opacity = "1";
 
-        // 1. Scrub the grid's column gap from the field's icon.
         const gapInput = query('input[aria-label="Column Gap"]');
         const gapField = gapInput?.closest(".control-surface") ?? gapInput;
         if (gapInput && gapField) {
@@ -504,7 +483,6 @@
           await sleep(450);
         }
 
-        // 2. Select a cover and swap its radius for a token from the real token menu.
         await moveTo(...point(cover, 0.55, 0.45), 900);
         await press();
         select(cover, coverPanel);
@@ -517,7 +495,6 @@
           root.append(menu);
           // The positioner places itself with an inline transform, so the entrance animates `translate` instead.
           menu.animate([{ opacity: 0, translate: "0 -4px" }, { opacity: 1, translate: "0 0" }], { duration: 160, easing: "ease-out" });
-          // Each row is the token name, then its value; hovering a row previews that value on every cover.
           const rows = [...menu.querySelectorAll(".popover-listbox__item")]
             .map((item) => ({ item, spans: [...item.querySelectorAll("span")].map((span) => span.textContent.trim()).filter(Boolean) }))
             .filter(({ spans }) => spans[0]?.startsWith("--radius"));
@@ -538,7 +515,6 @@
           await sleep(800);
         }
 
-        // 3. Hold option and hover the neighbours to measure the distance from the selected cover.
         const coverBox = rectOf(cover);
         const beside = covers.find((element) => Math.abs(rectOf(element).top - coverBox.top) < 2 && rectOf(element).left > coverBox.left);
         const below = covers.find((element) => Math.abs(rectOf(element).left - coverBox.left) < 2 && rectOf(element).top > coverBox.top);
@@ -555,7 +531,6 @@
         hideKey();
         await sleep(350);
 
-        // 4. Select the "Browse" eyebrow and delete it; the heading and everything under it close up.
         if (eyebrow) {
           await moveTo(...point(eyebrow, 0.3, 0.5), 850);
           await press();
@@ -576,7 +551,6 @@
         hideKey();
         await sleep(900);
 
-        // 5. Double-click the heading and rewrite it.
         await moveTo(...point(heading, 0.3, 0.55), 900);
         await press();
         select(heading, headingPanel);
@@ -586,7 +560,6 @@
         setChanges(4);
         await sleep(600);
 
-        // 6. Sketch: switch to the pencil and circle the filters, then back to the select tool. Marks stay on the page.
         const pencil = toolbarPortal.querySelector('button[aria-label="Pencil"]');
         if (pencil) {
           await moveTo(...point(pencil), 900);
@@ -606,7 +579,6 @@
           await sleep(400);
         }
 
-        // 7. Hand off: copy the prompt for the agent.
         const copy = query(".copy-prompt__main");
         if (copy) {
           await moveTo(...point(copy, 0.55, 0.55), 900);
@@ -616,7 +588,6 @@
         }
         await sleep(1100);
 
-        // 8. Switch to Claude Code and paste the prompt in.
         cursor.style.opacity = "0";
         await sleep(300);
         await commandTab("safari", "claude");

@@ -21,7 +21,6 @@ describe("instrumentRenderedHtml", () => {
     expect(result.html).toContain(
       'data-astro-source-loc="12:9" data-cid="astro:H1" data-src="src/pages/about.astro:12:9">About</h1>',
     );
-    // Astro's scoped-style attribute is forwarded untouched.
     expect(result.html).toContain('<h1 data-astro-cid-j7pv25f6 ');
     expect(result.insertedAttributeCount).toBe(4);
     expect(result.diagnostics).toEqual([]);
@@ -52,7 +51,6 @@ describe("instrumentRenderedHtml", () => {
     expect(result.html).toContain('data-src="src/components/Header.astro:2:4"');
     expect(result.html).toContain('data-src="src/components/Header.astro:3:6"');
     expect(result.html).toContain('data-src="src/components/Footer.astro:8:2"');
-    // The unannotated anchor degrades to a generated label; the document stays annotated overall.
     expect(result.html).toContain('<a href="/" data-cid="astro:A">');
     expect(result.diagnostics).toEqual([]);
   });
@@ -245,7 +243,6 @@ describe("instrumentRenderedHtml", () => {
   });
 
   it("instruments body-less markup because parse5 synthesizes a body around fragments", () => {
-    // Pins what a stray fragment does; dev-server responses are always complete documents.
     const source = "<div>not a document</div>";
     const result = instrumentRenderedHtml(source);
 

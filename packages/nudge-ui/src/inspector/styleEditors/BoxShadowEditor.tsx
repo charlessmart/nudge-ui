@@ -126,7 +126,6 @@ export function BoxShadowEditor(props: BoxShadowEditorProps): ReactElement {
   useEffect(() => setDraft(null), [el, source]);
   const activeDraft = draft?.element === el && draft.source === source ? draft : null;
   const value = activeDraft?.value ?? source;
-  // A row can reference a color or length token without the entire shadow being token-backed.
   const wholeShadowToken = tokenRow?.tokenName
     && value.trim().startsWith("var(")
     && splitTopLevelWhitespace(value.trim()).length === 1;

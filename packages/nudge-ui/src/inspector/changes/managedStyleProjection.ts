@@ -22,7 +22,7 @@ function requestedStyleValue(change: PreviewableChangeRecord): string {
 
 function projectedStyleValue(change: PreviewableChangeRecord): string {
   const value = requestedStyleValue(change);
-  // Specificity cannot beat a `style` attribute, so an edit to an inline value needs `!important` (ADR-0053).
+  // A style attribute outranks selectors, so an inline edit needs `!important` to win.
   const important = isTokenChange(change) ? change.important : change.inlineSource !== undefined;
   return important && value && !/!\s*important\s*$/i.test(value)
     ? `${value} !important`
@@ -34,7 +34,6 @@ function ruleKey(change: PreviewableChangeRecord): string {
   return `${selectorForManagedChange(change) ?? change.selector}\u0000${change.property}\u0000${context}`;
 }
 
-/** The source selector stays canonical; the projection marker is document-local. */
 export function selectorForManagedChange(change: PreviewableChangeRecord): string | null {
   if (isTokenChange(change)) return change.selector;
   const preserved = change.preservedStates ?? [];
@@ -96,7 +95,6 @@ export function verifyManagedStyleProjection(
   } catch {
     targets = [];
   }
-  // Early exit is safe: the result is "first conflict ?? first target", so later probes cannot change it.
   let firstApplied: PreviewResult | null = null;
   let previewResult: PreviewResult | null = null;
   for (const target of targets) {

@@ -12,7 +12,6 @@ export const OFFSET_PRESETS = ["auto", "0", "50%", "100%"];
 
 const INSET_SIDES = ["top", "right", "bottom", "left"];
 
-/** Whether the position row belongs in the Layout section rather than only the options menu. A bare `position: relative` is usually just a containing block, so it stays tucked away until it carries a z-index or an offset. */
 export function showsPositionControls(el: HTMLElement, position: string): boolean {
   if (position === "static") return false;
   if (position !== "relative") return true;
@@ -20,10 +19,8 @@ export function showsPositionControls(el: HTMLElement, position: string): boolea
   return INSET_SIDES.some((side) => meaningfulLayoutValue(el, side) !== "auto");
 }
 
-/** Whether the element's offsets pin it to an edge (absolute, fixed) or nudge it from its normal place (relative, sticky). */
 export type InsetKind = "anchored" | "offset";
 
-/** Which kind of insets the element can take; null when position makes them meaningless. */
 export function insetKindFor(selection: StyleSelection | null | undefined, position: string): InsetKind | null {
   const anchored = selection ? selection.supportsRole("inset-position") : position === "absolute" || position === "fixed";
   if (anchored) return "anchored";
@@ -39,7 +36,6 @@ export interface PositionControlsProps {
   onAfterEdit: () => void;
 }
 
-/** Position and z-index for an element that {@link showsPositionControls}; insets are added from the options menu. */
 export function PositionControls({ domElement, editTarget, selection, revision, onAfterEdit }: PositionControlsProps): ReactElement {
   const common = { domElement, editTarget, selection, revision, onAfterEdit };
 

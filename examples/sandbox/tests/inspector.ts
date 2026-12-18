@@ -19,7 +19,6 @@ export async function waitForRow(page: Page): Promise<void> {
   await expect.poll(() => inspectorHas(page, '[data-test="style-editors"] [data-test="token-field"]')).toBe(true);
 }
 
-/** Sets a token field's raw value the way a committed edit does: focus, change, blur. */
 export async function setInput(page: Page, property: string, value: string): Promise<void> {
   await page.evaluate(({ p, v }) => {
     const raw = document.getElementById("nudge-ui-root")?.shadowRoot?.querySelector<HTMLInputElement>(
@@ -63,7 +62,6 @@ export async function openTokensSettings(page: Page): Promise<void> {
   await expect(page.locator('[data-test="document-tokens"]')).toBeVisible();
 }
 
-/** Opens the changes list from its count beside the copy button. */
 export async function openChangesLog(page: Page): Promise<void> {
   const toggle = page.locator('[data-test="changes-toggle"]');
   await expect(toggle).toBeEnabled();
@@ -78,7 +76,6 @@ export async function changeCount(page: Page): Promise<number> {
   });
 }
 
-/** Reverts a change from its row in the changes list; "background" names the background-color row too. */
 export async function revertChange(page: Page, property: string): Promise<void> {
   await openChangesLog(page);
   const handle = await page.evaluateHandle((p) => {
@@ -90,7 +87,6 @@ export async function revertChange(page: Page, property: string): Promise<void> 
     });
     return (row ?? null) as HTMLElement | null;
   }, property);
-  // The revert button shows on its row's hover, as it does for a person.
   const row = handle.asElement()!;
   await row.hover();
   await (await row.$('[data-test="change-revert"]'))!.click();

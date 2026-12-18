@@ -12,7 +12,6 @@ export interface DisclosureProps {
   readonly defaultOpen?: boolean;
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
-  /** Keeps panel content in the DOM while collapsed, matching native details behavior. */
   readonly keepMounted?: boolean;
   readonly "data-test"?: string;
   readonly triggerDataTest?: string;

@@ -243,7 +243,6 @@ function schedulePendingInlineTextEdit(): void {
   });
 }
 
-/** Owns active-session handoff so gesture routers never discard a valid target switch. */
 function requestInlineTextEdit(
   target: Element,
   point: { x: number; y: number },
@@ -255,7 +254,6 @@ function requestInlineTextEdit(
       return "stop-propagation";
     }
   }
-  // Application-owned contenteditable surfaces keep native editing semantics; their binding rejection must not become an inspector-level suppression.
   if (isApplicationOwnedEditingSurface(target)) return "pass-through";
   const intent: InlineTextTargetIntent = {
     ownerDocument: target.ownerDocument,
@@ -287,7 +285,6 @@ export type InlineTextEditIntent =
     point: { x: number; y: number };
   };
 
-/** Pointer-down preserves double-click intent across the first click's blur commit. */
 export function handleInlineTextEditIntent(
   intent: InlineTextEditIntent,
 ): InlineTextInteractionDisposition {
@@ -550,7 +547,6 @@ function makeSession(candidate: TextBindingCandidate): InlineTextSession {
   const originalParent = candidate.textNode.parentNode;
   const originalNextSibling = candidate.textNode.nextSibling;
   if (!originalParent) {
-    // resolveTextBinding returns connected text nodes, but a framework can mutate between resolution and wrap.
     throw new Error("Inline text target lost its parent before editing began.");
   }
   const ownership: HostOwnership = { parent: originalParent, nextSibling: originalNextSibling };
@@ -701,7 +697,7 @@ function makeSession(candidate: TextBindingCandidate): InlineTextSession {
   function onKeyDown(event: KeyboardEvent): void {
     if (finished) return;
     if (event.isComposing || composing) {
-      // Enter/Escape belong to the IME until compositionend; keeping the session alive makes the composition one canonical edit.
+      // Enter/Escape belong to the IME until compositionend; keep the session alive for one canonical edit.
       event.stopPropagation();
       if (event.key === "Enter" || event.key === "Escape" || event.key === "Esc") {
         event.preventDefault();
@@ -877,7 +873,6 @@ function makeSession(candidate: TextBindingCandidate): InlineTextSession {
       return;
     }
     if (selection && selection.rangeCount > 0 && selectionInsideHost(host)) return;
-    // A removed selection/host is a lifecycle end, not a text operation.
     if (!host.isConnected || !candidate.element.isConnected) {
       endLifecycle(!host.isConnected ? "host-removed" : "selection-removed");
       return;
@@ -1118,7 +1113,6 @@ export const inlineTextEditor: InlineTextEditor = {
   },
 };
 
-/** Re-enters an existing projection; never guesses a new DOM target or source node. */
 export function beginInlineTextEditFromEmptyProjection(
   marker: HTMLElement,
 ): InlineTextSession | TextEditRejection {

@@ -7,7 +7,6 @@ const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const outputDirectory = resolve(packageRoot, "dist");
 const { version } = JSON.parse(readFileSync(resolve(packageRoot, "package.json"), "utf8"));
 
-/** Yields every file under `directory` with its modification time. */
 function* files(directory) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
@@ -33,7 +32,7 @@ mkdirSync(outputDirectory, { recursive: true });
 
 const shared = { bundle: true, platform: "browser", target: "es2022", logLevel: "warning" };
 
-// Bundles nudge-ui's built output through its package export, so `pnpm build` must build nudge-ui first; the workspace dependency orders that.
+// Bundles nudge-ui's built output via its package export; the workspace dependency orders `pnpm build` to build nudge-ui first.
 await build({
   ...shared,
   entryPoints: [resolve(packageRoot, "src/inspector.ts")],

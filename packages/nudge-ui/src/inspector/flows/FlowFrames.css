@@ -4,7 +4,6 @@
   gap: var(--space-4);
 }
 
-/* Under the shared intro, which centres its own text. */
 .flows-panel__copy-problem {
   margin: 0 var(--space-8) var(--space-8);
   text-align: center;
@@ -20,7 +19,6 @@
   gap: var(--space-4);
 }
 
-/* A zero-minimum column lets long flow and state titles ellipsize instead of widening the panel. */
 .flows-panel ul {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -30,7 +28,6 @@
   list-style: none;
 }
 
-/* A flow heads its states like a layer heads its children: a disclosure chevron, its icon and title, then its show/hide toggle. */
 .flows-panel__header {
   display: flex;
   align-items: center;
@@ -42,7 +39,6 @@
   background: var(--surface-well);
 }
 
-/* Show or Hide appears with the pointer or keyboard focus, so a list of flows reads as titles. */
 .flows-panel__toggle {
   opacity: 0;
 }
@@ -58,7 +54,6 @@
   }
 }
 
-/* The icon lands where a top-level layer's does, one chevron column in from the page rows. */
 .flows-panel__title {
   appearance: none;
   display: flex;

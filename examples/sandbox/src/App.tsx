@@ -23,7 +23,6 @@ function InstallCommand(): ReactNode {
   );
 }
 
-/** Static replica of the inspector panel shown inside the product window mockup. */
 function MockInspector() {
   return (
     <aside className="lw-inspector" aria-label="Inspector preview">

@@ -119,13 +119,11 @@ describe("handoff verification", () => {
     const SPACE_ALT = { name: "--space-alt", value: "16px", source: "tokens.css:5" };
 
     function tokenEdit(oldToken: typeof SPACE_4, newToken: typeof SPACE_4 | null): ElementChangeRecord {
-      // A detach records what the element painted; a swap records no value.
       const { oldRawValue: _unrecorded, ...swap } = { ...styleChange("padding-top", `var(${newToken?.name})`), oldToken, newToken };
       return newToken ? swap : { ...styleChange("padding-top", "16px"), oldToken, newToken, oldRawValue: "16px" };
     }
 
     async function verifyAgainst(authored: string, change: ElementChangeRecord): Promise<number> {
-      // Every value paints 16px, so the painted value alone cannot tell the edit from the original.
       vi.spyOn(window, "getComputedStyle").mockImplementation(() => ({
         getPropertyValue: (property: string) => property === "padding-top" ? "16px" : "",
       }) as CSSStyleDeclaration);
@@ -155,7 +153,6 @@ describe("handoff verification", () => {
     });
 
     it("keeps a detach while the source still uses a token the element itself overrides", async () => {
-      // `.card { --space-4: 20px }`: the element paints 20px from the token, where the document's own token is 16px.
       vi.spyOn(window, "getComputedStyle").mockImplementation((element) => ({
         getPropertyValue: (property: string) => {
           if (property !== "padding-top") return "";
@@ -206,7 +203,6 @@ describe("handoff verification", () => {
     appendChange(sent);
     const handoff = snapshot(getChangesList());
 
-    // A newer canonical record for the same key must not be mistaken for the dispatched snapshot.
     appendChange(styleChange("color", "rgb(0, 0, 255)"));
 
     const authored = document.createElement("style");
@@ -231,7 +227,6 @@ describe("handoff verification", () => {
     expect(isDeletePreview(pending)).toBe(true);
     const handoff = snapshot([], getStructuralChanges());
 
-    // The source applied only the first delete, so the page stops rendering that element.
     applied.remove();
 
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(1);
@@ -288,7 +283,6 @@ describe("handoff verification", () => {
 
   it("reconciles a nested delete when the surrounding rendered view is unchanged", async () => {
     window.history.replaceState({}, "", "/authored");
-    // The frame attached in setup shows the previous URL.
     detachFrame();
     detachFrame = attachLoopbackFrame();
     const parent = document.createElement("section");
@@ -355,7 +349,6 @@ describe("handoff verification", () => {
     expect(isDeletePreview(target)).toBe(true);
     const handoff = snapshot([], getStructuralChanges());
 
-    // The source did not apply the delete, so lifting the preview returns the element.
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
     expect(getStructuralChanges()).toEqual([change]);
     expect(isDeletePreview(target)).toBe(true);
@@ -373,11 +366,9 @@ describe("handoff verification", () => {
     const change = createStructuralUnwrap(group, "unwrap-1")!;
     const handoff = snapshot([], getStructuralChanges());
 
-    // The source still has the div, so lifting the preview puts the contents back inside it.
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
     expect(getStructuralChanges()).toEqual([change]);
 
-    // The agent removed it; every line below moved up.
     document.body.replaceChildren(tagged("section", "src/Pricing.tsx:40:5",
       tagged("h2", "src/Pricing.tsx:41:5", "Plans"), tagged("p", "src/Pricing.tsx:42:5", "Billed yearly")));
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(1);
@@ -414,7 +405,6 @@ describe("wrap verification", () => {
     return element;
   }
 
-  /** The page after the agent wrapped both cards; an added import moved every line down by one. */
   function writtenByAgent(wrapperStyle = "display: flex"): HTMLElement {
     const section = tagged("section", "src/Pricing.tsx:41:5");
     const wrapper = tagged("div", "src/Pricing.tsx:43:7");

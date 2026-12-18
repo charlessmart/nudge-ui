@@ -1,19 +1,16 @@
 import { runtimeDomPathElements, TEST_ID_ATTRIBUTES } from "./staticHtmlRuntimeIdentity.ts";
 
-/**
- * A class name generated from a hash. CSS Modules and vanilla-extract debug names keep the authored name as a stem;
- * atomic and short names (`ds-b1394h5ia`, `css-1x2y3z`, `x1n2onr6`) are only a hash, and change with props or builds.
- */
+/** A hash-generated class name; CSS Modules and vanilla-extract keep an authored stem, atomic names are only a hash. */
 type ClassEvidence = { readonly kind: "semantic"; readonly name: string } | { readonly kind: "hash"; readonly name: string };
 
 const HASH_STEMS: readonly RegExp[] = [
-  /^_(.+)_[a-z0-9]{5,}_\d+$/i, // Vite CSS Modules: _local_hash_line
-  /^(.+?)__[a-z0-9_-]{5,}$/i, // webpack and Next CSS Modules, vanilla-extract debug ids: File_local__hash
-  /^css-[a-z0-9]{5,}-(.+)$/i, // Emotion with a label
+  /^_(.+)_[a-z0-9]{5,}_\d+$/i,
+  /^(.+?)__[a-z0-9_-]{5,}$/i,
+  /^css-[a-z0-9]{5,}-(.+)$/i,
 ];
 const PURE_HASHES: readonly RegExp[] = [
-  /^[a-z]{1,4}-[a-z0-9]{5,}$/i, // ds-b1394h5ia, css-1x2y3z, sc-abc12
-  /^_?[a-z]?[a-z0-9]{5,}$/i, // x1n2onr6, _1abc2de
+  /^[a-z]{1,4}-[a-z0-9]{5,}$/i,
+  /^_?[a-z]?[a-z0-9]{5,}$/i,
 ];
 
 function digits(name: string): number {
@@ -30,10 +27,7 @@ export function classEvidence(name: string): ClassEvidence {
   return { kind: "semantic", name };
 }
 
-/**
- * React `useId` and headless UI libraries generate ids that change on every mount. React 18 writes `:r1:`, 19.0
- * `«r1»`, and 19.1+ `_r_1_` (`_R_…_` when rendered on the server), optionally after an `identifierPrefix`.
- */
+/** React `useId` and headless UI ids change every mount (React 18 `:r1:`, 19 `«r1»`, 19.1+ `_r_1_`). */
 function isGeneratedId(id: string): boolean {
   return /[:«»]/.test(id)
     || /_r_[a-z0-9]+_$/i.test(id)
@@ -67,11 +61,6 @@ function liveSkeleton(element: Element): string {
   return element.localName + (testAttribute ? `[${testAttribute}="${element.getAttribute(testAttribute)}"]` : "");
 }
 
-/**
- * How closely an element's ancestry matches a recorded DOM path, from 0 to 1, or null when it cannot be the same
- * element: a different shape, id or test id, or a missing authored class. Hashed class names only lower the score,
- * because an atomic class changes whenever the props behind it do.
- */
 export function domPathResemblance(recorded: string, element: Element): number | null {
   const truncated = recorded.startsWith("…");
   const parts = recorded.split(" > ");

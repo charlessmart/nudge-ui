@@ -109,7 +109,6 @@ export const BORDER_CASES: ConformanceFixture[] = [
   },
   {
     id: "border-shorthand-order-permutation",
-    // Hex chosen to avoid reverse-matching sandbox Tailwind/VE brand (#123456).
     css: ".subject { border: #9b4dca double 3px; }",
     markup: '<div class="subject" data-cid="BorderCase" data-src="fixtures/border.tsx:4:1"></div>',
     selected: ".subject",

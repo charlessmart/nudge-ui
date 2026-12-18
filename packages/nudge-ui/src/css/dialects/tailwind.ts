@@ -99,7 +99,6 @@ function utilityName(prefixes: UtilityPrefixes, property: string, key: string): 
   return key === "DEFAULT" ? prefix : `${prefix}-${key}`;
 }
 
-/** v3 theme sections, keyed as `readTailwindV3Config` names them. */
 const V3_SECTION_UTILITIES: Readonly<Record<string, UtilityPrefixes>> = {
   colors: COLOR_UTILITIES,
   spacing: SPACING_UTILITIES,
@@ -111,13 +110,12 @@ const V3_SECTION_UTILITIES: Readonly<Record<string, UtilityPrefixes>> = {
   letterSpacing: LETTER_SPACING_UTILITIES,
 };
 
-/** `theme.colors.blue.500` with `background-color` is `bg-blue-500`. */
 export function tailwindV3Utility(tokenName: string, property: string): string | null {
   const [root, section, ...path] = tokenName.split(".");
   const prefixes = section === undefined ? undefined : V3_SECTION_UTILITIES[section];
   if (root !== "theme" || !prefixes || path.length === 0) return null;
   if (section !== "colors") return utilityName(prefixes, property, path.join("."));
-  // Only colors nest; other sections keep dotted keys such as spacing `0.5`. `blue.DEFAULT` is `bg-blue`.
+  // Only colors nest; other sections keep dotted keys such as `0.5`.
   const parts = path[path.length - 1] === "DEFAULT" ? path.slice(0, -1) : path;
   return utilityName(prefixes, property, parts.join("-") || "DEFAULT");
 }
@@ -135,7 +133,6 @@ const V4_NAMESPACE_UTILITIES: ReadonlyArray<readonly [string, UtilityPrefixes]> 
   ["--font-", FONT_FAMILY_UTILITIES],
 ];
 
-/** `--color-brand` with `background-color` is `bg-brand`. */
 export function tailwindV4Utility(cssName: string, property: string): string | null {
   for (const [namespace, prefixes] of V4_NAMESPACE_UTILITIES) {
     if (!cssName.startsWith(namespace)) continue;
@@ -194,11 +191,9 @@ export function tailwindV4Relabelling(): TokenContribution {
   };
 }
 
-/** A color utility that applies alpha to a catalog token, e.g. `bg-brand/40`. */
 export interface TailwindAlphaUtility {
   readonly utility: string;
   readonly baseName: string;
-  /** Normalized alpha, always percent-suffixed. */
   readonly alpha: string;
 }
 
@@ -290,7 +285,6 @@ function sectionEntries(
     if (leaf !== null) {
       entries.push({
         name: ["theme", section, ...nextPath].join("."),
-        // v3 compiles values into utility rules, so this is a literal, not a custom property.
         value: leaf,
         cssValue: leaf,
         source,

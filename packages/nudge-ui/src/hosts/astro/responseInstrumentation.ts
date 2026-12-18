@@ -5,7 +5,6 @@ const HTML_MEDIA_TYPE_PATTERN = /^text\/html$/i;
 // Measures Content-Length in bytes without assuming a Node global; the middleware may run on any runtime.
 const HTML_BYTE_LENGTH_ENCODER = new TextEncoder();
 
-/** Only `text/html` (with optional parameters such as charset) is eligible; everything else passes through untouched. */
 export function isHtmlContentType(contentType: string | undefined): boolean {
   if (contentType === undefined) return false;
   const mediaType = contentType.split(";", 1)[0]?.trim() ?? "";
@@ -14,14 +13,11 @@ export function isHtmlContentType(contentType: string | undefined): boolean {
 
 export interface InstrumentedAstroResponse {
   readonly response: Response;
-  /** Empty for untouched responses. */
   readonly diagnostics: readonly HtmlIdentityDiagnostic[];
 }
 
-/** Injectable so failure handling can be driven through a real seam rather than by replacing the identity module. */
 export type AstroHtmlInstrumenter = typeof instrumentRenderedHtml;
 
-/** HTML bodies are materialized once to re-emit with a corrected Content-Length; every other response is returned by reference, stream untouched. */
 export async function instrumentAstroResponse(
   response: Response,
   projectRoot: string | undefined,
@@ -35,7 +31,6 @@ export async function instrumentAstroResponse(
   try {
     source = await response.text();
   } catch {
-    // Forward the original response by reference: its stream is the only remaining body.
     return { response, diagnostics: [] };
   }
   try {

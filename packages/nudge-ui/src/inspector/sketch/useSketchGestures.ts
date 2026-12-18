@@ -96,7 +96,6 @@ function sketchCursor(tool: SketchDrawingTool): string {
   return SKETCH_CURSOR;
 }
 
-/** The pointer state machine for the sketch surface: draw, erase, frame gestures and text editing. */
 export function useSketchGestures(options: SketchGestureOptions): SketchGestures {
   const {
     open, hostElement, viewport, setViewport, tool, color, submitting, textEdit, setTextEdit,
@@ -111,7 +110,6 @@ export function useSketchGestures(options: SketchGestureOptions): SketchGestures
   const draftPointsRef = useRef<readonly SketchPoint[]>([]);
   const draftPointLimitReached = useRef(false);
   const eraserPoint = useRef<SketchPoint | null>(null);
-  // Identifies the current eraser drag so it undoes as a single edit.
   const eraseGesture = useRef(0);
   const frameGesture = useRef<FrameGesture | null>(null);
   const frameGestureCount = useRef(0);
@@ -128,7 +126,6 @@ export function useSketchGestures(options: SketchGestureOptions): SketchGestures
   useEffect(() => {
     if (!open) return;
     updateDraftPoints([]);
-    // Closing mid-stroke unmounts the surface before its pointerup arrives.
     pointerId.current = null;
     eraserPoint.current = null;
     frameGesture.current = null;
@@ -178,9 +175,7 @@ export function useSketchGestures(options: SketchGestureOptions): SketchGestures
   }
 
   function onPointerDown(event: ReactPointerEvent<SVGSVGElement>): void {
-    // The click finishes the open text edit (its blur commits); it must not start a stroke or a second text box.
     if (textEdit || submitting || pointerId.current !== null) return;
-    // Handles can sit outside the frame being drawn on, so they are tested before the target.
     if (selected) {
       const handle = hitTestFrame(strokeFrame(selected), openPointFromEvent(event, viewport), unit);
       if (handle) {
@@ -202,8 +197,7 @@ export function useSketchGestures(options: SketchGestureOptions): SketchGestures
       || event.clientY < drawingViewport.offsetY || event.clientY > drawingViewport.offsetY + drawingViewport.displayHeight) return;
     const point = pointFromEvent(event, drawingViewport);
 
-    // Drawing cancels the browser's focus change, so move focus here or undo
-    // goes to the toolbar.
+    // Drawing suppresses the browser's focus change, so focus the canvas for undo shortcuts.
     event.preventDefault();
     svgRef.current?.focus({ preventScroll: true });
     pointerId.current = event.pointerId;
@@ -237,7 +231,6 @@ export function useSketchGestures(options: SketchGestureOptions): SketchGestures
       });
       return;
     }
-    // The click marks where the first line starts, so the caret lands under the pointer.
     setTextEdit({
       id: `stroke-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       corner: { x: point.x, y: point.y - (SKETCH_TEXT_FONT_SIZE * SKETCH_TEXT_LINE_HEIGHT) / 2 },
@@ -338,7 +331,6 @@ export function useSketchGestures(options: SketchGestureOptions): SketchGestures
     try {
       event.currentTarget.releasePointerCapture(event.pointerId);
     } catch {
-      // The pointer may already have been released by the browser.
     }
     if (frameGesture.current) {
       frameGesture.current = null;
@@ -365,7 +357,6 @@ export function useSketchGestures(options: SketchGestureOptions): SketchGestures
       beginTextEdit(previous[0]!);
       return;
     }
-    // A click that draws nothing selects the stroke under it, or clears the selection.
     if (previous.length < 2 || (isSketchShapeTool(tool) && distance(previous[0]!, previous.at(-1)!) < 1)) {
       setSelectedId(findSketchElementAt(previous[0]!, strokes));
       return;

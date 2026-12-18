@@ -158,7 +158,6 @@ describe("BorderEditor", () => {
     expect(handle.host.querySelector('[data-test="border-style-settings"] svg')?.classList.contains("tabler-icon-border-style-2")).toBe(true);
 
     act(() => (handle.host.querySelector('[data-test="border-style-settings"]') as HTMLButtonElement).click());
-    // The checked style sits at the row's trailing edge, matching every other menu.
     const solid = document.body.querySelector('[data-test="border-style-setting-solid"]') as HTMLElement;
     expect(solid.querySelector(".popover-listbox__leading")).toBeNull();
     expect(solid.lastElementChild?.getAttribute("data-test")).toBe("popover-listbox-indicator");
@@ -375,7 +374,6 @@ describe("BorderEditor", () => {
     }));
     expect(handle.host.querySelector('[data-test="token-field"][data-property="border-width"]')).not.toBeNull();
 
-    // Re-render as if cascade now reports zero width after the user edit.
     const zeroStructure = { ...structure, width: "0px" };
     mockComputedStyle({
       ...defaultComputed(),

@@ -126,13 +126,11 @@ test("dev: the theme page switches between light and dark tokens", async ({ page
 
   await expect(app.getByRole("heading", { name: /Design where code lives/i })).toBeVisible();
   const light = await background();
-  // The page is only clickable while the app is in use, not while the inspector is selecting.
   await page.locator('[data-test="canvas-tool-select"]').click();
   await app.locator('[data-test="theme-toggle"]').click();
   await expect(app.locator("html")).toHaveClass(/dark/);
   expect(await background()).not.toBe(light);
 
-  // The dark values are `.dark` variants of the same token names, so they reach the token catalog.
   await expect.poll(async () => app.locator("html").evaluate(() => {
     const catalog = (window as unknown as {
       __designTokenCatalog?: { cssName: string; declarations: { context?: { selector?: string } }[] }[];

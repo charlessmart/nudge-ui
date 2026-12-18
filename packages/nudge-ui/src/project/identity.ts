@@ -9,7 +9,6 @@ export function createProjectId(host: string, root: string): string {
   try {
     canonical = realpathSync(root);
   } catch {
-    /* an unresolvable root keeps its textual form */
   }
   const digest = createHash("sha256").update(canonical).digest("hex").slice(0, PROJECT_DIGEST_LENGTH);
   return `${host}:${digest}`;

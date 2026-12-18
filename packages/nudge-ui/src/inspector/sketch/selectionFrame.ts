@@ -6,13 +6,11 @@ import {
   type SketchStroke,
 } from "./model.ts";
 
-/** Handle sizes are in screen pixels; callers pass `unit` (drawing units per screen pixel) to convert. */
 export const FRAME_HANDLE_SIZE_PX = 8;
 export const FRAME_ROTATE_OFFSET_PX = 24;
 export const FRAME_HANDLE_HIT_PX = 8;
 export const FRAME_ROTATE_HIT_PX = FRAME_HANDLE_HIT_PX * 0.75;
 export const FRAME_EDGE_HIT_PX = 5;
-/** Gap between a stroke's outer edge and its frame, in drawing units. */
 const FRAME_GAP = 3;
 const MIN_RESIZED_EXTENT = 8;
 const ROTATE_SNAP_RADIANS = Math.PI / 12;
@@ -22,7 +20,6 @@ const FIT_ITERATIONS = 24;
 export type FrameCorner = "nw" | "ne" | "se" | "sw";
 export type FrameHandle = FrameCorner | "move" | "rotate";
 
-/** The drawing area a stroke must stay inside, in the same coordinates as its points. */
 export interface SketchRegion {
   readonly minX: number;
   readonly minY: number;
@@ -30,7 +27,6 @@ export interface SketchRegion {
   readonly maxY: number;
 }
 
-/** A rotated box around a stroke. `width` and `height` measure the stroke's points along the frame's own axes; the visible frame adds `padding` on every side. */
 export interface SelectionFrame {
   readonly center: SketchPoint;
   readonly width: number;
@@ -56,7 +52,6 @@ function rotatePoint(point: SketchPoint, angle: number, origin: SketchPoint): Sk
   return { x: origin.x + dx * cos - dy * sin, y: origin.y + dx * sin + dy * cos };
 }
 
-/** Keeps angles in (-π, π] so stored rotations stay within the validated range. */
 export function normalizeRotation(angle: number): number {
   const turn = Math.PI * 2;
   const wrapped = ((angle % turn) + turn) % turn;
@@ -88,7 +83,6 @@ export function strokeFrame(stroke: Pick<SketchStroke, "points" | "width" | "rot
   };
 }
 
-/** Position relative to the frame center, along the frame's own axes. */
 function toLocal(frame: SelectionFrame, point: SketchPoint): SketchPoint {
   const rotated = rotatePoint(point, -frame.rotation, frame.center);
   return { x: rotated.x - frame.center.x, y: rotated.y - frame.center.y };
@@ -102,7 +96,6 @@ function halfExtent(frame: SelectionFrame) {
   return { x: frame.width / 2 + frame.padding, y: frame.height / 2 + frame.padding };
 }
 
-/** The frame's visible half extents and its rotate-handle offset, shared by hit-testing and rendering. */
 export function frameGeometry(frame: SelectionFrame, unit: number): {
   readonly halfWidth: number;
   readonly halfHeight: number;
@@ -116,7 +109,6 @@ export function frameGeometry(frame: SelectionFrame, unit: number): {
   };
 }
 
-/** Whether `point` is inside the stroke's own box (without the frame's gap), grown by `tolerance`. */
 export function pointInStrokeBox(
   stroke: Pick<SketchStroke, "points" | "width" | "rotation">,
   point: SketchPoint,
@@ -133,7 +125,6 @@ export function frameCorner(frame: SelectionFrame, corner: FrameCorner): SketchP
   return toWorld(frame, { x: sign.x * half.x, y: sign.y * half.y });
 }
 
-/** Where the rotation square sits: above the top edge, along the frame's own up axis. */
 export function frameRotateHandle(frame: SelectionFrame, unit: number): SketchPoint {
   return toWorld(frame, { x: 0, y: frameGeometry(frame, unit).rotateY });
 }
@@ -148,7 +139,6 @@ export function distanceToSegment(point: SketchPoint, start: SketchPoint, end: S
   return Math.hypot(point.x - (start.x + position * dx), point.y - (start.y + position * dy));
 }
 
-/** Corners and the rotation line win over edges so a handle stays grabbable where it overlaps the border it sits on. */
 export function hitTestFrame(frame: SelectionFrame, point: SketchPoint, unit: number): FrameHandle | null {
   const handleReach = FRAME_HANDLE_HIT_PX * unit;
   for (const corner of FRAME_CORNERS) {
@@ -179,7 +169,6 @@ function nearestAxisCursor(angle: number): string {
   }
 }
 
-/** Edges and the rotation handle show an open hand that closes while the drag is under way. Resize cursors follow the frame's rotation so they keep pointing along the corner's diagonal. */
 export function frameHandleCursor(handle: FrameHandle, frame: SelectionFrame, dragging: boolean): string {
   if (handle === "move" || handle === "rotate") return dragging ? "grabbing" : "grab";
   const sign = CORNER_SIGNS[handle];
@@ -193,7 +182,6 @@ function strokeInside(stroke: SketchStroke, region: SketchRegion): boolean {
     && point.y <= region.maxY + REGION_EPSILON);
 }
 
-/** Builds the transform at full strength and, if it leaves the region, backs off to the largest fraction that still fits, so a fast drag stops flush with the edge. */
 function withinRegion(
   start: SketchStroke,
   region: SketchRegion,
@@ -224,7 +212,6 @@ export function moveStroke(start: SketchStroke, delta: SketchPoint, region: Sket
   return { ...start, points: start.points.map((point) => ({ x: point.x + x, y: point.y + y })) };
 }
 
-/** Drags `corner` by the pointer's travel since the gesture began, keeping the opposite corner fixed. Works in the frame's own axes, so rotated strokes resize along their rotated sides. A zero-extent axis (a straight line) keeps its extent. */
 export function resizeStroke(
   start: SketchStroke,
   corner: FrameCorner,
@@ -240,7 +227,6 @@ export function resizeStroke(
   const travelY = sign.y * (current.y - origin.y);
   const text = start.kind === "text";
   const fontSize = start.fontSize ?? SKETCH_TEXT_FONT_SIZE;
-  // Type scales evenly, following the pointer's travel along the box's diagonal.
   const diagonal = frame.width * frame.width + frame.height * frame.height;
   const uniform = diagonal === 0
     ? 1
@@ -254,7 +240,6 @@ export function resizeStroke(
   const scaleY = text ? uniform : frame.height === 0
     ? 1
     : Math.max(frame.height + travelY, Math.min(frame.height, MIN_RESIZED_EXTENT)) / frame.height;
-  // The corner opposite the one being dragged, relative to the frame center, stays put.
   const anchor = { x: -sign.x * frame.width / 2, y: -sign.y * frame.height / 2 };
 
   return withinRegion(start, region, (strength) => {
@@ -274,7 +259,6 @@ export function resizeStroke(
   });
 }
 
-/** Rotates about the frame center by the pointer's angular travel; `snap` rounds the result to 15°. */
 export function rotateStroke(
   start: SketchStroke,
   pointerStart: SketchPoint,
@@ -298,7 +282,6 @@ export function rotateStroke(
   });
 }
 
-/** Applies whichever transform `handle` stands for, from the stroke as it was when the drag began. */
 export function transformStrokeWithHandle(
   handle: FrameHandle,
   start: SketchStroke,

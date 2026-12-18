@@ -1,6 +1,3 @@
-/* The landing page: a sticky rail of section links beside one content column, laid on a flat #f7f7f7 page with
-   dashed guides at the rail's edge and either side of the column. Shared tokens, framework marks and the copy
-   button's icon swap still come from styles.css, which the V1/V2 frames and the design explorations also use. */
 
 body:has(.lp) {
   background: #f7f7f7;
@@ -11,8 +8,7 @@ body:has(.lp) {
   --lp-gutter: 27px;
   --lp-rail: 294px;
   --lp-content-max: 853px;
-  /* Where the content column starts from the page's left edge; the hero's WebGL layer bleeds back to it. The column
-     centres on the page once there is room for the rail beside it, and otherwise sits just past the rail. */
+  /* Content column start from the page's left edge; the hero WebGL layer bleeds back to it. */
   --lp-content-left: max(calc(var(--lp-gutter) + var(--lp-rail)), calc((100cqw - var(--lp-content-max)) / 2));
   --lp-guide: rgba(0, 0, 0, 0.16);
   --lp-guide-line: repeating-linear-gradient(to bottom, var(--lp-guide) 0 4px, transparent 4px 8px);
@@ -40,7 +36,6 @@ body:has(.lp) {
   font-family: var(--font-family);
 }
 
-/* Zero-specificity resets, so any component's own margins and colours win over them. */
 :where(.lp) a {
   color: inherit;
   text-decoration: none;
@@ -50,14 +45,12 @@ body:has(.lp) {
   margin: 0;
 }
 
-/* Inside Nudge's frame the page keeps the column against the rail, so it reads at the narrower frame width. */
 .lp[data-framed] {
   --lp-content-left: calc(var(--lp-gutter) + var(--lp-rail));
 
   grid-template-columns: calc(var(--lp-gutter) + var(--lp-rail)) minmax(0, var(--lp-content-max)) minmax(var(--lp-gutter), 1fr);
 }
 
-/* ---- Rail ------------------------------------------------------------------------------------------------- */
 
 .lp-rail {
   position: sticky;
@@ -72,7 +65,6 @@ body:has(.lp) {
   padding-top: 56px;
 }
 
-/* The rail's dashed guide belongs to the rail, so it stays put beside the section links as the page scrolls. */
 .lp-rail::before {
   content: "";
   position: absolute;
@@ -84,7 +76,6 @@ body:has(.lp) {
   pointer-events: none;
 }
 
-/* On desktop the logo and nav sit directly in the rail; on mobile they group into a bar. */
 .lp-rail-bar {
   display: contents;
 }
@@ -135,12 +126,10 @@ body:has(.lp) {
   color: currentColor;
 }
 
-/* The full-screen mobile menu is portalled to body and only shown below the mobile breakpoint. */
 .lp-sheet {
   display: none;
 }
 
-/* ---- Buttons ---------------------------------------------------------------------------------------------- */
 
 .lp .lp-button {
   display: inline-flex;
@@ -158,7 +147,6 @@ body:has(.lp) {
   transition: background 120ms ease, box-shadow 120ms ease;
 }
 
-/* A leading icon sits a touch tighter to its label than the button's gap. */
 .lp .lp-button-icon {
   flex: none;
   margin-inline-start: -2px;
@@ -169,7 +157,6 @@ body:has(.lp) {
   outline-offset: 2px;
 }
 
-/* The inspector's primary face: a warm top edge deepening to pure red, inside a darker rim under a thin top light. */
 .lp .lp-button--primary {
   border: 1px solid #e00400;
   background: linear-gradient(180deg, #ff4400 -6.25%, #ff0000 100%);
@@ -205,13 +192,11 @@ body:has(.lp) {
   color: var(--lp-text-secondary);
 }
 
-/* ---- Main column ------------------------------------------------------------------------------------------ */
 
 .lp-main {
   position: relative;
   grid-column: 2;
   min-width: 0;
-  /* The content column's dashed edges, painted as its background so they scroll with the page. */
   background:
     var(--lp-guide-line) 0 0 / 1px 100% no-repeat,
     var(--lp-guide-line) 100% 0 / 1px 100% no-repeat;
@@ -225,8 +210,7 @@ body:has(.lp) {
 .lp-hero {
   position: relative;
   isolation: isolate;
-  /* Sits the h1 near the first rail link (rail padding 56 + logo 22 + nav gap 80, plus the difference between the two
-     text sizes' cap offsets), so the headline lines up with Overview. */
+  /* Sits the h1 near the first rail link so the headline lines up with Overview. */
   padding-top: 160px;
 }
 
@@ -271,7 +255,6 @@ body:has(.lp) {
   transform: translateY(12px) rotate(-2deg);
 }
 
-/* Flipped so the arrow curls up from below the note to the button. */
 .lp-scribble-arrow {
   flex: none;
   width: 36px;
@@ -280,14 +263,12 @@ body:has(.lp) {
   transform: scaleY(-1);
 }
 
-/* The hero's WebGL layer spans the viewport, not just the column, so the reveal reaches under the rail too. */
 .lp .landing-hero-depth {
   left: calc(-1 * var(--lp-content-left));
   width: 100vw;
   transform: none;
 }
 
-/* ---- Demo window ------------------------------------------------------------------------------------------ */
 
 .lp-demo {
   position: relative;
@@ -344,7 +325,6 @@ body:has(.lp) {
   aspect-ratio: 1280 / 720;
 }
 
-/* ---- Sections --------------------------------------------------------------------------------------------- */
 
 .lp-section {
   scroll-margin-top: 48px;
@@ -372,7 +352,6 @@ body:has(.lp) {
   font-weight: 500;
 }
 
-/* ---- Install options -------------------------------------------------------------------------------------- */
 
 .lp-install {
   display: grid;
@@ -413,15 +392,11 @@ body:has(.lp) {
   font-size: 20px;
 }
 
-/* ---- Features --------------------------------------------------------------------------------------------- */
 
 .lp-features .fg {
   margin-top: 56px;
 }
 
-/* ---- Get started ------------------------------------------------------------------------------------------ */
-
-/* The setup steps keep the earlier page's treatment: a 650px column of quiet wells. */
 .lp-steps {
   display: flex;
   flex-direction: column;
@@ -456,7 +431,6 @@ body:has(.lp) {
   white-space: pre;
 }
 
-/* ---- Open source and footer ------------------------------------------------------------------------------- */
 
 .lp-text-link {
   display: inline-flex;
@@ -497,7 +471,6 @@ body:has(.lp) {
   color: var(--lp-text);
 }
 
-/* ---- Responsive ------------------------------------------------------------------------------------------- */
 
 @media (max-width: 1180px) {
   .lp {
@@ -506,7 +479,6 @@ body:has(.lp) {
   }
 }
 
-/* Below this the rail becomes a bar across the top, and the column takes the full width. */
 @media (max-width: 860px) {
   .lp,
   .lp[data-framed] {
@@ -572,7 +544,6 @@ body:has(.lp) {
     outline-offset: 2px;
   }
 
-  /* The rail's inline nav gives way to the hamburger toggle and its full-screen sheet. */
   .lp-nav {
     display: none;
   }

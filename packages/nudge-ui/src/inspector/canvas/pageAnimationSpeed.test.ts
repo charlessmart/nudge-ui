@@ -4,7 +4,6 @@ import { NUDGE_UI_MOUNT_ID } from "../../transport/routes.ts";
 import { PAUSED_ANIMATION_SPEED } from "./animationSpeed.ts";
 import { createPageAnimationSpeed, type PageAnimationSpeed } from "./pageAnimationSpeed.ts";
 
-/** jsdom has no Web Animations; the controller only reads a target, a timeline and the playback rate. */
 function fakeAnimation(target: Element | null, { playbackRate = 1, timeline = "DocumentTimeline" } = {}): Animation {
   class Timeline {}
   Object.defineProperty(Timeline, "name", { value: timeline });
@@ -48,7 +47,6 @@ describe("page animation speed", () => {
     Element.prototype.animate = originalAnimate;
     Reflect.deleteProperty(document, "getAnimations");
     Reflect.deleteProperty(window, "gsap");
-    // The clock stays installed for the page's lifetime; the tests need a fresh one each time.
     Reflect.deleteProperty(window, "__nudgeUiAnimationClock");
     Object.defineProperty(performance, "now", { configurable: true, writable: true, value: originalNow });
     window.requestAnimationFrame = originalRequestFrame;
@@ -104,7 +102,6 @@ describe("page animation speed", () => {
     await Promise.resolve();
     frames.splice(0).forEach((frame) => frame(0));
 
-    // The class change is what creates the animation, still in its delay; nothing has announced it.
     const staggered = fakeAnimation(card);
     running.push(staggered);
     card.className = "enter";
@@ -181,7 +178,6 @@ describe("page animation speed", () => {
       expect(animation.playbackRate).toBe(PAUSED_ANIMATION_SPEED);
       const fired = vi.fn();
       window.setTimeout(fired, 100);
-      // A 100ms timer waits ten times as long, as it would at the slowest speed, not a thousand times.
       vi.advanceTimersByTime(999);
       expect(fired).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);

@@ -16,12 +16,10 @@ declare global {
 
 const counters = new WeakMap<Document, (counter: Counter, count: number) => void>();
 
-/** Records work only when diagnostics are explicitly enabled for a document. */
 export function countInspectionWork(doc: Document, counter: Counter, count = 1): void {
   counters.get(doc)?.(counter, count);
 }
 
-/** Groups asynchronous inspection work by the most recent pointer gesture. */
 export function enableInspectionPerformanceDiagnostics(doc: Document): void {
   const view = doc.defaultView;
   if (!view || view.__nudgeUiPerformance) return;

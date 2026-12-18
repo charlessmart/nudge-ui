@@ -41,7 +41,6 @@ export function startWorkspaceController() {
   loadDrafts(config.projectId, { persistent });
   const result = persistent ? hydrateSession() : { restored: false };
   const save = persistent ? scheduleAutoSave : () => undefined;
-  // Canvas reports a removed frame; drafts and artifacts decide what to release.
   setFrameLifecycle({
     canEdit: () => !isDraftLocked(),
     release: (released, remaining) => {

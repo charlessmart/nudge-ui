@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { claimShortcutKey } from "./keyboardShortcuts.ts";
 import { setAppToolActive, setTemporaryAppInteraction } from "./viewStore.ts";
 
-/** Presses `code` on the body with `claim` on the window's capture phase, and reports whether the page saw it. */
 function pageSees(claim: (event: KeyboardEvent) => void): { pageSaw: boolean; prevented: boolean } {
   let pageSaw = false;
   const onPage = (): void => { pageSaw = true; };

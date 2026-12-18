@@ -1,4 +1,3 @@
-/** Prompt text for an agent creating HTML designs that Nudge places on the Canvas. */
 export function artifactAgentInstructions(): string {
   return `Create standalone HTML designs for Nudge, one HTML file per design.
 

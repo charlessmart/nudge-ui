@@ -333,7 +333,6 @@ describe("TokenField", () => {
     expect(input().value).toBe("0px");
     expect(stretch()).toBeGreaterThan(shallow);
 
-    // Pulling back unwinds the overshoot first, so the value stays put while the stretch relaxes.
     act(() => dragHandle.dispatchEvent(pointerEvent("pointermove", { clientX: 100 })));
     expect(input().value).toBe("0px");
     expect(stretch()).toBeLessThan(shallow * 10);
@@ -403,7 +402,6 @@ describe("TokenField", () => {
 
     act(() => dragHandle.dispatchEvent(pointerEvent("pointerdown", { clientX: 100, pointerId: 12 })));
 
-    // Pointer capture keeps the drag attached while the cursor reports its normal client position.
     act(() => dragHandle.dispatchEvent(pointerEvent("pointermove", { clientX: 116, pointerId: 12 })));
     expect((handle.host.querySelector('[data-test="raw-input"]') as HTMLInputElement).value).toBe("17px");
 
@@ -577,7 +575,6 @@ describe("TokenField", () => {
 
     const chip = handle.host.querySelector('[data-test="token-chip"]') as HTMLButtonElement;
     expect(chip).not.toBeNull();
-    // A numeric token reads as its value; the name is the tooltip.
     expect(chip.textContent).toBe("16");
     expect(handle.host.querySelector('[data-test="token-select"]')).toBeNull();
   });
@@ -731,7 +728,6 @@ describe("TokenField", () => {
     const rows = Array.from(document.body.querySelectorAll<HTMLElement>('[data-test="suggestion-item"]'));
     const active = rows.find((row) => row.textContent?.includes(FONT_SIZE.name))!;
     const other = rows.find((row) => row.textContent?.includes("--font-size-large"))!;
-    // The check closes the current row instead of starting it, matching the font-style menu.
     expect(active.querySelector(".popover-listbox__leading")).toBeNull();
     expect(active.lastElementChild?.getAttribute("data-test")).toBe("popover-listbox-indicator");
     expect(other.querySelector('[data-test="popover-listbox-indicator"]')).toBeNull();
@@ -842,7 +838,6 @@ describe("TokenField", () => {
       (handle.host.querySelector('[data-test="delink-btn"]') as HTMLButtonElement).click();
     });
 
-    // The page already paints 16px, so only the recorded token tells this apart from no change.
     const records = getChangeRecords();
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({ property: "font-size", rawValue: "16px", oldToken: FONT_SIZE, newToken: null });
@@ -1213,7 +1208,6 @@ describe("TokenField", () => {
       return originalAppend(node);
     });
     try {
-      // A non-hex color forces the document probe path in colorValueToHex.
       colorValueToHex("oklch(63% .2 25)");
     } finally {
       spy.mockRestore();
@@ -1653,25 +1647,6 @@ describe("TokenField draft ownership", () => {
     expect(onCommitRaw).not.toHaveBeenCalled();
   });
 
-  it("commits nothing when an untouched field blurs", () => {
-    const { selected } = makeSelected();
-    const onCommitRaw = vi.fn();
-    handle = mount(createElement(TokenValueField, {
-      property: "padding-top",
-      domElement: selected.domElement,
-      committedValue: "16px",
-      entries: [],
-      onCommitRaw,
-      onSelectToken: vi.fn(),
-      onUnlink: vi.fn(),
-    }));
-    const input = handle.host.querySelector('[data-test="raw-input"]') as HTMLInputElement;
-
-    act(() => input.focus());
-    act(() => input.blur());
-    expect(onCommitRaw).not.toHaveBeenCalled();
-  });
-
   it("does not write back a background change when a focused, untouched field blurs", () => {
     const { selected } = makeSelected();
     const onCommitRaw = vi.fn();
@@ -1712,7 +1687,6 @@ describe("TokenField draft ownership", () => {
     const input = handle.host.querySelector('[data-test="raw-input"]') as HTMLInputElement;
 
     typeRaw(input, "32px");
-    // A rebuilt list of the same elements is the same target and keeps the draft.
     act(() => handle!.root.render(render([first])));
     expect(input.value).toBe("32px");
     act(() => handle!.root.render(render([first, second])));

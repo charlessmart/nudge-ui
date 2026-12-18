@@ -67,7 +67,6 @@ describe("sheet route", () => {
     expect(page).toBe(createSheetPageSource(paths));
     expect(page).toContain('"use client";');
     expect(page).toContain('from "../../../.nudge/next/component-sheet"');
-    // The identity loader instruments JSX, so the stub has none.
     expect(page).not.toMatch(/<[A-Z]/);
     expect(readFileSync(paths.definition, "utf8")).toContain("export const componentSheet = {");
   });
@@ -93,8 +92,6 @@ describe("sheet route", () => {
     expect(existsSync(join(authored, "app/%5F%5Fnudge_ui%5F%5F/components/page.nudge.jsx"))).toBe(true);
   });
 
-  // A .tsx file under app/ makes Next demand TypeScript in a JavaScript project, so the stub is .jsx and replaces any
-  // stub left under the earlier .tsx name.
   it("writes a JavaScript stub and replaces the earlier TypeScript one", () => {
     const root = project({ "app/layout.jsx": LAYOUT });
     const paths = nextSheetPaths(root)!;

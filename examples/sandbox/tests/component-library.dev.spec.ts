@@ -2,7 +2,6 @@ import { expect, test, type FrameLocator, type Page } from "@playwright/test";
 import { showCanvas, waitForCanvasTransition } from "./canvasTransition.ts";
 import { openEditor } from "@nudge-ui/compatibility/playwright";
 
-// ADR-0045: the Components panel lists host contracts and opens component sheet frames on the canvas.
 const BUTTON_ID = "src/ds/Button#Button";
 
 function appFrame(page: Page): FrameLocator {
@@ -15,7 +14,6 @@ function sheetFrame(page: Page): FrameLocator {
 
 async function openButtonSheet(page: Page): Promise<void> {
   await openEditor(page, "/app?nudge-ui=editor");
-  // The sheet opens beside the app frame on the Canvas; Focus shows one frame at a time.
   await showCanvas(page);
   await page.locator('[data-test="panel-view-components"]').click();
   const item = page.locator(`[data-test="component-library-item"][data-component-id="${BUTTON_ID}"]`);
@@ -45,7 +43,6 @@ const paddingLeft = (frame: FrameLocator, selector: string) =>
 
 test("library panel lists Button under src/ds and opens a sheet frame beside the app frame", async ({ page }) => {
   await openEditor(page, "/app?nudge-ui=editor");
-  // The sheet opens beside the app frame on the Canvas; Focus shows one frame at a time.
   await showCanvas(page);
   await page.locator('[data-test="panel-view-components"]').click();
   const panel = page.locator('[data-test="component-library"]');
@@ -65,7 +62,6 @@ test("library panel lists Button under src/ds and opens a sheet frame beside the
   await expect(item).toHaveAttribute("data-active", "true");
 
   const appIframe = page.locator('[data-test^="canvas-card-iframe-"]:not([src*="/__nudge_ui__/components"])').first();
-  // Beside, not stacked: the frames occupy disjoint horizontal ranges once the canvas settles.
   await expect.poll(async () => {
     const [appBox, sheetBox] = await Promise.all([appIframe.boundingBox(), sheet.boundingBox()]);
     if (!appBox || !sheetBox) return false;
@@ -118,13 +114,11 @@ test("variant-scoped padding edit in the sheet reaches only primary buttons in b
   await expect(cell).toBeVisible();
   await waitForCanvasTransition(page);
   await cell.click();
-  // Selecting leaves the panel on Components; edit the cell from Styles.
   await page.locator('[data-test="panel-view-styles"]').click();
 
   await expect(page.locator('[data-test="style-editors"]')).toBeVisible({ timeout: 10000 });
   const scope = page.locator('[data-test="variant-scope-select"]');
   await expect(scope).toBeVisible();
-  // The sheet defaults to the cell's whole variant; widen it to every primary size.
   await expect(scope).toContainText("primary · ");
   await scope.click();
   await page.locator('[data-value="prop:variant"]').click();
@@ -169,10 +163,8 @@ test("a base background edit in the sheet leaves states with their own backgroun
   await raw.press("Enter");
 
   await expect.poll(() => background("base", notLoading)).toBe("rgb(1, 2, 3)");
-  // `.ds-button:active` and the loading column set no background, so they inherit the edit.
   await expect.poll(() => background("active")).toBe("rgb(1, 2, 3)");
   await expect.poll(() => background("loading")).toBe("rgb(1, 2, 3)");
-  // `.ds-button--critical:hover` and `.ds-button:disabled` set their own, as they would after a source edit.
   expect(await background("hover")).toBe(hoverBefore);
   expect(await background("disabled")).toBe(disabledBefore);
   expect(hoverBefore).not.toBe("rgb(1, 2, 3)");

@@ -40,7 +40,6 @@ test("dev: dragging the right handle commits the width the page renders, within 
   await expect(handle(page, "right")).toHaveCount(1);
   const start = await buttonSize(page);
   const limit = Math.round(start.width + 20);
-  // A page rule caps the button, so a drag past the cap commits the capped size rather than the pointer's.
   await button.evaluate((element, maxWidth) => {
     element.setAttribute("data-resize-cap", "");
     const style = element.ownerDocument.createElement("style");
@@ -57,7 +56,6 @@ test("dev: dragging the right handle commits the width the page renders, within 
 
   await expect.poll(async () => Math.round((await buttonSize(page)).width), { timeout: 5000 }).toBe(limit);
   await expect.poll(async () => managedSheetText(page), { timeout: 5000 }).toContain(`width: ${limit}px`);
-  // Only the dragged axis changes, and the selection stays on the button.
   expect(Math.round((await buttonSize(page)).height)).toBe(Math.round(start.height));
   await expect(handle(page, "bottom-right")).toHaveCount(1);
 });
@@ -65,8 +63,6 @@ test("dev: dragging the right handle commits the width the page renders, within 
 test("dev: a corner drag moves the right edge with the pointer and keeps the left edge", async ({ page }) => {
   await selectSave(page);
 
-  // Pulling the corner moves the right edge with the pointer while the left edge stays put. (The button is
-  // baseline-aligned in its row, so its top shifts as it grows; only its height is asserted on that axis.)
   const frame = await getAppFrame(page);
   const button = frame.getByRole("button", { name: "Save" });
   const before = (await button.boundingBox())!;
@@ -115,7 +111,6 @@ test("dev: a corner drag can be cancelled with Escape", async ({ page }) => {
   await expect.poll(async () => Math.round((await buttonSize(page)).height)).toBe(Math.round(start.height));
   expect(await managedSheetText(page)).not.toMatch(/width:|height:/);
 
-  // Escape also clears the selection, so the handles return only once the button is selected again.
   await expect(handle(page, "bottom-right")).toHaveCount(0);
   await button.click();
   await expect(handle(page, "bottom-right")).toHaveCount(1);
@@ -130,7 +125,6 @@ test("dev: a multi-selection and an inline element show no resize handles", asyn
 
   await button.click();
   await expect(handle(page, "bottom-right")).toHaveCount(1);
-  // width and height do nothing on a non-replaced inline box.
   const inline = frame.locator(".accent-word").first();
   await inline.evaluate((element) => { (element as HTMLElement).style.display = "inline"; });
   await inline.click();

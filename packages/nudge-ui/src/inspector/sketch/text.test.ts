@@ -118,7 +118,6 @@ describe("sketch text layers", () => {
     const turned = rotateStroke(layer, { x: inside.x, y: 20 }, { x: inside.x + 130, y: inside.y }, REGION);
     const center = strokeFrame(turned).center;
     expect(findSketchElementAt(center, [turned])).toBe("text-1");
-    // Where the unrotated box used to be is now empty at its far corner.
     expect(findSketchElementAt({ x: 100 + width - 1, y: 100 + 1 }, [turned])).toBeNull();
   });
 

@@ -247,7 +247,6 @@ describe("createStandaloneServer", () => {
 
   it("serves non-UTF-8 HTML byte-for-byte without instrumentation", async () => {
     const root = await createFixture();
-    // "café" encoded in ISO-8859-1: 0xE1 is invalid UTF-8 and must survive.
     const latin1Bytes = Buffer.from(
       "<!doctype html>\n<body><button>Caf\xe9</button></body>\n",
       "latin1",
@@ -322,7 +321,6 @@ describe("createStandaloneServer", () => {
     expect(await fileResponse.text()).toBe("percent file");
 
     const traversalResponse = await fetch(address.url + "%2e%2e/secret.txt");
-    // Fetch normalizes dot segments before sending; the request is still rejected and never serves outside the root.
     expect(traversalResponse.status).toBe(404);
   });
 
@@ -384,7 +382,6 @@ describe("createStandaloneServer", () => {
       rootDirectory: root,
       port: 0,
       clientPath,
-      // Wide enough that a stalled CI event loop cannot split the two writes across settled batches, which would rebuild while the second truncating write is in flight.
       watchDebounceMs: 250,
     });
     const address = await runningServer.start();

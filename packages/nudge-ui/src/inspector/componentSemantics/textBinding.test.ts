@@ -67,7 +67,6 @@ describe("resolveTextBinding", () => {
       },
       before: "Save",
     });
-    // A uniquely-mounted callsite always resolves to the safe source-site scope.
     expect(resolved).toMatchObject({ scope: "source-site" });
     expect((resolved as { scopeChoices?: unknown }).scopeChoices).toBeUndefined();
   });

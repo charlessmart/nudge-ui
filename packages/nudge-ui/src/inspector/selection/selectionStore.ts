@@ -188,7 +188,6 @@ export function setSelectedElements(elements: readonly SelectedElement[]): void 
   publishSelection(elements, primary);
 }
 
-/** Adds or removes one target while keeping the toggled target primary. */
 export function toggleSelectedElement(el: SelectedElement): void {
   const selectedElements = getSelectedElements();
   // Page styles are edited alone; grouping them would offer box and structure editors.
@@ -224,7 +223,6 @@ export function removeSelectedElement(el: HTMLElement): void {
   publishSelection(remaining, primary);
 }
 
-/** Refreshes metadata for one selected DOM node without collapsing a group. */
 export function refreshSelectedElement(el: SelectedElement): void {
   const selectedElements = getSelectedElements();
   const targetIndex = selectedElements.findIndex((selected) => selected.domElement === el.domElement);

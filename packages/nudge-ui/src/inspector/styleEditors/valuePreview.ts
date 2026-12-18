@@ -6,7 +6,6 @@ const SELECTOR = `[${MARKER}]:is(#${VALUE_PREVIEW_SHEET_ID}, *)`;
 
 let stopActive: (() => void) | null = null;
 
-/** Paints a declaration until stopped; inspection ignores the marker and sheet so fields keep authored values. */
 export function startValuePreview(elements: readonly HTMLElement[], property: string, value: string): () => void {
   stopActive?.();
   const cleanups = Array.from(new Set(elements.map((element) => element.ownerDocument)), (doc) => paint(doc, property, value));

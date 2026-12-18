@@ -8,11 +8,8 @@ export interface ColorComponentResolution {
 }
 
 export interface ColorSemanticsContext {
-  /** Resolved token table (custom-property name → entry). */
   tokenTable: TokenTable;
-  /** Local aliases collected from the selected element's cascade. */
   localAliases?: ReadonlyMap<string, string>;
-  /** Resolves a `var()` component (e.g. an opacity token); absent → local aliases, fallbacks, or the raw text. */
   resolveTokenReference?: (value: string) => ColorComponentResolution | null;
 }
 
@@ -36,7 +33,6 @@ const COLOR_FUNCTION_NAMES = new Set([
   "hsla",
 ]);
 
-// Valid color values without an alpha syntax; opacity edits wrap them in color-mix(), while full opacity preserves the authored keyword.
 const NAMED_COLOR_KEYWORDS = new Set([
   "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black",
   "blanchedalmond", "blue", "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse",
@@ -79,7 +75,6 @@ function parseOpacityPercent(value: string, clamp = true): number | null {
   return clamp ? Math.max(0, Math.min(100, percent)) : percent;
 }
 
-/** Accepts `%` or `0..1` forms; null when the input is not a parseable opacity. */
 export function normalizeOpacityPercent(value: string): string | null {
   const percent = parseOpacityPercent(value);
   return percent === null ? null : formatOpacityPercent(percent);
@@ -169,7 +164,6 @@ function resolveOpacityComponent(
   return resolveOpacityPercentage(authoredValue, ctx)?.component ?? null;
 }
 
-/** Opacity of a `color-mix(... transparent)` value: the color item's percentage, or the 100−p mirror when only the transparent item is authored. */
 function resolveColorMixOpacity(value: string, ctx: ColorSemanticsContext): ColorOpacity | undefined {
   const open = value.indexOf("(");
   const close = value.lastIndexOf(")");
@@ -221,7 +215,6 @@ function resolveColorMixOpacity(value: string, ctx: ColorSemanticsContext): Colo
   };
 }
 
-/** Alpha of hex, rgb/hsl, or `color-mix(... transparent)` values; undefined otherwise. */
 export function interpretColorOpacity(value: string, ctx: ColorSemanticsContext): ColorOpacity | undefined {
   const trimmed = value.trim();
   const hex = /^#([\da-f]{4}|[\da-f]{8})$/i.exec(trimmed);
@@ -408,7 +401,6 @@ export function applyColorOpacity(value: string, opacity: string): ColorEditResu
   return { ok: false, reason: "unsupported" };
 }
 
-/** Converts hex to RGB channels so field edits retain percentage precision. */
 export function withColorOpacity(color: string, opacity: string): ColorEditResult {
   const hex = /^#([\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.exec(color.trim());
   if (hex) {
@@ -512,7 +504,6 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Replaces only the color token so authored alpha modifiers survive the swap. */
 export function applyColorTokenReplacement(value: string, oldToken: TokenEntry, newToken: TokenEntry): ColorEditResult {
   const nextName = tokenReferenceName(newToken);
   if (nextName) {

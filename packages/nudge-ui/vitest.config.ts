@@ -3,7 +3,6 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // Cursor images resolve their default tokens from the foundation stylesheet.
     css: { include: [/Foundation\.css/] },
     // Next.js suites spawn real sidecars and debounced watchers; parallel files contend and miss their window.
     fileParallelism: false,

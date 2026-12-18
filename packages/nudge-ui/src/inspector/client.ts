@@ -31,8 +31,7 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
   const editorDocument = document.documentElement.hasAttribute("data-nudge-ui-editor");
   const canvasRenderer = isCanvasRenderer();
   const urlSwitch = readNudgeUiQuerySwitch(window.location.href);
-  // Only the editor document proves that the host honored `?nudge-ui=on`; a plain document with that marker
-  // must not remember it, or every later navigation would try the same unsupported URL.
+  // Only the editor document proves the host honored `?nudge-ui=on`; a plain document must not remember it.
   if (urlSwitch === "off" || (urlSwitch === "on" && editorDocument)) rememberNudgeUiTabSwitch(urlSwitch);
   const entry = resolveNudgeUiClientEntry(window.location.href, {
     editorDocument,
@@ -100,8 +99,7 @@ export function subscribeToManifestReloads(
   runtimeDocument: () => Document | null = () => document,
 ): void {
   if (!manifest.reload || typeof EventSource === "undefined") return;
-  // HTTP/1.1 allows six connections per origin, and a stream holds one for good, so a Canvas with many frames would
-  // starve its own page loads. Only the top document holds the stream; it relays revisions to its renderers.
+  // HTTP/1.1 allows six connections per origin, so only the top document holds the stream and relays revisions.
   const relay = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(`nudge-ui:reload:${manifest.reload.endpoint}`);
   const source = relay && isCanvasRenderer() ? null : new EventSource(manifest.reload.endpoint);
   let seenRevision = manifest.revision;

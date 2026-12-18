@@ -34,20 +34,17 @@ export interface DropLocation {
   height: number;
 }
 
-/** Why a release produced no move, phrased as a one-line message for the user. */
 export interface DropRejection {
   message: string;
 }
 
 export interface DropAttempt {
   drop: DropLocation | null;
-  /** Null when there is nothing worth explaining, such as releasing over the dragged element or its current slot. */
   rejection: DropRejection | null;
 }
 
 type DropCheck = { ok: true } | { ok: false; rejection: DropRejection | null };
 
-/** Canonical moves address elements by their identity tags, so every participant needs them. */
 function untrackedParticipant(elements: readonly (HTMLElement | null)[]): HTMLElement | null {
   return elements.find((element) => element && !element.getAttribute("data-cid")) ?? null;
 }
@@ -71,7 +68,6 @@ function checkDrop(dragged: HTMLElement, parent: HTMLElement, before: Node | nul
   return { ok: false, rejection: { message } };
 }
 
-/** Delegates to the guard shared with canonical capture and document replay. */
 export function canContainElement(parent: HTMLElement, child: HTMLElement): boolean {
   return canContainStructuralElement(parent, child);
 }
@@ -108,36 +104,28 @@ function isDisplayContents(element: HTMLElement): boolean {
   return element.ownerDocument.defaultView?.getComputedStyle(element).display === "contents";
 }
 
-/** A display: contents element generates no box, so its children are laid out by the nearest boxed ancestor. */
 function layoutParent(element: HTMLElement): HTMLElement {
   let current = element;
   while (isDisplayContents(current) && current.parentElement) current = current.parentElement;
   return current;
 }
 
-/** Marks the inspector's own stand-ins for a dragged element: the slot that previews the reflow and the copy under the pointer. */
 export const DRAG_ARTIFACT_ATTR = "data-nudge-ui";
 export const DRAG_ARTIFACT_ROLE = { placeholder: "drag-placeholder", ghost: "drag-ghost" } as const;
 const DRAG_ARTIFACT_ROLES: ReadonlySet<string> = new Set(Object.values(DRAG_ARTIFACT_ROLE));
 
-/** A drag preview's stand-in, which is never a drop anchor or a laid-out sibling. */
 export function isDragArtifact(node: Node | null): boolean {
-  // SAFETY: nodeType 1 is ELEMENT_NODE; instanceof would miss elements from another frame's realm.
   return node?.nodeType === 1 && DRAG_ARTIFACT_ROLES.has((node as Element).getAttribute(DRAG_ARTIFACT_ATTR) ?? "");
 }
 
-/** The first node from `node` on that is neither the dragged element nor a stand-in for it. */
 function skipDragStandIns(node: Node | null, dragged: HTMLElement): Node | null {
   let anchor = node;
-  // Only elements are skipped, and an element's next sibling element is the slot after it.
   while (anchor && anchor.nodeType === 1 && (anchor === dragged || isDragArtifact(anchor))) {
-    // SAFETY: nodeType 1 was checked in the loop condition, so the node is an Element.
     anchor = (anchor as Element).nextElementSibling;
   }
   return anchor;
 }
 
-/** Boxes laid out directly by `container`, looking through display: contents wrappers to their children. */
 function layoutItems(container: HTMLElement): FlexItem[] {
   const HTMLElementConstructor = container.ownerDocument.defaultView!.HTMLElement;
   return Array.from(container.children).flatMap((child): FlexItem[] => {
@@ -146,7 +134,6 @@ function layoutItems(container: HTMLElement): FlexItem[] {
   });
 }
 
-/** The area a drop into `parent` targets; a display: contents parent spans its children because it has no box of its own. */
 export function dropTargetRect(parent: HTMLElement): Box {
   if (!isDisplayContents(parent)) return parent.getBoundingClientRect();
   const rects = layoutItems(parent).map((item) => item.rect).filter((rect) => rect.width > 0 || rect.height > 0);
@@ -160,7 +147,6 @@ export function dropTargetRect(parent: HTMLElement): Box {
 
 type Axis = "x" | "y";
 
-/** The direction a container lays out its children, read from its nearest boxed ancestor. */
 interface Flow {
   axis: Axis;
   reverse: boolean;
@@ -198,7 +184,6 @@ function hasBox(rect: Box): boolean {
   return rect.width > 0 || rect.height > 0;
 }
 
-/** Visual lines of a wrapped flex row, grouped by vertical overlap so `order` and `wrap-reverse` need no special case. */
 function flexLines(parent: HTMLElement): FlexLine[] {
   const lines: FlexLine[] = [];
   for (const { element: child, rect } of layoutItems(layoutParent(parent))) {
@@ -235,7 +220,6 @@ function lastLaidOutChild(parent: HTMLElement): Element | null {
   return child;
 }
 
-/** `centre` places the guide along the parent's axis, such as the middle of a gap; `span` limits a vertical guide to one line of a wrapped row instead of the whole container. */
 function lineFor(
   parent: HTMLElement,
   before: Node | null,
@@ -243,9 +227,7 @@ function lineFor(
   span?: Pick<FlexLine, "top" | "bottom">,
 ): Pick<DropLocation, "orientation" | "left" | "top" | "width" | "height"> {
   const { axis, reverse } = flowOf(parent);
-  // A flex row's guide sits in the row's own box, which a display: contents parent shares with its siblings.
   const parentRect = axis === "x" ? layoutParent(parent).getBoundingClientRect() : dropTargetRect(parent);
-  // SAFETY: before.nodeType === 1 was checked above, so it is an HTMLElement.
   const beforeElement = before?.nodeType === 1 ? before as HTMLElement : null;
   const reference = beforeElement ?? lastLaidOutChild(parent);
   const referenceRect = reference?.getBoundingClientRect();
@@ -290,14 +272,12 @@ function attemptAt(
   centre?: number,
   span?: Pick<FlexLine, "top" | "bottom">,
 ): DropAttempt {
-  // The dragged element keeps its slot in the DOM, so an insertion before it means the slot after it; a preview's stand-in is never an anchor.
   const anchor = skipDragStandIns(before, dragged);
   const check = checkDrop(dragged, parent, anchor);
   if (!check.ok) return { drop: null, rejection: check.rejection };
   return { drop: { parent, before: anchor, ...lineFor(parent, anchor, centre, span) }, rejection: null };
 }
 
-/** Inserts among the container's children at the pointer; display: contents wrappers own their children. */
 function slotAtPoint(container: HTMLElement, dragged: HTMLElement, x: number, y: number): DropAttempt {
   const { axis, reverse, wrapped } = flowOf(container);
   const line = wrapped ? flexLineNearest(flexLines(container), y) : null;
@@ -312,7 +292,6 @@ function slotAtPoint(container: HTMLElement, dragged: HTMLElement, x: number, y:
   const centre = previous && next
     ? (endOf(previous.rect, axis) + startOf(next.rect, axis)) / 2
     : next ? startOf(next.rect, axis) : endOf(previous!.rect, axis);
-  // Visual order runs against DOM order in a reversed flow, so the DOM anchor is the visually earlier neighbour.
   const [anchor, afterAnchor] = reverse
     ? previous ? [previous.element, false] : [next!.element, true]
     : next ? [next.element, false] : [previous!.element, true];
@@ -321,7 +300,6 @@ function slotAtPoint(container: HTMLElement, dragged: HTMLElement, x: number, y:
   return attemptAt(dragged, parent, afterAnchor ? anchor.nextElementSibling : anchor, centre, line ?? undefined);
 }
 
-/** Beside `element` in its nearest parent that may hold the dragged element, on the side of the pointer along that parent's axis. */
 function besideAtPoint(element: HTMLElement, dragged: HTMLElement, x: number, y: number): DropAttempt {
   let candidate: HTMLElement | null = element;
   while (candidate) {
@@ -333,7 +311,6 @@ function besideAtPoint(element: HTMLElement, dragged: HTMLElement, x: number, y:
       const beforeCandidate = (position < (startOf(rect, axis) + endOf(rect, axis)) / 2) !== reverse;
       const before = beforeCandidate ? candidate : candidate.nextElementSibling;
       if (!wrapped) return attemptAt(dragged, parent, before);
-      // The DOM neighbour after a line's last item sits on the next line, so draw the guide beside the hovered item.
       const line = flexLines(parent).find((entry) => entry.items.some((item) => item.element === candidate));
       return attemptAt(dragged, parent, before, beforeCandidate !== reverse ? rect.left : rightOf(rect), line);
     }
@@ -342,7 +319,6 @@ function besideAtPoint(element: HTMLElement, dragged: HTMLElement, x: number, y:
   return NO_DROP;
 }
 
-/** The pointer is near `element`'s leading or trailing edge along its parent's axis, where a drop goes beside it. */
 function inEdgeBand(element: HTMLElement, x: number, y: number): boolean {
   const axis = element.parentElement ? flowOf(element.parentElement).axis : "y";
   const rect = dropTargetRect(element);
@@ -352,7 +328,6 @@ function inEdgeBand(element: HTMLElement, x: number, y: number): boolean {
   return position - startOf(rect, axis) <= band || endOf(rect, axis) - position <= band;
 }
 
-/** SVG and MathML descendants are not HTML containers, so they drop relative to their nearest HTML ancestor. */
 function htmlElementAtPoint(doc: Document, x: number, y: number): HTMLElement | null {
   const HTMLElementConstructor = doc.defaultView!.HTMLElement;
   let element = doc.elementFromPoint(x, y);
@@ -360,15 +335,12 @@ function htmlElementAtPoint(doc: Document, x: number, y: number): HTMLElement | 
   return element;
 }
 
-/** Anchors on the element hover would select: beside it at a container edge, otherwise among the container's children at the pointer. */
 export function getDropAttemptAtPoint(doc: Document, dragged: HTMLElement, x: number, y: number): DropAttempt {
   const underPointer = htmlElementAtPoint(doc, x, y);
-  // Checked before promotion, which could lift the hovered element out of the dragged one.
   if (!underPointer || dragged.contains(underPointer)) return NO_DROP;
   const hovered = resolveSelectionTarget(underPointer) ?? underPointer;
   const nearest = resolveSelectionTarget(underPointer, "deep") ?? underPointer;
   let rejection: DropRejection | null = null;
-  // Hover promotes to an interactive ancestor, but a container inside one, such as a clickable card's body, still takes drops.
   for (const container of new Set([hovered, nearest])) {
     if (inEdgeBand(container, x, y) || !canContainElement(container, dragged)) continue;
     const slot = slotAtPoint(container, dragged, x, y);
@@ -385,13 +357,11 @@ export function moveElement(node: HTMLElement, destination: DropLocation): Struc
   return createStructuralMove(node, destination);
 }
 
-/** Reorder only same-parent siblings; horizontal movement needs a flex row or a grid. */
 export function nudgeElement(node: HTMLElement, key: StructuralNudgeKey): StructuralMove | null {
   const parent = node.parentElement;
   if (!parent || !node.isConnected) return null;
   if ((key === "ArrowLeft" || key === "ArrowRight") && !isFlexRow(parent) && !isGrid(parent)) return null;
   const moveEarlier = key === "ArrowUp" || key === "ArrowLeft";
-  // Hidden deletes are skipped, or a nudge past one would seem to do nothing.
   const step = (element: Element | null): Element | null => moveEarlier ? element?.previousElementSibling ?? null : element?.nextElementSibling ?? null;
   let sibling = step(node);
   while (sibling && isDeletePreview(sibling)) sibling = step(sibling);
@@ -402,14 +372,12 @@ export function nudgeElement(node: HTMLElement, key: StructuralNudgeKey): Struct
 
 export function deleteElement(selected: SelectedElement): StructuralDelete | null {
   const node = selected.domElement;
-  // A wrapper only exists in the preview; undo or revert the wrap to remove it.
   if (isPageTarget(node) || isWrapperElement(node) || !node.parentElement || !node.isConnected) return null;
   return createStructuralDelete(node);
 }
 
 export interface WrapAttempt {
   change: StructuralWrap | null;
-  /** Why nothing was wrapped, phrased as a one-line message for the user. */
   rejection: DropRejection | null;
 }
 
@@ -425,14 +393,11 @@ function rejectWrap(message: string): WrapAttempt {
   return { change: null, rejection: { message } };
 }
 
-/** Explicit uses of one component share its root's tags, so the outermost callsite is what tells repeats apart. */
 function placementSite(element: Element): string | null {
-  // SAFETY: wrap candidates are element children of an HTML parent, so they are HTMLElements of that document.
   const roots = inspectRootInvocations(element as HTMLElement);
   return roots?.at(-1)?.callsiteId ?? element.getAttribute("data-src");
 }
 
-/** Items a loop renders from one place have no JSX of their own, so only all of them can share a wrapper. */
 function wrapsPartOfList(parent: HTMLElement, elements: readonly HTMLElement[]): boolean {
   const selected = new Set<Element>(elements);
   const sites = new Set(elements.map(placementSite).filter((site): site is string => site !== null));
@@ -442,7 +407,6 @@ function wrapsPartOfList(parent: HTMLElement, elements: readonly HTMLElement[]):
   });
 }
 
-/** What a bare `div` paints, so a starting style records the value it replaces. */
 const BARE_WRAPPER = {
   "display": "block",
   "flex-direction": "row",
@@ -453,18 +417,11 @@ const BARE_WRAPPER = {
   "flex-grow": "0",
 } as const satisfies Record<string, string>;
 
-/** Side by side when each element starts at or after the previous one's right edge, as a row of inline items or flex items does. */
 function sideBySide(elements: readonly HTMLElement[]): boolean {
   const boxes = elements.map((element) => element.getBoundingClientRect());
   return boxes.length > 1 && boxes.every((box, index) => index === 0 || box.left >= boxes[index - 1]!.right - 1);
 }
 
-/**
- * Every wrapper starts as flex, so its gap and alignment can be edited straight away. A flex parent's flow carries
- * into it; otherwise it runs the way the elements already sit, a row when they are side by side and a column when
- * they stack, and inline elements stay on their line. A grid gives the wrapper one cell, which no starting style can
- * undo.
- */
 export function wrapperLayoutStyles(parent: HTMLElement, elements: readonly HTMLElement[]): WrapperDeclaration[] {
   const view = parent.ownerDocument.defaultView;
   if (!view) return [];
@@ -492,7 +449,6 @@ export function wrapperLayoutStyles(parent: HTMLElement, elements: readonly HTML
   return declarations;
 }
 
-/** Why these elements can't be wrapped, or null when they can; checked before anything is committed, so the control can say so up front. */
 export function wrapRejection(elements: readonly HTMLElement[]): string | null {
   if (elements.some((element) => isPageTarget(element))) return "Can't wrap the page";
   const legality = getStructuralWrapLegality(elements);
@@ -507,7 +463,6 @@ export function wrapRejection(elements: readonly HTMLElement[]): string | null {
   return null;
 }
 
-/** Puts the elements in one new wrapper that starts with their parent's layout, or says why it can't. */
 export function wrapElements(elements: readonly HTMLElement[]): WrapAttempt {
   const rejection = wrapRejection(elements);
   if (rejection) return rejectWrap(rejection);
@@ -520,10 +475,6 @@ export function wrapElements(elements: readonly HTMLElement[]): WrapAttempt {
     : rejectWrap("Can't wrap these elements: they can't be told apart from identical ones");
 }
 
-/**
- * Tags that only arrange what they hold. Anything else gives its contents meaning or behaviour (a link, a list, a
- * form, a table row), so removing it would change more than layout.
- */
 const LAYOUT_CONTAINER_TAGS = new Set(["div", "span", "section", "article", "aside", "header", "footer", "main", "nav", "hgroup"]);
 
 const UNWRAP_PROBLEMS = {
@@ -533,7 +484,6 @@ const UNWRAP_PROBLEMS = {
   "contents-cannot-move": "What's inside can't go directly in its parent",
 } satisfies Record<StructuralUnwrapProblem, string>;
 
-/** Why this element can't be removed with its contents kept, or null when it can. */
 export function unwrapRejection(element: HTMLElement): string | null {
   if (isPageTarget(element)) return "Can't remove the page";
   const tag = element.localName;
@@ -543,7 +493,6 @@ export function unwrapRejection(element: HTMLElement): string | null {
   const { parent } = legality;
   if (!element.getAttribute("data-cid")) return "Can't remove this element: it isn't traced to your source";
   if (isPageTarget(parent) || !parent.getAttribute("data-cid")) return "Can't remove this element: its parent isn't traced to your source";
-  // A component's root is written in its definition, so removing it would change every use of the component.
   const component = inspectRootInvocations(element)?.at(-1)?.componentName;
   if (component) return `It's the root of <${component}>, so removing it would change every <${component}>`;
   if (wrapsPartOfList(parent, [element])) return "It's one of a list rendered from one place, so removing it would change every item";
@@ -555,7 +504,6 @@ export interface UnwrapAttempt {
   rejection: DropRejection | null;
 }
 
-/** Removes the element and keeps what it holds in its place, or says why it can't. */
 export function unwrapElement(element: HTMLElement): UnwrapAttempt {
   const rejection = unwrapRejection(element);
   if (rejection) return { change: null, rejection: { message: rejection } };

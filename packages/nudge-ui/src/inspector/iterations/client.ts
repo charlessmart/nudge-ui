@@ -54,7 +54,6 @@ export function wasCreatedInThisTab(id: string): boolean {
 export async function createHtmlArtifact(frame: CanvasFrame, sourceUrl: string, title: string, capturedHtml?: string): Promise<string> {
   const html = capturedHtml ?? await captureHtmlIteration(frame);
   let lastError = "The unlinked frame could not be saved.";
-  // A short suffix makes an existing directory unlikely, but a retry keeps creation reliable.
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const id = createArtifactId(title);
     // Recorded before the folder exists, so a listing read while the frame is being added never places it twice.

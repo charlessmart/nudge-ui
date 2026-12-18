@@ -11,6 +11,9 @@ import { Disclosure } from "./Disclosure.tsx";
 import { PopoverListbox } from "./PopoverListbox.tsx";
 import { SideValuesField, SIDE_NAMES } from "./SideValuesField.tsx";
 import { formatInspectorLabel } from "./labels.ts";
+import { Button } from "./Button.tsx";
+import { IconButton } from "./IconButton.tsx";
+import { ToggleButton } from "./ToggleButton.tsx";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -40,6 +43,20 @@ describe("shared inspector UI", () => {
     const label = host.querySelector("label");
     expect(label?.textContent).toContain("Font Size");
     expect(label?.querySelector('[data-test="font-size"]')).not.toBeNull();
+  });
+
+  it("renders the raised variant on buttons and icon buttons", () => {
+    act(() => {
+      root.render(createElement("div", null,
+        createElement(Button, { variant: "raised", "data-test": "raised-button" }, "Add flex"),
+        createElement(IconButton, { variant: "raised", label: "Raised icon", "data-test": "raised-icon" }),
+        createElement(ToggleButton, { variant: "raised", label: "Raised toggle", "data-test": "raised-toggle" }),
+      ));
+    });
+
+    expect(host.querySelector('[data-test="raised-button"]')?.className).toContain("button--raised");
+    expect(host.querySelector('[data-test="raised-icon"]')?.className).toContain("icon-button--raised");
+    expect(host.querySelector('[data-test="raised-toggle"]')?.className).toContain("toggle-button--raised");
   });
 
   it("formats CSS property labels as title case words", () => {

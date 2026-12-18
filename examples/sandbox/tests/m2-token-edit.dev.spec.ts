@@ -136,7 +136,6 @@ test("dev: selection defaults to Base and can target an authored hover state", a
     .not.toBe(baseSwatchStyle);
   const picker = backgroundField.locator('[data-test="token-color-input"]');
   await expect(picker).toBeVisible();
-  // Use a concrete value that is not one of the sandbox's token values.
   await picker.click();
   const hex = page.locator('[data-test="color-picker-hex"]');
   await hex.fill("13579b");
@@ -255,7 +254,6 @@ test("dev: Enter applies a typed hex colour with no matching token", async ({ pa
   const input = page.locator('[data-test="token-field"][data-property="color"] [data-test="raw-input"]');
   await expect(input).toBeVisible();
   await expect(input).toHaveValue("rgb(32, 33, 31)");
-  // Avoid the sandbox's real #123456 token so Enter commits the raw value.
   await input.fill("#13579b");
   await expect(input).toHaveValue("#13579b");
   await input.press("Enter");

@@ -26,8 +26,7 @@ function createStore<T>(initial: T): {
   };
 }
 
-// The Inspection tool's views. Each is switched on and off on its own and only applied while the tool is active.
-// Outlines and spacing are kept while the tool is put away; Explode is switched off, the speed set back to full and animations resumed.
+// Inspection views apply only while the tool is active; outlines and spacing persist, while Explode, speed, and pause reset when put away.
 const outlinesView = createStore<boolean>(false);
 
 export const getOutlinesView = outlinesView.get;
@@ -46,7 +45,6 @@ export const getSpacingView = spacingView.get;
 export const setSpacingView = spacingView.set;
 export const useSpacingView = spacingView.use;
 
-/** The speed the Inspection tool slows the page to, applied only while the tool is active. */
 export const DEFAULT_ANIMATION_SPEED = 0.3;
 const animationSpeed = createStore<number>(DEFAULT_ANIMATION_SPEED);
 
@@ -54,14 +52,12 @@ export const getAnimationSpeed = animationSpeed.get;
 export const setAnimationSpeed = animationSpeed.set;
 export const useAnimationSpeed = animationSpeed.use;
 
-/** Holds every animation where it is without losing the speed the slider is set to; applied only while the Inspection tool is active. */
 const animationsPaused = createStore<boolean>(false);
 
 export const getAnimationsPaused = animationsPaused.get;
 export const setAnimationsPaused = animationsPaused.set;
 export const useAnimationsPaused = animationsPaused.use;
 
-/** Controller-only: the inspection bar's rendered height, 0 while it is closed, so toasts rise above it rather than cover it. */
 const inspectionBarHeight = createStore<number>(0);
 
 export const setInspectionBarHeight = inspectionBarHeight.set;

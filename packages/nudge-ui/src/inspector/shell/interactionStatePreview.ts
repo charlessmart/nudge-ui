@@ -7,7 +7,6 @@ import { INTERACTION_STATES, type InteractionState } from "./styleState.ts";
 const MARKER = "data-nudge-ui-state-preview";
 const interactionStates = new Set<string>(INTERACTION_STATES);
 
-/** Matches native interaction states and the Inspector's temporary CSS state. */
 export function selectorForInteractionStatePreview(selector: string): string {
   let transformed = selector;
   for (const pseudo of [...selectorPseudoClasses(selector)].reverse()) {
@@ -48,7 +47,6 @@ function previewSelector(selector: string): string {
   return transformed + scope;
 }
 
-/** Previews interaction states without dispatching events or changing application state. `withAncestors` mirrors a real pointer, where hovering an element also hovers everything that contains it. */
 export function startInteractionStatePreview(
   element: HTMLElement,
   state: InteractionState,
@@ -71,7 +69,6 @@ export function startInteractionStatePreview(
   let builtRevision: number | null = null;
   let builtCss: string | null = null;
   const refresh = (): void => {
-    // The copy follows the page's rules alone; a page that changes its DOM many times a second must not rebuild it each time.
     const revision = documentRevisions(doc).stylesheet;
     if (revision === builtRevision) return;
     builtRevision = revision;
@@ -95,7 +92,6 @@ export function startInteractionStatePreview(
   };
 
   refresh();
-  // Inspection excludes the preview sheet, but its painted values have changed.
   invalidateStyleResolutionCache(doc);
   const unsubscribe = subscribeDocumentRevision(doc, refresh);
   return () => {

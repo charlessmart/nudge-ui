@@ -1,6 +1,5 @@
 const activePreviews = new WeakMap<HTMLElement, Set<string>>();
 
-/** Marks a temporary inline preview so layout fields do not treat it as authored CSS. */
 export function beginLayoutPreview(el: HTMLElement, property: string): void {
   const properties = activePreviews.get(el) ?? new Set<string>();
   properties.add(property);

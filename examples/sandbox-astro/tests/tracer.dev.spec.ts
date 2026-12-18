@@ -32,7 +32,6 @@ test("dev: inspector mounts and rendered pages carry honest Astro identity", asy
   });
 
   expect(identity.cid).toMatch(/^astro:/);
-  // Source coordinates are optional in Astro's compiler contract; without them the adapter must not invent a location.
   expect(identity.src === null || /\.astro:\d+:\d+$/.test(identity.src)).toBe(true);
 });
 
@@ -40,7 +39,6 @@ test("dev: server HTML carries the response identity layer", async ({ request })
   const response = await request.get("/");
   const html = await response.text();
   expect(html).toContain('data-cid="astro:');
-  // Astro may omit source annotations depending on compiler support; the response layer preserves them when present.
   const annotationCount = html.match(/data-astro-source-file=/g)?.length ?? 0;
   if (annotationCount > 0) {
     expect(html).toContain("data-astro-source-loc=");

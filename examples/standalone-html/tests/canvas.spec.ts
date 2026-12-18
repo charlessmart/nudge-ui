@@ -16,10 +16,6 @@ async function openEditor(page: Page): Promise<Frame> {
   return frame;
 }
 
-/**
- * Frame chrome (actions, resize handles) renders only in the canvas presentation.
- * A single-frame project opens focused, so tests that need card actions enter canvas first.
- */
 async function showCanvas(page: Page): Promise<void> {
   if (await page.locator('[data-test="canvas-workspace"]').getAttribute("data-presentation") === "focus") {
     await page.locator('[data-test="canvas-zoom-menu"]').click();
@@ -28,7 +24,6 @@ async function showCanvas(page: Page): Promise<void> {
   await expect(page.locator('[data-test^="canvas-card-actions-"]')).toHaveCount(1, { timeout: 15_000 });
 }
 
-/** The default element-selection tool consumes pointer events, so links stay inert until this tool is active. */
 async function interactWithApp(page: Page): Promise<void> {
   const tool = page.locator('[data-test="canvas-tool-select"]');
   await tool.click();
@@ -68,7 +63,6 @@ test("dev: canonical edits project into the static renderer", async ({ page }) =
   const frame = await openEditor(page);
   await setWidth(page, frame, "313px");
   await expect(frame.locator("#hero-title")).toHaveCSS("width", "313px");
-  // Edits reach the document through the managed stylesheet rather than the host's markup.
   await expect.poll(() => managedSheetText(frame)).toContain("313px");
 });
 
@@ -83,7 +77,6 @@ test("dev: static links navigate the focused renderer", async ({ page }) => {
 
 test("dev: the plain app stays plain across static navigation and reload", async ({ page }) => {
   await openEditor(page);
-  // The frame's "Open app" action is gone; opting out is the supported way to reach the plain app.
   const application = await page.context().newPage();
   await application.goto("/?nudge-ui=off");
 

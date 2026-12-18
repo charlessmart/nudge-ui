@@ -1,6 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Automated browsers get the plain app unless the dev server opts in.
 process.env.NUDGE_UI ??= "1";
 
 const DEV_PORT = process.env.NUDGE_UI_DEV_PORT ?? "5177";
@@ -18,7 +17,6 @@ const devServer = {
 } as const;
 
 const prodServer = {
-  // Production proof: the wrapper must be a complete no-op under next build / next start.
   command: `NODE_ENV=production pnpm build && pnpm start --port ${PROD_PORT}`,
   url: PROD_URL,
   reuseExistingServer: false,

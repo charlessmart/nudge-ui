@@ -117,7 +117,6 @@ test("dev: selection shares one stylesheet snapshot across inspector fields", as
     });
   }
 
-  // One sheet walk per selection; the buffer allows for a runtime stylesheet added after selection.
   expect(reads).toBeLessThanOrEqual(stylesheetCount + 3);
 });
 

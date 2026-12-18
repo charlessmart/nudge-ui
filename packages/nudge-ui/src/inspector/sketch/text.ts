@@ -17,9 +17,7 @@ export interface SketchTextMetrics {
   readonly lineHeight: number;
 }
 
-/** Wide enough that an empty-looking line still leaves a grabbable box. */
 const MIN_TEXT_WIDTH_EM = 0.5;
-/** Used where there is no canvas to measure with. */
 const FALLBACK_GLYPH_WIDTH_EM = 0.55;
 
 let measuringContext: CanvasRenderingContext2D | null | undefined;
@@ -54,7 +52,6 @@ export function measureSketchText(text: string, fontSize: number): SketchTextMet
   return { width: Math.max(width, fontSize * MIN_TEXT_WIDTH_EM), height: lines.length * lineHeight, lineHeight };
 }
 
-/** How far the white note behind the words reaches past them on every side, in drawing units. */
 export function sketchTextPadding(fontSize: number): number {
   return fontSize * SKETCH_TEXT_PADDING_EM;
 }
@@ -62,13 +59,10 @@ export function sketchTextPadding(fontSize: number): number {
 export interface SketchTextLayout {
   readonly frame: SelectionFrame;
   readonly lines: readonly string[];
-  /** Line spacing in drawing units, derived from the layer's box. */
   readonly lineHeight: number;
-  /** Canvas font string, already scaled. */
   readonly font: string;
 }
 
-/** The one layout used by the live SVG, the PNG renderer, and the in-place editor. */
 export function textLayout(
   stroke: Pick<SketchStroke, "points" | "width" | "rotation" | "text" | "fontSize">,
   scaleX = 1,
@@ -94,7 +88,6 @@ function rotateAbout(point: SketchPoint, angle: number, origin: SketchPoint): Sk
 
 export interface SketchTextInput {
   readonly id: string;
-  /** Top-left corner of the unrotated text box, in drawing coordinates. */
   readonly corner: SketchPoint;
   readonly rotation?: number;
   readonly text: string;
@@ -102,7 +95,7 @@ export interface SketchTextInput {
   readonly color: SketchStrokeColor;
 }
 
-/** A text layer is a closed box of points like a rectangle, so the frame, move, resize and rotate all work on it unchanged. `points[0]` stays the box's top-left corner. */
+/** Text layers are closed point boxes like rectangles, with `points[0]` as the box's top-left corner. */
 export function createTextStroke({
   id,
   corner,
@@ -134,7 +127,6 @@ export function createTextStroke({
   };
 }
 
-/** The same layer with new words, keeping its corner, angle, size and color. */
 export function retypeTextStroke(stroke: SketchStroke, text: string): SketchStroke {
   return createTextStroke({
     id: stroke.id,
@@ -146,7 +138,6 @@ export function retypeTextStroke(stroke: SketchStroke, text: string): SketchStro
   });
 }
 
-/** Slides a text layer back inside `region`, shrinking its type first if it is too big to fit. Returns `null` when even the smallest type would not fit, so nothing hangs off the edge to be cropped later. */
 export function fitTextStroke(stroke: SketchStroke, region: SketchRegion): SketchStroke | null {
   let fitted = stroke;
   for (let attempt = 0; attempt < 3; attempt += 1) {

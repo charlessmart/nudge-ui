@@ -32,7 +32,6 @@ import {
 } from "./marksStore.ts";
 import { sketchHistoryActionForEvent } from "./sketchShortcuts.ts";
 
-/** A press on anything without it puts the picked-up mark down. */
 const HIT_ATTRIBUTE = "data-sketch-mark-hit";
 
 export interface MovableMarksProps {
@@ -47,7 +46,6 @@ interface Drag {
   readonly pointerId: number;
   readonly handle: FrameHandle;
   readonly start: SketchStroke;
-  /** Measured once at the press; the board cannot pan while the pointer is captured. */
   readonly viewport: SketchViewport;
   readonly pointerStart: SketchPoint;
   readonly gesture: number;
@@ -57,14 +55,12 @@ function hitsMark(event: Event): boolean {
   return event.composedPath().some((node) => node instanceof Element && node.hasAttribute(HIT_ATTRIBUTE));
 }
 
-/** Focus inside a frame keeps keys away from this window, so pressing a mark takes it back. */
 function releaseFrameFocus(): void {
   let active: Element | null = document.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
   if (active instanceof HTMLIFrameElement) active.blur();
 }
 
-/** Losing focus puts the mark down too, since a press inside a frame never reaches this window. */
 export function useMarkSelection(): void {
   const picked = useSelectedSketchMark();
   const selectedElement = useSelectedElement();
@@ -105,7 +101,6 @@ export function useMarkSelection(): void {
   }, [key]);
 }
 
-/** Pointer-only, like the sketch itself. Presses that miss a mark or its frame reach the page. */
 export function MovableMarks({ markKey, host, strokes, viewport }: MovableMarksProps): ReactElement {
   const [dragging, setDragging] = useState<FrameHandle | null>(null);
   const drag = useRef<Drag | null>(null);
@@ -115,7 +110,6 @@ export function MovableMarks({ markKey, host, strokes, viewport }: MovableMarksP
 
   function begin(event: ReactPointerEvent<SVGElement>, stroke: SketchStroke, onFrame: boolean): void {
     if (event.button !== 0 || drag.current) return;
-    // The press is the mark's: no element selection, no board pan, no focus change.
     event.preventDefault();
     event.stopPropagation();
     releaseFrameFocus();
@@ -146,7 +140,6 @@ export function MovableMarks({ markKey, host, strokes, viewport }: MovableMarksP
     try {
       event.currentTarget.releasePointerCapture(event.pointerId);
     } catch {
-      // The browser may already have released it.
     }
   }
 
@@ -189,7 +182,6 @@ interface PointerHandlers {
   readonly onLostPointerCapture: PointerHandler;
 }
 
-/** An invisible copy of the mark's line, widened to the sketch surface's reach. */
 function MarkHit({ stroke, cursor, ...handlers }: PointerHandlers & {
   readonly stroke: SketchStroke;
   readonly cursor: string;
@@ -233,7 +225,6 @@ function MarkHit({ stroke, cursor, ...handlers }: PointerHandlers & {
   );
 }
 
-/** Drawn to the reach `hitTestFrame` allows, which then decides the handle. */
 function FrameHits({ stroke, unit, dragging, ...handlers }: PointerHandlers & {
   readonly stroke: SketchStroke;
   readonly unit: number;

@@ -6,7 +6,6 @@ export interface SketchViewport {
   readonly height: number;
   readonly scrollX: number;
   readonly scrollY: number;
-  /** Screen-space placement of the renderer iframe inside the editor. */
   readonly offsetX: number;
   readonly offsetY: number;
   readonly displayWidth: number;
@@ -28,7 +27,6 @@ function nonNegativeOffset(...values: readonly number[]): number {
   return Math.max(0, ...values.filter((value) => Number.isFinite(value)));
 }
 
-/** Browsers expose root scrolling through different APIs. */
 export function getSketchScrollPosition(targetWindow: Window): SketchScrollPosition {
   const targetDocument = targetWindow.document;
   const scrollingElement = targetDocument.scrollingElement;
@@ -50,12 +48,10 @@ export function getSketchScrollPosition(targetWindow: Window): SketchScrollPosit
   };
 }
 
-/** Drawing units per screen pixel, so handles and reach keep their on-screen size at any zoom. */
 export function sketchUnit(viewport: SketchViewport): number {
   return viewport.width / Math.max(1, viewport.displayWidth);
 }
 
-/** Page coordinates under the pointer, not limited to the viewport. */
 export function openPointFromEvent(
   event: { readonly clientX: number; readonly clientY: number },
   viewport: SketchViewport,
@@ -66,7 +62,6 @@ export function openPointFromEvent(
   };
 }
 
-/** Strokes live in page coordinates, so the drawable area moves with the scroll position. */
 export function viewportRegion(viewport: SketchViewport): SketchRegion {
   return {
     minX: viewport.scrollX,
@@ -91,7 +86,6 @@ function getSketchSurface(hostElement: HTMLElement): SketchSurface {
   };
 }
 
-/** The window whose page the host shows: a card's frame, or the inspected page itself. */
 export function sketchHostWindow(hostElement: HTMLElement): Window | null {
   if (typeof HTMLIFrameElement !== "undefined" && hostElement instanceof HTMLIFrameElement) return hostElement.contentWindow;
   return hostElement.ownerDocument.defaultView;
@@ -113,8 +107,6 @@ export function getSketchViewport(hostElement: HTMLElement): SketchViewport {
       displayHeight: Math.max(1, rect.height),
     };
   }
-  // The whole window, whichever side the panel docks to: marks are in the page's own coordinates and the panel covers
-  // them like any other overlay, so moving it never moves them.
   const width = Math.max(1, Math.round(surface.window.innerWidth));
   const height = Math.max(1, Math.round(surface.window.innerHeight));
   return {

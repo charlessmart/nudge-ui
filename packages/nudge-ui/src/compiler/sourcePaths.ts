@@ -4,12 +4,12 @@ export function stripModuleExtension(value: string): string {
   return value.replace(/\.(?:d\.)?[cm]?[jt]sx?$/, "");
 }
 
-/** The one component identity format: extensionless module source, a `#` marker, then the export name. Identity and policy both match on this exact string. */
+/** Single component identity format (extensionless source#export) that identity and policy both match exactly. */
 export function componentIdentity(moduleSource: string, exportName: string): string {
   return `${stripModuleExtension(moduleSource)}#${exportName}`;
 }
 
-/** Project-relative identity path; files outside the root keep a `../` prefix so ids stay unique and machine paths never reach the DOM or a prompt. */
+/** Project-relative path; files outside root keep `../` so ids stay unique and machine paths never leak. */
 export function relativePath(id: string, root?: string): string {
   if (root) {
     const rootPrefix = root.endsWith("/") ? root : `${root}/`;

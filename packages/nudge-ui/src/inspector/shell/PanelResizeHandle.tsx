@@ -11,13 +11,11 @@ import {
 
 const KEY_STEP = 16;
 
-/** Which window edge the panel hangs from, so dragging toward the page widens it on either side. */
 function panelOnLeft(panel: HTMLElement): boolean {
   const rect = panel.getBoundingClientRect();
   return rect.left + rect.width / 2 < panel.ownerDocument.defaultView!.innerWidth / 2;
 }
 
-/** A strip on the panel's page-facing edge; drag it to set the panel's width, double-click to reset. */
 export function PanelResizeHandle({ panelRef }: { readonly panelRef: RefObject<HTMLElement | null> }): ReactElement {
   const drag = useRef<{ startX: number; startWidth: number; onLeft: boolean } | null>(null);
 
@@ -64,7 +62,6 @@ export function PanelResizeHandle({ panelRef }: { readonly panelRef: RefObject<H
     if (!panel || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
     event.preventDefault();
     event.stopPropagation();
-    // Arrow toward the page to widen, away from it to narrow.
     const towardPage = (event.key === "ArrowRight") === panelOnLeft(panel);
     const width = resizeTo(panel, panel.getBoundingClientRect().width + (towardPage ? KEY_STEP : -KEY_STEP));
     storePanelWidth(width);

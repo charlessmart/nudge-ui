@@ -3,7 +3,6 @@ import { artifactDocumentUrl } from "../iterations/client.ts";
 import { isHtmlArtifactId } from "../../transport/artifacts.ts";
 import type { FlowScenario, FlowStep } from "../../transport/flows.ts";
 
-/** Which flow state a route frame shows. A copy of the file's recipe, so a restored frame loads before the file is read. */
 export interface FlowStateBinding {
   readonly flowId: string;
   readonly stateId: string;
@@ -16,10 +15,6 @@ export interface FlowStateBinding {
   readonly steps: readonly FlowStep[];
 }
 
-/**
- * `editUrl` is the page whose draft a route frame keeps editing after the app moved the frame elsewhere without
- * loading a new document, such as with `history.pushState` (ADR-0055). Absent, the frame edits its own URL's draft.
- */
 export type FrameContent =
   | { kind: "route"; url: string; navigationUrl?: string; editUrl?: string; flowState?: FlowStateBinding }
   | { kind: "iteration"; artifactId: string; sourceUrl: string }
@@ -71,7 +66,6 @@ export function getLinkedFrameIds(
   const active = frames.find((frame) => frame.id === activeId);
   if (active?.content.kind !== "route") return [];
   const route = applicationTarget(active.content.url).route;
-  // Different states of one page are not breakpoints of one view.
   if (active.content.flowState) return [];
   const matching = frames.filter((frame) => frame.content.kind === "route" && !frame.content.flowState
     && applicationTarget(frame.content.url).route === route);
@@ -110,18 +104,15 @@ export function flowStateOf(content: FrameContent | undefined): FlowStateBinding
   return content?.kind === "route" ? content.flowState : undefined;
 }
 
-/** A flow state belongs to its recipe's route, wherever its steps last took the frame. */
 export function flowRouteUrl(binding: FlowStateBinding): string {
   return new URL(binding.route, window.location.origin).href;
 }
 
-/** Where a frame loads from: a flow state always starts over at its route. */
 export function contentStartUrl(content: FrameContent): string {
   const flow = flowStateOf(content);
   return flow ? flowRouteUrl(flow) : contentSourceUrl(content);
 }
 
-/** Changes whenever the recipe does, which is what makes a frame start over. */
 export function flowStateRevision(binding: FlowStateBinding | undefined): string | null {
   return binding ? JSON.stringify([binding.route, binding.expectRoute, binding.scenario, binding.steps]) : null;
 }

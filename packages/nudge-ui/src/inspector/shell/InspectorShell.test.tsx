@@ -15,7 +15,6 @@ import { setInputValue } from "../styleEditors/_testUtils.ts";
 import { clearComments, getComments, saveComment } from "../comments/store.ts";
 import { beginInlineTextEdit } from "../inline-text/inlineTextEditor.ts";
 
-// Signal to React that the surrounding test environment supports act().
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function pressKey(init: KeyboardEventInit): KeyboardEvent {
@@ -38,7 +37,6 @@ describe("InspectorShell", () => {
     act(() => {
       unmountInspector();
     });
-    // The panel view is module state and selection no longer resets it, so each test starts on Styles.
     setInspectorTab("styles");
     clearActiveDraft();
     clearComments();
@@ -234,7 +232,6 @@ describe("InspectorShell", () => {
       mountInspector(host);
     });
     const shadow = host.shadowRoot!;
-    // The clear button is joined to the changes count, ahead of the copy button.
     const clear = shadow.querySelector<HTMLButtonElement>('[data-test="clear-session"]')!;
     expect(clear.getAttribute("aria-label")).toBe("Clear changes");
     expect(clear.closest(".copy-prompt__changes")?.querySelector('[data-test="changes-toggle"]')?.textContent).toBe("1 change");
@@ -259,14 +256,12 @@ describe("InspectorShell", () => {
     expect(button.textContent).toBe("Reset canvas");
     expect(button.parentElement?.lastElementChild).toBe(button);
     act(() => { button.click(); });
-    // Reset can't be undone, so the first click only asks.
     expect(getCanvasCards()).toHaveLength(cardCount);
     act(() => { shadow.querySelector<HTMLButtonElement>('[data-test="settings-reset-cancel"]')!.click(); });
     expect(shadow.querySelector('[data-test="settings-reset-confirm"]')).toBeNull();
     expect(getCanvasCards()).toHaveLength(cardCount);
     act(() => { button.click(); });
     act(() => { shadow.querySelector<HTMLButtonElement>('[data-test="settings-reset-confirm-button"]')!.click(); });
-    // The workspace opens a fresh frame for the page once the old ones are gone.
     expect(getCanvasCards().filter((card) => cards.some((old) => old.id === card.id))).toEqual([]);
   });
 
@@ -344,7 +339,6 @@ describe("InspectorShell", () => {
     act(() => {
       pressKey({ key: "\\", code: "Backslash", metaKey: true });
     });
-    // Hiding the inspector panel keeps the floating Canvas toolbar available.
     expect(shadow.querySelector('[data-test="show-inspector"]')).not.toBeNull();
     expect(shadow.querySelector('[data-test="canvas-toolbar"]')).not.toBeNull();
   });

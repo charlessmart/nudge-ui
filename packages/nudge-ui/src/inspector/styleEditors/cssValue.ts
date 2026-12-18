@@ -1,5 +1,3 @@
-/** One place that knows what a CSS number is, how to split a value list, and what a property starts at. */
-
 const CSS_NUMBER_SOURCE = "[+-]?(?:(?:\\d+\\.?\\d*)|(?:\\.\\d+))(?:e[+-]?\\d+)?";
 
 export const CSS_LENGTH_UNITS = [
@@ -16,12 +14,10 @@ export interface ParsedCssNumber {
   readonly unit: CssUnit;
 }
 
-/** True for a bare CSS number with no unit. */
 export function isCssNumber(value: string): boolean {
   return CSS_NUMBER.test(value.trim());
 }
 
-/** A number with an optional length unit, or null for anything else, including calc() and keywords. */
 export function parseCssNumber(value: string): ParsedCssNumber | null {
   const match = CSS_NUMERIC_LITERAL.exec(value.trim());
   if (!match) return null;
@@ -30,7 +26,6 @@ export function parseCssNumber(value: string): ParsedCssNumber | null {
   return { number, unit: (match[2]?.toLowerCase() ?? "") as CssUnit };
 }
 
-/** Trims float noise and normalises negative zero, so equal values print the same way. */
 export function formatCssNumber(value: number): string {
   const rounded = Number(value.toFixed(12));
   return Object.is(rounded, -0) ? "0" : String(rounded);
@@ -40,19 +35,16 @@ export function formatCssNumberWithUnit(value: number, unit: CssUnit): string {
   return `${formatCssNumber(value)}${unit}`;
 }
 
-/** Adds `delta` to a numeric value, keeping its unit. Null when the value is not a plain number. */
 export function stepCssNumber(value: string, delta: number): string | null {
   const parsed = parseCssNumber(value);
   return parsed ? formatCssNumberWithUnit(parsed.number + delta, parsed.unit) : null;
 }
 
-/** Replaces the number and keeps the unit. Null when the value is not a plain number. */
 export function withCssNumber(value: string, next: number): string | null {
   const parsed = parseCssNumber(value);
   return parsed ? formatCssNumberWithUnit(next, parsed.unit) : null;
 }
 
-/** Splits on top-level commas, ignoring commas inside quotes, parentheses or brackets. */
 export function splitCssList(value: string): string[] {
   const parts: string[] = [];
   let start = 0;
@@ -82,7 +74,6 @@ export function splitCssList(value: string): string[] {
   return parts;
 }
 
-/** Splits on top-level whitespace, ignoring whitespace inside quotes, parentheses or brackets. */
 export function splitCssTokens(value: string): string[] {
   const parts: string[] = [];
   let start = 0;
@@ -113,17 +104,13 @@ export function splitCssTokens(value: string): string[] {
   return parts;
 }
 
-/** The first item of a comma list, such as a font family list. */
 export function firstCssListItem(value: string): string {
   return splitCssList(value)[0] ?? "";
 }
 
 export type OptionalSizeProperty = "min-width" | "max-width" | "min-height" | "max-height" | "aspect-ratio";
 
-/**
- * What a size field shows when nothing is authored. Browsers compute a block's `min-width: auto` to `0`, so the
- * display value is `0` even though the property's specified initial value is `auto`.
- */
+/** Size field display defaults; browsers compute block `min-width: auto` as `0`, though the specified initial is `auto`. */
 export const INITIAL_SIZE_VALUES: Readonly<Record<OptionalSizeProperty, string>> = {
   "min-width": "0",
   "min-height": "0",
@@ -132,7 +119,6 @@ export const INITIAL_SIZE_VALUES: Readonly<Record<OptionalSizeProperty, string>>
   "aspect-ratio": "auto",
 };
 
-/** The layout fields' display defaults, including the size subset above. */
 export const INITIAL_LAYOUT_VALUES: Readonly<Record<string, string>> = {
   width: "auto",
   height: "auto",

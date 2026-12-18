@@ -84,7 +84,6 @@ describe("text projection identity and diagnostics", () => {
     applyTextContentProjection(document, [makeChange()]);
     expect(element.textContent).toBe("Updated");
 
-    // The framework repaints the implemented copy into the projected node.
     element.firstChild!.nodeValue = "Updated";
     await flushMutationValidation();
     applyTextContentProjection(document, []);
@@ -110,12 +109,10 @@ describe("text projection identity and diagnostics", () => {
     expect(element.getAttribute(TEXT_PROJECTION_ATTR)).toBe("text-1");
     expect(element.textContent).toBe("Updated");
 
-    // A clear/revert can safely restore a still-owned projection.
     expect(applyTextContentProjection(document, [])).toEqual([]);
     expect(element.hasAttribute(TEXT_PROJECTION_ATTR)).toBe(false);
     expect(element.textContent).toBe("Original");
 
-    // If the app reconciles newer copy, diagnostics report an override and later snapshots must not reapply.
     applyTextContentProjection(document, [change]);
     element.textContent = "Application value";
     await flushMutationValidation();
@@ -126,7 +123,6 @@ describe("text projection identity and diagnostics", () => {
     expect(element.textContent).toBe("Application value");
     expect(element.getAttribute(TEXT_PROJECTION_ATTR)).toBe("text-1");
 
-    // An unrelated text snapshot change must not replay the overridden copy.
     const unrelated = makeChange({
       id: "text-2",
       target: {
@@ -144,7 +140,6 @@ describe("text projection identity and diagnostics", () => {
     applyTextContentProjection(document, [change, unrelated]);
     expect(element.textContent).toBe("Application value");
 
-    // A newer value must not be overwritten by clear/undo after reconciliation.
     applyTextContentProjection(document, []);
     expect(element.textContent).toBe("Application value");
   });
@@ -360,7 +355,6 @@ describe("text projection identity and diagnostics", () => {
     expect(element.getAttribute(TEXT_PROJECTION_ATTR)).toContain("text-leading");
     expect(element.getAttribute(TEXT_PROJECTION_ATTR)).toContain("text-label");
 
-    // Reconciliation of one exact node must not reapply over the other node.
     leading.nodeValue = "Application copy";
     await flushMutationValidation();
     expect(getTextProjectionReports(document)).toEqual([

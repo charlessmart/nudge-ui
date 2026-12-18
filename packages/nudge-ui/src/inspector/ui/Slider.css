@@ -1,6 +1,3 @@
-/* A rounded-square rail with a portrait thumb that sits fully inside it, inset on every side like the switch's. The
-   element itself is the thumb's travel, so the rail is inset by an edge (the inset plus half a thumb) and the thumb's
-   center reaches each end without the thumb leaving the rail or overflowing its container. */
 .slider {
   --slider-height: var(--control-height-small);
   --slider-inset: 2px;
@@ -8,8 +5,6 @@
   --slider-radius: var(--radius-6);
   --slider-thumb-radius: var(--radius-4);
   --slider-edge: calc(var(--slider-inset) + var(--slider-thumb-width) / 2);
-  /* Makes `100cqi` the thumb's travel, so the thumb, value and fill move on `translate` rather than `left` or `width`.
-     Every child is absolutely positioned, so the containment changes nothing about how the slider is sized. */
   container-type: inline-size;
   position: relative;
   height: var(--slider-height);
@@ -32,7 +27,6 @@
   border-radius: inherit;
   background: var(--surface-well);
   box-shadow: inset 0 0 0 0.5px var(--border-subtle);
-  /* The stretch is a scale anchored at the far end, set by sliderStretch.ts, so it stays on the compositor. */
   transform-origin: var(--stretch-origin, center);
   scale: var(--stretch-scale, 1) 1;
   transition: scale var(--spring-duration) var(--spring-ease);
@@ -42,7 +36,6 @@
   box-shadow: inset 0 0 0 0.5px var(--border-subtle), 0 0 0 2px var(--accent);
 }
 
-/* A clip the shape of the rail, stretching with it, that holds a rail-wide bar. */
 .slider__fill {
   position: absolute;
   inset: 0 calc(var(--slider-edge) * -1);
@@ -54,7 +47,6 @@
   transition: scale var(--spring-duration) var(--spring-ease);
 }
 
-/* The fill covers the rail's edge, so it carries the same hairline over the bar's clipped start. */
 .slider__fill::after {
   content: "";
   position: absolute;
@@ -63,8 +55,6 @@
   box-shadow: inset 0 0 0 0.5px var(--border-subtle);
 }
 
-/* Slid back by the unfilled share of the travel, so it ends just past the thumb and wraps the thumb's far side.
-   `--slider-fill` may be a gradient; it is sized to the filled span, so it runs from the rail's start to the thumb. */
 .slider__fill-bar {
   position: absolute;
   inset: 0;
@@ -88,13 +78,10 @@
   background: var(--thumb-color, var(--always-white));
   box-shadow: var(--shadow-thumb);
   pointer-events: none;
-  /* Placed and centered through `translate`, which applies outside `scale`; a centering `transform` would be scaled with the thumb and shift it. */
   translate: calc(var(--slider-position) * 100cqi - 50% + var(--stretch-end, 0px) - var(--stretch-start, 0px)) -50%;
-  /* Releases and arrow keys settle on the shared spring. */
   transition: scale var(--spring-duration) var(--spring-ease), translate var(--spring-duration) var(--spring-ease);
 }
 
-/* The current value rides just above the thumb and follows it, spring and stretch included. */
 .slider__value {
   --rolling-line-height: 16px;
   position: absolute;
@@ -108,7 +95,6 @@
   transition: translate var(--spring-duration) var(--spring-ease);
 }
 
-/* A grab goes in fast, like a button press, and while pressed the thumb and fill follow the pointer exactly. */
 .slider:active .slider__thumb {
   scale: 1.08;
   transition: scale var(--press-duration) ease-out;
@@ -118,7 +104,6 @@
   transition: none;
 }
 
-/* Dragging past an end pulls the rail, fill and thumb out with the pointer; letting go springs them back. */
 .slider[data-stretching]::before,
 .slider[data-stretching] .slider__fill,
 .slider[data-stretching] .slider__fill-bar,

@@ -203,7 +203,6 @@ describe("sessionStore persistence", () => {
       expect(localStorage.getItem(storageKey(nextProjectId))).toContain(
         `"projectId":"${nextProjectId}"`,
       );
-      // A Next.js session must neither read nor clobber Vite-host entries.
       expect(localStorage.getItem(storageKey(nudgeUiProjectId))).toBeNull();
     } finally {
       localStorage.removeItem(storageKey(nextProjectId));
@@ -614,7 +613,6 @@ describe("sessionStore auto-save", () => {
       appendChange(makeElementChange());
       scheduleAutoSave();
 
-      // Writes are coalesced behind a trailing timer so a commit never blocks on serialization.
       expect(localStorage.getItem(storageKey(nudgeUiProjectId))).toBeNull();
       vi.advanceTimersByTime(600);
       expect(localStorage.getItem(storageKey(nudgeUiProjectId))).not.toBeNull();
@@ -624,7 +622,6 @@ describe("sessionStore auto-save", () => {
   });
 
   it("scheduleAutoSave no-ops when not enabled", () => {
-    // resetAllState already called resetAutoSave, so auto-save is disabled here.
     appendChange(makeElementChange());
     scheduleAutoSave();
 

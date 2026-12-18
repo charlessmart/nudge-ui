@@ -1,4 +1,3 @@
-/** Loads the inspector into a page without a host Adapter; everything a host normally supplies is derived from the live document. */
 import {
   bootstrapNudgeUi,
   configureNudgeUiRuntime,
@@ -30,20 +29,15 @@ const LOADED_FLAG = "__NUDGE_UI_PAGE_INSPECTOR__";
 const COMPUTED_ROOT_ID = "computed:root";
 
 export interface PageInspectorOptions {
-  /** Replaces `localStorage` for comments, drafts, and Canvas state. */
   storage?: InspectorStorage;
-  /** Replaces the Local Font Access API for the font family list. */
   systemFonts?: SystemFontSource;
-  /** Pictures the visible tab for sketch screenshots without asking the user to share the screen. */
   tabCapture?: TabCaptureSource;
-  /** Skips the `<style>` policy probe and always uses constructable stylesheets. */
   adoptStylesheets?: boolean;
 }
 
 /** Published on `window` so a second injection toggles the first instance. */
 export interface PageInspectorHandle {
   toggle(): void;
-  /** Starts the `window.__nudgeUiPerformance` counters for this document. */
   enablePerformanceDiagnostics(): void;
 }
 
@@ -194,7 +188,6 @@ function createMount(): HTMLElement {
   return mount;
 }
 
-/** Mounts the inspector and returns a toggle that fully unmounts and remounts it. */
 function mountPageInspector(): () => void {
   let mount: HTMLElement | null = null;
   let removeIdentityListeners: (() => void) | null = null;
@@ -248,7 +241,6 @@ export async function startPageInspector(options: PageInspectorOptions = {}): Pr
   try {
     tokens = await collectDocumentTokens(document);
   } catch (error) {
-    // The panel is already running; it keeps working without the token list.
     console.warn("[nudge-ui] Could not read this page's design tokens.", error);
     return;
   }

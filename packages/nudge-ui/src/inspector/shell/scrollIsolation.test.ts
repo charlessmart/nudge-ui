@@ -50,7 +50,6 @@ describe("isolateInspectorWheel", () => {
   it("scrolls the nearest inspector scroller when the page cancels the wheel first", () => {
     const { shadow, scroller } = mountScroller();
     const cleanup = isolateInspectorWheel(shadow);
-    // A capture listener on the page runs before the shadow root, as a scroll lock does.
     const pageListener = (event: Event): void => event.preventDefault();
     document.addEventListener("wheel", pageListener, { capture: true });
 

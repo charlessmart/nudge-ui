@@ -11,7 +11,6 @@ test("dev: virtual:design-tokens module renders populated token table", async ({
   await expect(tokensSection).toBeVisible();
 
   const items = tokensSection.locator("li");
-  // Tailwind v4 generates extra variables that vary by release, so the count only has a lower bound.
   expect(await items.count()).toBeGreaterThanOrEqual(24);
 
   await expect(tokensSection).toContainText("--color-surface-raised");

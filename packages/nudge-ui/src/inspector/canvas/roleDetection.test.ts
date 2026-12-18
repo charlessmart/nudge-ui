@@ -13,7 +13,6 @@ describe("roleDetection", () => {
   });
 
   it("detects controller role in top-level document (no frameElement)", () => {
-    // In jsdom, window.frameElement is undefined by default
     expect(isTopLevelController()).toBe(true);
     expect(isCanvasRenderer()).toBe(false);
     expect(detectRole()).toBe("controller");

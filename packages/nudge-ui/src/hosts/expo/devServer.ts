@@ -29,7 +29,6 @@ export interface ExpoDevServerOptions {
 }
 
 export interface ExpoDevServer {
-  /** Answers reserved routes and the editor document; everything else goes to `next`. */
   readonly middleware: ConnectMiddleware;
   manifest(): NudgeUiClientManifest;
   close(): Promise<void>;
@@ -54,7 +53,6 @@ export function ensureExpoDevServer(options: ExpoDevServerOptions): ExpoDevServe
   return server;
 }
 
-/** Closes the server `ensureExpoDevServer` made for this root, if any. */
 export async function closeExpoDevServer(root: string): Promise<void> {
   // SAFETY: The GLOBAL_KEY symbol names the one global slot this module owns and writes itself.
   const holder = globalThis as typeof globalThis & { [GLOBAL_KEY]?: Map<string, ExpoDevServer> };
@@ -120,7 +118,6 @@ function createExpoDevServer(options: ExpoDevServerOptions, onClose: () => void)
     try {
       tokens = await createProjectTokenSnapshot(tokenOptions);
     } catch {
-      /* an unreadable tree keeps the previous snapshot */
     }
     publish();
   };
@@ -157,7 +154,6 @@ function createExpoDevServer(options: ExpoDevServerOptions, onClose: () => void)
     try {
       catalog.warmUp();
     } catch {
-      /* an unreadable tree starts empty and fills from the watcher */
     }
     await refreshTokens();
     await watcher.start();

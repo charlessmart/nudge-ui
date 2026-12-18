@@ -2,9 +2,7 @@ import { showToast } from "../../ui/Toast.tsx";
 import type { SketchScreenshot } from "./screenshot.ts";
 import { flyScreenshot } from "./screenshotFlight.ts";
 
-/** One and a half times the usual two seconds: the toast is the only sign the clipboard changed. */
 const COPIED_TOAST_MS = 3000;
-/** How long a refused copy waits for the page to get focus back before it gives up. */
 const REFOCUS_WAIT_MS = 2000;
 
 /** The promise form lets the write start inside the user gesture, which Safari and Firefox require. */
@@ -30,10 +28,7 @@ function untilFocused(): Promise<boolean> {
   });
 }
 
-/**
- * Chromium refuses a clipboard write while the page is unfocused, and focus can still be on its share picker when the
- * copy started in the click lands. Once the page has focus again, the finished PNG is written once more.
- */
+/** Chromium refuses clipboard writes while unfocused; once the page regains focus after its share picker, the PNG is written once more. */
 async function copyWithRefocus(first: Promise<void>, image: Promise<Blob>): Promise<void> {
   try {
     await first;
@@ -44,13 +39,6 @@ async function copyWithRefocus(first: Promise<void>, image: Promise<Blob>): Prom
   }
 }
 
-/**
- * Copies a screenshot that is still being taken, and says how it went. Call it in the same click as `screenshot` was
- * asked for. Once taken, the picture flies down onto `landing` (the screenshot button) while the copy finishes, and the
- * toast that follows shows it. A failure logs its reason, capture before clipboard, and tells the user why and to try
- * again.
- * Resolves with whether the screenshot reached the clipboard.
- */
 export async function copyScreenshot(screenshot: Promise<SketchScreenshot>, landing: () => Element | null): Promise<boolean> {
   const image = screenshot.then((taken) => taken.image);
   const copied = copyWithRefocus(copyImageToClipboard(image), image);

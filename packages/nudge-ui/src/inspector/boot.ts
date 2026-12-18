@@ -55,7 +55,6 @@ import { registerPaintedValueProbeRoot } from "./tokens/resolution/paintedValueP
 
 let reactRoot: Root | null = null;
 let noticeRoot: Root | null = null;
-/** Rendered by every mount until the next bootstrap; replaced so tests and embedders can supply a lighter shell. */
 let inspectorShell: InspectorShell = AppShell;
 const workspace = createWorkspace();
 let inspectorSession: InspectorSession | null = null;
@@ -222,10 +221,7 @@ function unmountNotice(): void {
   noticeRoot = null;
 }
 
-/**
- * Another tab owns the workspace: hide the inspector and hand ownership back the next
- * time the person comes to this tab. Takeover re-reads storage, so nothing is overwritten.
- */
+/** Hides the inspector while another tab owns the workspace and resumes when the person returns to this tab. */
 function deactivateWorkspace(host: HTMLElement): void {
   workspaceController?.dispose();
   workspaceController = null;

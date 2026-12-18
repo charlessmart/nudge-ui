@@ -16,7 +16,6 @@ export interface InspectorPopoverProps {
   "data-test"?: string;
 }
 
-/** Leaves the popup content to the caller, unlike PopoverListbox. */
 export function InspectorPopover({
   triggerElement,
   children,

@@ -1,8 +1,5 @@
-/** The agent-written map of an application's flows, one `nudge/flows/*.json` file per flow. */
 export const NUDGE_FLOWS_DIRECTORY = "nudge/flows";
-/** What the browser last saw when it replayed each state; agents read this to repair a recipe. */
 export const NUDGE_FLOWS_STATUS_FILE = ".nudge/flows-status.json";
-/** Where the Canvas keeps a static capture of each flow state, as `<flowId>/<stateId>.html` beside its metadata. */
 export const NUDGE_FLOWS_SNAPSHOT_DIRECTORY = ".nudge/flows-snapshots";
 /** Marks a frame's `window.name` as carrying a scenario. Spelled out again in the serialized head script. */
 export const FLOW_SCENARIO_NAME_PREFIX = "nudge-ui-flow-state:";
@@ -31,9 +28,7 @@ export interface FlowNetworkRule {
   readonly json?: unknown;
   readonly text?: string;
   readonly delayMs?: number;
-  /** Never answers, which keeps a loading state on screen. */
   readonly hold?: boolean;
-  /** Lets a request reach the server, which is how a read-only POST such as GraphQL opts out of blocking. */
   readonly passthrough?: boolean;
 }
 
@@ -42,17 +37,12 @@ export interface FlowSeed {
   readonly sessionStorage?: Readonly<Record<string, string>>;
 }
 
-/** What a frame needs before the application's first script runs. */
 export interface FlowScenario {
   readonly seed?: FlowSeed;
   readonly network?: readonly FlowNetworkRule[];
   readonly allowMutations?: boolean;
-  /**
-   * Storage keys the frame must not inherit from the developer's own session, `*` matching any run of characters.
-   * A seed is applied after hiding, so a hidden key can be given a fixture value. `["*"]` starts the frame empty.
-   */
+  /** Storage keys to hide from the developer's session; seeds apply after hiding, and `["*"]` starts empty. */
   readonly hideStorage?: readonly string[];
-  /** Lets the frame open WebSocket and EventSource connections to other origins, which are held open-ended otherwise. */
   readonly allowRealtime?: boolean;
 }
 
@@ -61,7 +51,6 @@ export interface FlowState extends FlowScenario {
   readonly label: string;
   readonly tag?: string;
   readonly route: string;
-  /** The path the frame is expected to end on when the route redirects on purpose, such as a signed-out visit to /chat. */
   readonly expectRoute?: string;
   readonly steps?: readonly FlowStep[];
 }
@@ -69,7 +58,6 @@ export interface FlowState extends FlowScenario {
 export interface FlowEdge {
   readonly from: string;
   readonly to: string;
-  /** What moves the user along the edge, such as a button name or a response status; drawn on its arrow. */
   readonly label?: string;
 }
 
@@ -89,43 +77,30 @@ export interface FlowStateStatus {
   readonly ok: boolean;
   readonly at: number;
   readonly durationMs: number;
-  /** Zero-based index of the step that failed. */
   readonly failedStep?: number;
   readonly message?: string;
-  /** Writes the frame stopped from reaching the server, as `METHOD url`. */
   readonly blocked: readonly string[];
-  /** Mock rules, as written, that matched no request before the result was taken. */
   readonly unusedRules?: readonly string[];
-  /** Reads that reached a real server, as `METHOD url`, so a state that depends on live data can be seen. */
   readonly passedThrough?: readonly string[];
-  /** Relative rules that matched a request to another host, as `rule -> METHOD url`. */
   readonly foreignMatches?: readonly string[];
-  /** Realtime connections held open-ended instead of reaching a server, as `WebSocket url` or `EventSource url`. */
   readonly heldConnections?: readonly string[];
 }
 
-/** What a stored snapshot of one state was captured from, so the Canvas can tell when it is out of date. */
 export interface FlowSnapshotMetadata {
   readonly flowId: string;
   readonly stateId: string;
-  /** `flowRecipeHash` of the recipe the capture replayed. */
   readonly recipe: string;
-  /** The host's source revision when the capture started. */
   readonly sourceRevision: string;
   readonly capturedAt: number;
-  /** False when the replay failed and the snapshot shows where the page ended up instead. */
   readonly ok: boolean;
   readonly viewport?: { readonly width: number; readonly height: number };
 }
 
 export interface FlowsResponse {
   readonly flows: readonly FlowDefinition[];
-  /** Files that could not be used, so the panel and the agent can see why. */
   readonly errors: readonly { readonly file: string; readonly message: string }[];
   readonly status: readonly FlowStateStatus[];
-  /** Stored snapshots of the flows' states. Absent from hosts older than ADR-0057. */
   readonly snapshots?: readonly FlowSnapshotMetadata[];
-  /** Changes whenever the host sees application source change; absent when the host cannot tell. */
   readonly sourceRevision?: string;
 }
 
@@ -251,7 +226,6 @@ function state(value: unknown, path: string): FlowState {
   };
 }
 
-/** Validates one flow file, returning the first problem as a message an agent can act on. */
 export function parseFlowDefinition(value: unknown): { flow: FlowDefinition } | { error: string } {
   try {
     if (!isRecord(value)) fail("flow", "must be an object");
@@ -294,7 +268,6 @@ export function parseFlowDefinition(value: unknown): { flow: FlowDefinition } | 
   }
 }
 
-/** Accepts one replay result posted by the browser. */
 export function parseFlowStateStatus(value: unknown): FlowStateStatus | null {
   if (!isRecord(value)) return null;
   const { flowId, stateId, ok, at, durationMs, failedStep, message, blocked } = value;
@@ -326,11 +299,6 @@ export function parseFlowStateStatus(value: unknown): FlowStateStatus | null {
   };
 }
 
-/**
- * Drops results for states no file defines any more, so an agent reading the status file is not shown a failure it
- * already fixed by deleting the state. With no flow readable at all, or a file that failed to parse, nothing is
- * dropped: the folder may be mid-write, and a broken file's flow is unknown.
- */
 export function pruneFlowStatus(status: readonly FlowStateStatus[], flows: readonly FlowDefinition[], hasErrors: boolean): FlowStateStatus[] {
   if (flows.length === 0) return [...status];
   const states = new Map(flows.map((flow) => [flow.id, new Set(flow.states.map((item) => item.id))]));
@@ -349,7 +317,6 @@ export function isFlowId(value: unknown): value is string {
   return typeof value === "string" && ID.test(value);
 }
 
-/** Accepts snapshot metadata read from disk or posted by the browser. */
 export function parseFlowSnapshotMetadata(value: unknown): FlowSnapshotMetadata | null {
   if (!isRecord(value)) return null;
   const { flowId, stateId, recipe, sourceRevision, capturedAt, ok, viewport } = value;
@@ -362,10 +329,7 @@ export function parseFlowSnapshotMetadata(value: unknown): FlowSnapshotMetadata 
   return { flowId, stateId, recipe, sourceRevision, capturedAt, ok, ...(size ? { viewport: size } : {}) };
 }
 
-/**
- * A short stable fingerprint of what a state's replay depends on: its route, expected route, scenario and steps.
- * FNV-1a over the JSON, twice with different seeds, so it is synchronous and identical in the browser and in Node.
- */
+/** Stable fingerprint of replay inputs (FNV-1a ×2), synchronous so browser and Node agree. */
 export function flowRecipeHash(recipe: Pick<FlowState, "route" | "expectRoute" | "steps"> & { readonly scenario: FlowScenario }): string {
   const text = JSON.stringify([recipe.route, recipe.expectRoute ?? null, recipe.scenario, recipe.steps ?? []]);
   const hash = (seed: number): string => {

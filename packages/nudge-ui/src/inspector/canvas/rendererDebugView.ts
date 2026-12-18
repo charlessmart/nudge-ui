@@ -6,7 +6,6 @@ const OUTLINES_ATTRIBUTE = "data-nudge-ui-debug-outlines";
 const OUTLINES_STYLE_ID = "nudge-ui-debug-outlines";
 const XRAY_CURSOR_STYLE_ID = "nudge-ui-debug-xray-cursor";
 
-/** Depth between exploded layers, applied per DOM level. */
 const XRAY_LAYER_GAP = 50;
 const XRAY_MAX_DEPTH = 14;
 const XRAY_MAX_ELEMENTS = 600;
@@ -19,10 +18,8 @@ const XRAY_EASING = "ease-out";
 const XRAY_ROOT_TRANSFORM = "rotateX(20deg) rotateY(20deg)";
 
 const OUTLINE_COLOR = "rgba(0, 150, 255, 0.75)";
-/** Text-level elements wrap runs of text rather than forming a box; a class suggests the author gave it a box. */
 const TEXT_LEVEL = "strong, b, em, i, small, code, kbd, mark, abbr, sub, sup, u, s, q, cite, time, span:not([class]), a:not([class]), label:not([class])";
 
-/** Draws a 1px outline on each box, leaving the page's own colors, fills and text as they are. */
 function prefersReducedMotion(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }
@@ -41,7 +38,6 @@ ${scope} :is(${TEXT_LEVEL})${excluded} {
 `;
 }
 
-/** True when `element` is the inspector mount or lives inside it, across shadow roots. */
 function isInspectorElement(element: Element, document: Document): boolean {
   const mount = document.getElementById(NUDGE_UI_MOUNT_ID);
   if (!mount) return false;
@@ -71,10 +67,6 @@ interface ElementBackup {
   readonly properties: Map<string, StyleBackup>;
 }
 
-/**
- * Inline style overrides that can be put back exactly as the app left them.
- * A property the app rewrote meanwhile keeps the app's value.
- */
 class InlineStyleOverrides {
   private readonly backups = new Map<StyledElement, ElementBackup>();
 
@@ -105,7 +97,6 @@ class InlineStyleOverrides {
     saved.properties.delete(property);
   }
 
-  /** Restores the named properties now, keeping every other override. */
   restoreProperties(properties: readonly string[]): void {
     for (const element of this.backups.keys()) {
       for (const property of properties) this.restore(element, property);
@@ -135,11 +126,6 @@ function countDescendants(element: Element, limit: number): number {
   return count;
 }
 
-/**
- * Chooses the subtree to explode for the element under the pointer: the
- * nearest ancestor with enough layers to be worth showing, preferring a
- * smaller candidate over one that covers most of the viewport.
- */
 export function chooseXrayRoot(target: Element, viewportArea: number): Element | null {
   const body = target.ownerDocument.body;
   let smaller: Element | null = null;
@@ -175,7 +161,6 @@ function collectXrayLayers(root: Element): XrayLayer[] {
 
 const explodedDocuments = new WeakSet<Document>();
 
-/** True from the moment `document` has a subtree pulled apart until it has finished collapsing. */
 export function isDocumentExploded(document: Document): boolean {
   return explodedDocuments.has(document);
 }
@@ -185,19 +170,15 @@ export interface RendererDebugView {
   dispose(): void;
 }
 
-/** Applies the Inspection tool's outlines, spacing and explode views to an application document. */
 export function createRendererDebugView(
   document: Document = globalThis.document,
-  /** Selects the element under a click on an exploded layer; false when nothing there can be selected. */
   onPick: (target: Element) => boolean = () => false,
-  /** Called when the page starts or stops being pulled apart, so the controller can step its own chrome aside. */
   onExplodedChange: (exploded: boolean) => void = () => undefined,
 ): RendererDebugView {
   const window = document.defaultView;
   const spacing = createRendererSpacingView(document);
   let state: DebugViewState = DEBUG_VIEW_OFF;
 
-  // Outlines ---------------------------------------------------------------
   function applyOutlines(): void {
     const root = document.documentElement;
     const existing = document.getElementById(OUTLINES_STYLE_ID);
@@ -215,11 +196,9 @@ export function createRendererDebugView(
     root.setAttribute(OUTLINES_ATTRIBUTE, "");
   }
 
-  // Explode view -----------------------------------------------------------
   type XrayPhase = "idle" | "exploded" | "collapsing";
   let phase: XrayPhase = "idle";
 
-  /** Records the phase and tells the controller once the page is pulled apart or put back. */
   function setPhase(next: XrayPhase): void {
     const wasExploded = phase !== "idle";
     phase = next;
@@ -243,7 +222,6 @@ export function createRendererDebugView(
     hoverTarget = null;
   }
 
-  /** Shows the hovered element's bounds, since the inspector's own hover overlay is off while the Inspection tool is active. */
   function showHoverOutline(target: Element): void {
     if (target === hoverTarget && hoverOutline?.isConnected) return;
     hoverTarget = target;
@@ -288,13 +266,9 @@ export function createRendererDebugView(
     if (getComputedStyle(root).position === "static") overrides.set(root, "position", "relative");
     overrides.set(root, "z-index", "2147483000");
     overrides.set(root, "transform-origin", "50% 50%");
-    // Commit the starting state so the transforms below transition from it.
     void root.getBoundingClientRect();
-    // The spacing view measures the layers while they still sit flat.
     spacing.explode({ root, layers });
     overrides.set(root, "transform", XRAY_ROOT_TRANSFORM);
-    // Transforms compound through preserve-3d, so a constant gap per level
-    // stacks each layer above its parent.
     for (const { element, depth } of layers) {
       if (depth > 0) overrides.set(element, "translate", `0 0 ${XRAY_LAYER_GAP}px`);
     }
@@ -323,7 +297,6 @@ export function createRendererDebugView(
     }
     if (phase === "collapsing") return;
     setPhase("collapsing");
-    // Animate back to the app's own transforms, then drop the remaining overrides.
     overrides.restoreProperties(["transform", "translate"]);
     collapseTimer = setTimeout(finishCollapse, XRAY_DURATION_MS);
   }
@@ -342,7 +315,6 @@ export function createRendererDebugView(
     if (root) explode(root);
   }
 
-  /** Thickens the outline of the exploded layer under the pointer; hit-testing already follows the 3D transform. */
   function highlightLayer(target: EventTarget | null): void {
     const next = target instanceof Element && isStyledElement(target) && !isInspectorElement(target, document) ? target : null;
     if (next === hoveredLayer) return;
@@ -371,7 +343,6 @@ export function createRendererDebugView(
     hideHoverOutline();
   }
 
-  /** Remembers the layer pressed before the explosion can move it out from under the pointer. */
   function onPointerDown(event: PointerEvent): void {
     pressedPoint = null;
     pressedLayer = null;
@@ -380,12 +351,7 @@ export function createRendererDebugView(
     pressedLayer = event.target instanceof Element ? event.target : null;
   }
 
-  /**
-   * A transformed layer can move between press and release, so the browser
-   * reports the layer and pointer-up target's common ancestor as the click
-   * target. A click that lands on an ancestor of the pressed layer is really
-   * the layer the user pressed, provided the pointer itself did not drag away.
-   */
+  /** Transformed layers can move between press and release, so a click landing on an ancestor of the pressed layer picks that layer unless the pointer dragged away. */
   function pressedPickTarget(event: MouseEvent): Element | null {
     const clicked = event.target instanceof Element ? event.target : null;
     if (!clicked || !pressedLayer || !pressedPoint || !pressedLayer.isConnected) return clicked;
@@ -393,7 +359,6 @@ export function createRendererDebugView(
     return clicked.contains(pressedLayer) ? pressedLayer : clicked;
   }
 
-  /** A click explodes the hovered subtree; clicking a layer selects and collapses, while other clicks just collapse. */
   function onClick(event: MouseEvent): void {
     const point = { x: event.clientX, y: event.clientY };
     if (phase === "idle") {
@@ -409,8 +374,6 @@ export function createRendererDebugView(
     const target = pressedPickTarget(event);
     pressedLayer = null;
     pressedPoint = null;
-    // Hit-testing follows the 3D transform; the original rect would reject
-    // layers that separate outside it, such as a section's top heading.
     if (target && explodedRoot?.contains(target)) onPick(target);
     collapse(true);
   }
@@ -424,7 +387,6 @@ export function createRendererDebugView(
 
   let xrayListening = false;
 
-  /** Clicks inspect rather than edit or follow, so no element should show a text or pointer cursor. */
   function setXrayCursor(on: boolean): void {
     const existing = document.getElementById(XRAY_CURSOR_STYLE_ID);
     if (!on) {

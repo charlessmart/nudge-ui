@@ -17,7 +17,6 @@ function revisionsSnapshot() {
 }
 
 describe("document revisions on the page surface", () => {
-  // Each test file runs in its own module graph, so this does not reach the host-adapter suites.
   beforeAll(() => {
     enablePageSurface();
   });

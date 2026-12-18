@@ -4,7 +4,6 @@ export interface FlowNote { readonly test: string; readonly tone: "warn" | "info
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
-/** What a replay saw beyond its writes: the lines that tell a person, or the agent, why a frame may not show what the recipe means. */
 export function flowNotes(result: FlowStateStatus): FlowNote[] {
   const notes: FlowNote[] = [];
   if (result.unusedRules?.length) {

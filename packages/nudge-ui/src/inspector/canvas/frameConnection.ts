@@ -20,7 +20,6 @@ export interface FramePoint {
   readonly y: number;
 }
 
-/** Measured, not read from the camera: correct on the board, in focus view, and mid-transition. */
 export interface FrameViewport extends Readonly<Rect> {
   readonly scale: number;
 }
@@ -39,9 +38,7 @@ export interface FrameConnection {
   readonly cardId: string;
   readonly iframe: CanvasFrame;
   readonly identity: FrameIdentity;
-  /** The renderer's document; null while the frame navigates or blocks access. */
   document(): Document | null;
-  /** Null unless exactly one element carries the renderer ID and its source identity still matches. */
   element(ref: RendererElementRef): HTMLElement | null;
   viewport(): FrameViewport;
   post(message: ControllerMessageBody): void;
@@ -68,7 +65,6 @@ export function toViewportPoint(viewport: FrameViewport, point: FramePoint): Fra
   };
 }
 
-/** Pass `false` for an axis whose size is a guide thickness in controller pixels. */
 export function toViewportRect(
   viewport: FrameViewport,
   rect: Rect,

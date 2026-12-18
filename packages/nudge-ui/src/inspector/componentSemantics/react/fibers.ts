@@ -1,5 +1,4 @@
 // React's private fiber shape: not a public API, so every read tolerates a missing or differently shaped value.
-/** Props exactly as the application passed them; values are read and checked individually. */
 // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type
 export type FiberProps = Readonly<Record<string, unknown>>;
 
@@ -14,7 +13,6 @@ export interface Fiber {
   stateNode?: unknown;
 }
 
-/** React work tags for host output that has no string element type. */
 const HOST_PORTAL_TAG = 4;
 const HOST_TEXT_TAG = 6;
 export const HOST_ROOT_TAG = 3;
@@ -35,7 +33,6 @@ export function isHostOutput(fiber: Fiber): boolean {
   return typeof fiber.type === "string" || fiber.tag === HOST_TEXT_TAG || fiber.tag === HOST_PORTAL_TAG;
 }
 
-/** Counts top-level host outputs below a fiber, stopping once there are two. */
 export function hostOutputCount(fiber: Fiber): number {
   let count = 0;
   const visit = (parent: Fiber): void => {
@@ -48,7 +45,6 @@ export function hostOutputCount(fiber: Fiber): number {
   return count;
 }
 
-/** Only the naming fields of a component type, which is a function or a forwardRef/memo object; any field may be missing or hold something unexpected, so each is read as unknown. */
 interface NamedComponentType {
   displayName?: unknown;
   name?: unknown;
@@ -73,7 +69,7 @@ function componentTypeName(fiber: Fiber): { name: string; explicit: boolean } | 
   return inferred && /^[A-Z]/.test(inferred) ? { name: inferred, explicit: false } : null;
 }
 
-/** Names the component whose root renders `element`: the outermost layer with an explicit `displayName`, as design systems set (`Stack` over the `Box` it renders), or else the nearest capitalised function name. */
+/** Outermost explicit displayName, else the nearest capitalised name. */
 export function hostComponentName(element: Element): string | null {
   const host = findFiber(element);
   let nearest: string | null = null;

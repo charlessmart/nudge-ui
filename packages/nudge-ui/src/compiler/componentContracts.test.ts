@@ -87,7 +87,6 @@ describe("extractComponentContracts", () => {
     const [button, chip, tag] = extractComponentContracts(code, "src/ui/Button.tsx");
     const defaults = (contract: typeof button) =>
       Object.fromEntries(contract!.props.map((prop) => [prop.name, prop.defaultValue]));
-    // "huge" is not an option, so size gets no default.
     expect(defaults(button)).toEqual({ variant: "primary", size: undefined, loading: false, label: "Go" });
     expect(defaults(chip)).toEqual({ variant: "secondary", size: undefined, loading: true, label: undefined });
     expect(defaults(tag)).toEqual({ variant: undefined, size: "sm", loading: undefined, label: undefined });

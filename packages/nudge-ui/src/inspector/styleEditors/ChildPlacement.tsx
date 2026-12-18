@@ -16,7 +16,6 @@ export interface FlexChildOptionsProps {
   onAfterEdit?: () => void;
 }
 
-/** How a flex item shares its parent's space, in the layout options menu. */
 export function FlexChildOptions(props: FlexChildOptionsProps): ReactElement {
   return (
     <div className="layout__options-group" data-test="layout-options-flex-child">

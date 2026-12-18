@@ -16,7 +16,6 @@ import {
 } from "./catalog.ts";
 import { configureNudgeUiRuntime } from "../runtime/runtimeConfig.ts";
 
-/** Mirrors the Astro host Adapter's declared runtime policy (astroRuntimeConfig.ts). */
 function configureAstroHost(): void {
   configureNudgeUiRuntime({
     projectId: "catalog-fixture",
@@ -99,7 +98,6 @@ describe("token catalog", () => {
 
   it("labels Astro-scoped declarations with author vocabulary only (ADR-0011)", () => {
     configureAstroHost();
-    // The label presents the author selector; the raw context stays untouched so resolution still matches the DOM.
     const scoped: TokenDefinition[] = [{
       cssName: "--scoped-theme",
       name: "--scoped-theme",
@@ -124,7 +122,6 @@ describe("token catalog", () => {
         },
       ],
     }];
-    // Every labeled surface is built from contextLabel, so no scoping hash reaches author-facing vocabulary.
     const labels = scoped[0]!.declarations.map((declaration) => contextLabel(declaration.context));
     expect(labels).toEqual([".card-theme", ".card-theme", "h1"]);
     expect(labels.join("\n")).not.toContain("data-astro-cid");
@@ -138,7 +135,6 @@ describe("token catalog", () => {
       ".card-theme[data-astro-cid-dohjnao5]",
     );
 
-    // A selector of pure scoping structure degrades to a structural label, not an empty or hashed one.
     expect(contextLabel({ selector: ":where([data-astro-cid-x])" })).toBe("Default");
 
     expect(scoped[0]!.declarations[0]!.context.selector).toBe(
@@ -147,7 +143,6 @@ describe("token catalog", () => {
   });
 
   it("keeps author vocabulary untouched for hosts that declare no scoping grammar", () => {
-    // Scoping grammar is host-declared: an author class that looks like Astro's prefix must survive labeling.
     expect(contextLabel({ selector: ".astro-brand-badge" })).toBe(".astro-brand-badge");
     expect(humanizeSelector(".card[data-astro-cid-x]", null)).toBe(".card[data-astro-cid-x]");
   });
@@ -275,7 +270,6 @@ describe("token catalog", () => {
     expect(label(":root", "(prefers-contrast: more)")).toBe("High contrast");
     expect(label(":root", "screen and (max-width: 600px)")).toBe("≤ 600px");
     expect(label(".dark", "(width >= 48rem)")).toBe("Dark · ≥ 48rem");
-    // Anything richer than one theme name or one feature keeps what it says.
     expect(label(".dark .card")).toBe(".dark .card");
     expect(label(".dark, .night")).toBe(".dark, .night");
     expect(label(":root", "(min-width: 600px) and (hover: hover)")).toBe("@media (min-width: 600px) and (hover: hover)");

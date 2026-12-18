@@ -51,7 +51,6 @@ test("undo and redo follow drawing and erasing after toolbar clicks", async ({ p
   const marks = page.locator('.sketch__live-canvas [data-test="sketch-svg-layer"] path');
 
   await drawAt(centerY - 40);
-  // Toolbar clicks move focus out of the sketch dialog.
   await page.locator('[data-test="sketch-tool-color"]').click();
   await page.locator('[data-test="sketch-color-red"]').click();
   await drawAt(centerY + 40);
@@ -77,7 +76,6 @@ test("undo and redo follow drawing and erasing after toolbar clicks", async ({ p
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(marks).toHaveCount(1);
 
-  // Text being typed keeps its native undo instead of undoing a stroke.
   await page.locator('[data-test="sketch-tool-text"]').click();
   await page.mouse.click(centerX - 120, centerY + 140);
   const typing = page.locator('[data-test="sketch-text-editor"]');
@@ -85,7 +83,6 @@ test("undo and redo follow drawing and erasing after toolbar clicks", async ({ p
   await page.keyboard.type("Tighten");
   await expect(typing).toHaveValue("Tighten");
   await page.keyboard.press("ControlOrMeta+z");
-  // The browser undoes typing in chunks, so only the direction matters.
   await expect(typing).not.toHaveValue("Tighten");
   await expect(marks).toHaveCount(1);
 });
@@ -115,7 +112,6 @@ test("the first stroke targets another frame without selecting an application el
   await expect(page.locator('.sketch__live-canvas [data-test="sketch-svg-layer"] path')).toHaveCount(1);
   await expect(page.locator('[data-test="selection"]')).toHaveCount(0);
 
-  // Drawing on the first frame too keeps the second frame's marks; neither is limited to one frame per sketch.
   const first = page.locator(".canvas-card__iframe").first();
   const firstBounds = await first.boundingBox();
   if (!firstBounds) throw new Error("The first frame is missing");
@@ -125,13 +121,11 @@ test("the first stroke targets another frame without selecting an application el
   await page.mouse.up();
   await expect(page.locator('[data-test="sketch-marks"]')).toHaveCount(1);
 
-  // Leaving the sketch tool keeps every frame's marks on screen, and they let clicks through to the frames.
   await page.keyboard.press("Escape");
   await expect(page.locator('[data-test="sketch-live-editor"]')).toHaveCount(0);
   await expect(page.locator('[data-test="sketch-marks"]')).toHaveCount(2);
   await expect(page.locator('[data-test="sketch-marks"]').first()).toHaveCSS("pointer-events", "none");
 
-  // Clear all removes the marks from every frame.
   await page.locator('[data-test="canvas-tool-sketch"]').click();
   await page.locator('[data-test="sketch-clear"]').click();
   await expect(page.locator('.sketch__live-canvas [data-test="sketch-svg-layer"] path')).toHaveCount(0);
@@ -160,7 +154,6 @@ test("the Select tool picks up a mark to move it while other presses reach the p
   await expect(mark).toHaveCount(1);
   const before = await mark.getAttribute("d");
 
-  // Pressing the line picks the mark up; dragging moves it, without selecting the element under it.
   await page.mouse.move(start.x + 40, start.y);
   await page.mouse.down();
   await page.mouse.move(start.x + 40, start.y + 60, { steps: 6 });
@@ -169,7 +162,6 @@ test("the Select tool picks up a mark to move it while other presses reach the p
   await expect(page.locator('[data-test="sketch-marks"] [data-test="sketch-selection-frame"]')).toHaveCount(1);
   await expect(page.locator('[data-test="selection"]')).toHaveCount(0);
 
-  // Delete removes the picked-up mark, and undo brings it back still picked up.
   await page.keyboard.press("Delete");
   await expect(page.locator('[data-test="sketch-marks"]')).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+z");

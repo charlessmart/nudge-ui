@@ -5,7 +5,6 @@ test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 const WRAPPER = '[data-cid="nudge-ui-wrapper"]';
 
-/** The demo's flex items lift and grow under the pointer, so measure them with the pointer elsewhere and settled. */
 async function settledBoxes(page: Page, first: Locator, second: Locator) {
   await page.mouse.move(0, 0);
   await page.waitForTimeout(300);
@@ -33,7 +32,6 @@ test("dev: the wrap shortcut puts two flex siblings in one wrapper that keeps th
   await expect(wrapper).toHaveCount(1);
   await expect(wrapper.locator("[data-test^='flex-child-']")).toHaveText(["A", "B"]);
   await expect.poll(() => container.evaluate((element) => element.textContent)).toBe("ABC");
-  // The wrapper continues the parent's row, so the wrapped items stay side by side.
   await expect.poll(() => wrapper.evaluate((element) => getComputedStyle(element).display)).toBe("flex");
   const [aAfter, bAfter] = await settledBoxes(page, a, b);
   expect(Math.abs(aAfter.y - aBefore.y)).toBeLessThan(1);
@@ -48,7 +46,6 @@ test("dev: the wrap shortcut puts two flex siblings in one wrapper that keeps th
     /A new wrapper:\n- Wrap the <span> at line \d+ through the <span> at line \d+ in a new wrapper, inside the <div> \(src\/playground\/PlaygroundPage\.tsx:\d+:\d+\)\.\n- Style the new wrapper: display: flex/,
   );
   expect(prompt).not.toContain("nudge-ui");
-  // The agent picks the wrapper's markup, such as the project's own layout component.
   expect(prompt).not.toMatch(/new <div|<div> wrapper/);
 
   await a.press("Control+z");
@@ -63,7 +60,6 @@ test("dev: the Add wrapper button wraps one element, removes it again, and rever
   const wrapped = appLocator(page, `[data-test="flex-container"] > ${WRAPPER} > [data-test="flex-child-c"]`);
   await expect(wrapped).toHaveCount(1);
 
-  // On the new wrapper the same control removes it and selects what it held.
   await page.locator('[data-test="remove-wrapper"]').click();
   await expect(appLocator(page, WRAPPER)).toHaveCount(0);
   await expect(page.locator('[data-test="selection-name"]')).not.toContainText("New wrapper");
@@ -75,7 +71,6 @@ test("dev: the Add wrapper button wraps one element, removes it again, and rever
   await expect(wrapRow.locator('[data-test="structural-target"]')).toHaveText("New wrapper");
   await expect(wrapRow.locator('[data-test="structural-diagnostic"][data-status="applied"]').first()).toBeAttached();
 
-  // The revert control appears when its row is hovered.
   await wrapRow.hover();
   await wrapRow.locator('[data-test="dom-change-revert"]').click();
 
@@ -97,7 +92,6 @@ test("dev: removing an element the page renders keeps its contents in its parent
   const panel = appLocator(page, ".layout-panel");
   await expect.poll(() => panel.evaluate((element) => Array.from(element.children)
     .filter((child) => getComputedStyle(child).display !== "none").map((child) => child.textContent?.trim()).slice(2, 5))).toEqual(["A", "B", "C"]);
-  // What it held stays selected.
   await expect(page.locator('[data-test="selection"]')).toHaveAttribute("data-selected-count", "3");
 
   await b!.click();
@@ -143,7 +137,6 @@ test("dev: an element dragged into a new wrapper stays there and is handed off a
   const wrapper = container.locator(WRAPPER);
   await expect(wrapper).toHaveCount(1);
 
-  // Drop C just after B, inside the wrapper. Lifting C reflows the row, so aim at B again until it holds still.
   const start = await c.boundingBox();
   if (!start) throw new Error("Expected C to be visible");
   await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);

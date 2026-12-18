@@ -228,7 +228,6 @@ describe("BrowserCssInspection", () => {
 
     const first = session.inspect(button, { state: "base", cascade: "authored" });
     const second = session.inspect(button, { state: "base", cascade: "authored" });
-    // Properties are cloned defensively, but attribution stays identical when cascade inputs are unchanged.
     expect(second.properties).toEqual(first.properties);
     expect(second.revision).toEqual(first.revision);
 

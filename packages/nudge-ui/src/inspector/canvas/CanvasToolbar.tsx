@@ -37,7 +37,6 @@ export function closestCanvasZoomLevel(zoom: number): number {
   return closest;
 }
 
-/** The next preset past the current zoom, so a zoom between presets steps to the nearer one in that direction. */
 export function adjacentCanvasZoomLevel(zoom: number, direction: -1 | 1): number | null {
   const epsilon = 0.001;
   const next = direction > 0
@@ -50,16 +49,13 @@ export interface CanvasToolbarProps {
   readonly tool: CanvasInteractionTool;
   readonly sketchEnabled: boolean;
   readonly onToolChange: (tool: CanvasInteractionTool) => void;
-  /** The zoom control at the toolbar's end; left out where the page has no Canvas to zoom. */
   readonly zoom?: CanvasZoomMenuProps;
 }
 
 const ICON_SIZE = "var(--icon-size-large)";
-/** Movement below this stays a click. */
 const DRAG_THRESHOLD_PX = 4;
 const GRIP_SELECTOR = ".canvas-toolbar__grip";
 
-/** The handle reaches 12px below the toolbar; past the clamp's own 8px margin, a dragged toolbar leaves this much room for it at the window's bottom edge. */
 const GRIP_REACH_PX = 4;
 
 function withGrip(rect: DOMRect): Pick<DOMRect, "left" | "right" | "top" | "bottom"> {
@@ -70,10 +66,6 @@ function onGrip(event: { readonly target: EventTarget }): boolean {
   return event.target instanceof Element && event.target.closest(GRIP_SELECTOR) !== null;
 }
 
-/**
- * Lets the toolbar be dragged by its handle, remembering where it was left for this page load.
- * The position is an offset from the default spot, set on the inspector host so the bars floating above it follow, and is not saved across page loads.
- */
 function useDraggableToolbar() {
   const ref = useRef<HTMLDivElement>(null);
   const offset = useRef<ToolbarOffset>(DEFAULT_TOOLBAR_OFFSET);
@@ -161,14 +153,12 @@ export function CanvasToolbar({
   const { ref, onPointerDown, onPointerMove, onPointerEnd, onDoubleClick } = useDraggableToolbar();
   const [zoomOpen, setZoomOpen] = useState(false);
 
-  // The Inspection panel and the zoom menu float over the same spot, so only one is open at a time.
   useEffect(() => {
     if (tool === "debug") setZoomOpen(false);
   }, [tool]);
 
   function changeZoomOpen(open: boolean): void {
     setZoomOpen(open);
-    // Selecting the active Inspection tool again puts it away.
     if (open && tool === "debug") onToolChange("debug");
   }
 
@@ -227,7 +217,6 @@ export function CanvasToolbar({
         />
       </div>
       <div className="canvas-toolbar__divider" aria-hidden="true" />
-      {/* Previewing the app and zooming change how the page is viewed, not the page itself. */}
       <div className="canvas-toolbar__tools" role="group" aria-label="Preview tools">
         <ToolbarButton
           active={tool === "select"}

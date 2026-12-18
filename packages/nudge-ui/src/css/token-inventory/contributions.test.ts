@@ -61,7 +61,6 @@ describe("token inventory normalized contributions", () => {
     const definition = inventory.snapshot().definitions.find((entry) => entry.cssName === "--x")!;
     expect(definition.declarations.map((declaration) => declaration.value)).toEqual(["1px", "2px"]);
     expect(definition.declarations[0]!.source).toBe("src/theme.css:1");
-    // `name`/`adapter` win; editability comes from the contribution since a project CSS row has none.
     expect(definition).toMatchObject({
       name: "theme.x",
       adapter: "vanilla-extract",
@@ -177,7 +176,6 @@ describe("token inventory normalized contributions", () => {
       }
       return inventory.snapshot();
     };
-    // Later contributions win on the same key, so both orders produce the same snapshot.
     expect(build(false)).toEqual(build(true));
     expect(build(false).definitions[0]!.name).toBe("two");
   });

@@ -2,7 +2,6 @@ import type { TokenContextWrapper } from "../../css/model/index.ts";
 
 export type EditScope = "source-site" | "rendered-instance";
 
-/** JSX instrumentation site; stable across documents. */
 export interface SourceSiteRef {
   cid: string;
   src: string;
@@ -16,9 +15,7 @@ export interface RenderedInstanceRef {
     occurrence: number;
     props: string | null;
     text: string | null;
-    /** An accessible name can distinguish icon-only repeated controls. */
     ariaLabel?: string | null;
-    /** Rendered facts used to reattach generated identities after reload. */
     tagName?: string;
     domPath?: string | null;
     elementId?: string | null;
@@ -44,7 +41,6 @@ export interface RenderedInstanceOverride {
   target: RenderedInstanceRef;
 }
 
-/** The browser-independent CSS context retained on a token change. */
 export interface StyleRuleContext {
   wrappers?: TokenContextWrapper[];
 }
@@ -98,11 +94,9 @@ export interface TextProjectionTarget {
   props: string | null;
   ariaLabel: string | null;
   beforeText: string;
-  /** Optional prompt details; never used to resolve or group text targets. */
   tagName?: string;
   elementId?: string | null;
   domPath?: string | null;
-  /** Document-local evidence for a text node inside safe mixed markup. */
   textNodePath?: readonly number[];
 }
 

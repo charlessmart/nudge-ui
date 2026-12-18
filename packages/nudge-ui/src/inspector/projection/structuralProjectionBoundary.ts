@@ -76,7 +76,6 @@ const MAX_WRAPPED_ELEMENTS = 500;
 
 function isWrappedElement(value: unknown): value is WrappedElement {
   if (!value || typeof value !== "object") return false;
-  // SAFETY: a non-null object; every field read below is validated before use.
   const candidate = value as Record<string, unknown>;
   return hasOnlyKeys(candidate, ["target", "name", "site"])
     && isRenderedInstanceRef(candidate.target)
@@ -87,7 +86,6 @@ function isWrappedElement(value: unknown): value is WrappedElement {
 
 export function isStructuralWrap(value: unknown): value is StructuralWrap {
   if (!value || typeof value !== "object") return false;
-  // SAFETY: a non-null object; every field read below is validated before use.
   const candidate = value as Record<string, unknown>;
   if (!hasOnlyKeys(candidate, ["id", "kind", "targets", "parent", "parentTag", "childrenOf"])) return false;
   return candidate.kind === "wrap"
@@ -102,7 +100,6 @@ export function isStructuralWrap(value: unknown): value is StructuralWrap {
 
 export function isStructuralUnwrap(value: unknown): value is StructuralUnwrap {
   if (!value || typeof value !== "object") return false;
-  // SAFETY: a non-null object; every field read below is validated before use.
   const candidate = value as Record<string, unknown>;
   if (!hasOnlyKeys(candidate, ["id", "kind", "target", "targetTag", "children", "parent", "parentTag"])) return false;
   return candidate.kind === "unwrap"

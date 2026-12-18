@@ -2,10 +2,8 @@
 // (https://github.com/pixel-point/toolcraft, MIT, Copyright (c) 2026 Pixel Point).
 
 export type ColorFormat = "hex" | "rgb" | "hsl" | "hsb";
-/** HSL edits on a saturation/lightness plane; every other format uses saturation/brightness. */
 export type ColorSurfaceModel = "hsl" | "hsb";
 
-/** Hue in degrees, saturation, value and alpha in 0–1. */
 export interface Hsva {
   h: number;
   s: number;
@@ -64,7 +62,6 @@ export function rgbToHsv(r: number, g: number, b: number): Pick<Hsva, "h" | "s" 
   return { h: ((h * 60) + 360) % 360, s: max === 0 ? 0 : delta / max, v: max };
 }
 
-/** Saturation and lightness in 0–1. */
 export function hsvToHsl({ s, v }: Pick<Hsva, "s" | "v">): { s: number; l: number } {
   const l = v * (1 - s / 2);
   return { s: l === 0 || l === 1 ? 0 : (v - l) / Math.min(l, 1 - l), l };
@@ -75,7 +72,6 @@ export function hslToHsv(s: number, l: number): { s: number; v: number } {
   return { s: v === 0 ? 0 : 2 * (1 - l / v), v };
 }
 
-/** Grey and black carry no hue (and black no saturation), so the previous ones survive a round trip through RGB. */
 export function hsvaFromRgba({ r, g, b, a }: Rgba, previous?: Hsva): Hsva {
   const next = rgbToHsv(r, g, b);
   if (!previous) return { ...next, a };
@@ -102,7 +98,6 @@ function roundAlpha(alpha: number): number {
   return Math.round(alpha * 100);
 }
 
-/** HSB has no CSS syntax, so it writes hex like the Hex format. */
 export function formatCssColor(color: Hsva, format: ColorFormat): string {
   const alpha = roundAlpha(color.a) < 100 ? ` / ${roundAlpha(color.a)}%` : "";
   if (format === "rgb") {
@@ -116,7 +111,6 @@ export function formatCssColor(color: Hsva, format: ColorFormat): string {
   return hexFromHsva(color, roundAlpha(color.a) < 100);
 }
 
-/** The three color channels a format displays, rounded as typed. Hex shows RGB. */
 export function channelValues(color: Hsva, format: ColorFormat): [number, number, number] {
   if (format === "hsl") {
     const { s, l } = hsvToHsl(color);
@@ -137,7 +131,6 @@ export function channelLabels(format: ColorFormat): [string, string, string] {
   return ["Red", "Green", "Blue"];
 }
 
-/** Applies one typed channel, keeping hue when the result is grey. */
 export function withChannel(color: Hsva, format: ColorFormat, index: number, value: number): Hsva {
   const channels = channelValues(color, format);
   channels[index] = clamp(value, 0, channelMax(format, index));
@@ -175,7 +168,6 @@ function functionParts(value: string, name: RegExp): string[] | null {
   return parts.length === 3 || parts.length === 4 ? parts : null;
 }
 
-/** Parses hex, rgb(), hsl() and color(srgb); null for anything the browser must resolve. */
 export function parseColorSyntax(value: string): Rgba | null {
   const hex = value.trim().startsWith("#") ? parseHex(value) : null;
   if (hex) return hex;
@@ -202,7 +194,6 @@ export function parseColorSyntax(value: string): Rgba | null {
   return null;
 }
 
-/** Resolves any CSS color (names, oklch, color-mix…) through the browser. */
 export function parseCssColor(value: string): Rgba | null {
   const direct = parseColorSyntax(value);
   if (direct || typeof document === "undefined" || !value.trim() || /var\(/i.test(value)) return direct;
@@ -216,7 +207,6 @@ export function parseCssColor(value: string): Rgba | null {
   return parseColorSyntax(computed) ?? rasterizeColor(computed);
 }
 
-/** Wide-gamut computed colors (oklch, lab) keep their syntax; painting one pixel converts them to sRGB. */
 function rasterizeColor(value: string): Rgba | null {
   const context = document.createElement("canvas").getContext?.("2d", { willReadFrequently: true });
   if (!context) return null;
@@ -235,7 +225,6 @@ export function formatForValue(value: string): ColorFormat {
   return "hex";
 }
 
-/** Thumb position on the surface, each axis in 0–1 from the top-left. */
 export function surfacePosition(color: Hsva, model: ColorSurfaceModel): { x: number; y: number } {
   if (model === "hsl") {
     const { s, l } = hsvToHsl(color);

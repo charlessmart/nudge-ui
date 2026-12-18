@@ -26,9 +26,7 @@ export type { Directionality } from "./boxSemantics.ts";
 
 export interface StructuredField {
   property: string;
-  /** The authored value projected to this field (per-side/corner/longhand). */
   declaredValue: string;
-  /** The shorthand the field came from (e.g. `"border"`, `"padding-inline"`). */
   sourceProperty: string;
   tokenName: string | null;
   resolvedValue: string;
@@ -44,7 +42,6 @@ export interface StructuredField {
 
 export interface StructuredValuesContext {
   tokenContext: TokenInterpretationContext;
-  /** Writing-mode/direction facts for logical→physical mapping; defaults to `ltr`/`horizontal-tb`. */
   directionality?: Directionality;
 }
 
@@ -145,7 +142,6 @@ function fieldFor(property: string, declaredValue: string, sourceProperty: strin
   });
 }
 
-/** A multi-length `var()` expands into one position per length, each keeping the token. */
 function expandPositionValues(rawValues: string[], ctx: StructuredValuesContext): PositionValue[] {
   return rawValues.flatMap((rawValue) => {
     const res = interpretTokenValue(rawValue, ctx.tokenContext);
@@ -187,7 +183,6 @@ function expandBorder(
   // SAFETY: lower is one of the known border structure source properties from the parser typed union.
   const sourceProperty = lower as BorderStructure["sourceProperty"];
   const sidePrefix = sourceProperty === "border" ? "" : `${sourceProperty}-`;
-  // Interpret each distinct component once; every projected longhand reuses that component result instead of re-resolving the same token.
   const { widthResult, styleResult, colorResult } = components;
   const scopedStructure: BorderStructure = {
     kind: "border",
@@ -239,7 +234,6 @@ function expandCorners(
   ctx: StructuredValuesContext,
 ): StructuredField[] {
   const rawValues = splitTopLevelWhitespace(authored);
-  // Slash-separated radius forms stay conservative: a single raw row.
   if (topLevelSlashIndex(authored) >= 0 || rawValues.length === 0 || rawValues.length > 4) {
     return [unsupportedField(property, authored, ctx)];
   }

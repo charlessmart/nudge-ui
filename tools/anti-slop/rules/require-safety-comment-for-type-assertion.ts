@@ -32,7 +32,6 @@ function unwrapParentheses(expression: ESTree.Expression): ESTree.Expression {
   return current;
 }
 
-/** Assertion chains are rejected by `no-chained-type-assertions`; a SAFETY comment must not exempt them. */
 function isPartOfAssertionChain(node: TypeAssertion): boolean {
   if (isTypeAssertion(unwrapParentheses(node.expression))) return true;
 
@@ -61,7 +60,6 @@ function hasSafetyComment(sourceCode: SourceCode, node: TypeAssertion): boolean 
   }
 }
 
-/** Require every standalone non-const assertion to state the invariant TypeScript cannot express. */
 export const requireSafetyCommentForTypeAssertionRule = defineRule({
   meta: {
     type: "problem",

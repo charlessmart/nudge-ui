@@ -32,22 +32,11 @@ export interface NudgeUiNextConfig {
 }
 
 export interface NudgeUiNextOptions {
-  /** `false` returns the configuration untouched. `NUDGE_UI=0` has the same effect for one run. */
   readonly enabled?: boolean;
   readonly componentProtocols?: ComponentModuleProtocols;
-  /** Authored workspace directories outside the Next.js application root. */
   readonly sourceRoots?: readonly string[];
-  /**
-   * Reads project component props through the TypeScript checker (imported props types, enums,
-   * `ComponentProps<typeof X>`), off the main thread. Defaults to true.
-   */
   readonly typeAwareComponents?: boolean;
-  /** Fills gaps for packages whose public type graph cannot describe an editable prop. */
   readonly componentMetadata?: readonly ComponentContract[];
-  /**
-   * Component sheets render one component per Canvas frame, inside the App Router root layout. `false` turns them off.
-   * `wrapper` names a file whose default export wraps every cell; without it, `nudge.sheet.tsx` in the project root is used.
-   */
   readonly componentSheet?: { readonly wrapper?: string } | false;
 }
 
@@ -68,7 +57,7 @@ const NAMESPACE_PREFIX = NUDGE_UI_ROUTE_PREFIX.slice(0, -1);
 
 const SUPPORTED_NEXT_RANGE = ">=15.3 <17";
 
-/** Both compilers load the bundled CJS loaders from `dist/`: neither executes TypeScript loaders, and Turbopack needs the module itself to be the loader. */
+/** Both compilers load bundled CJS loaders from `dist/` (no TS loader support; Turbopack needs the module itself as loader). */
 interface LoaderPaths {
   identity: string;
   plugin: string;
@@ -143,22 +132,18 @@ function collectUserRewriteSources(rewrites: RewritesShape): string[] {
     .filter((source) => source.startsWith(NAMESPACE_PREFIX));
 }
 
-/** Mirrors next/constants PHASE_DEVELOPMENT_SERVER. */
 export const DEVELOPMENT_SERVER_PHASE = "phase-development-server";
-/** Mirrors next/constants PHASE_PRODUCTION_BUILD. */
 const PRODUCTION_BUILD_PHASE = "phase-production-build";
 
-/** Object exports are converted to factories so the phase is always available; the phase gate keeps `NODE_ENV=development next build` uninstrumented. */
+/** Converts object exports to factories for the phase gate, which keeps `NODE_ENV=development next build` uninstrumented. */
 function isDevelopmentEvaluation(phase: string): boolean {
   return process.env.NODE_ENV === "development" && phase === DEVELOPMENT_SERVER_PHASE;
 }
 
-/** Function form: gates instrumentation on PHASE_DEVELOPMENT_SERVER. */
 export function withNudgeUi<T extends object>(
   factory: (phase: string) => T,
   options?: NudgeUiNextOptions,
 ): (phase: string) => T;
-/** Object form: returns a phase-aware Next.js config factory. */
 export function withNudgeUi<T extends object>(
   config: T,
   options?: NudgeUiNextOptions,
@@ -177,7 +162,6 @@ export function withNudgeUi<T extends object>(
       try {
         removeSheetRoute(process.cwd());
       } catch {
-        /* a stub that cannot be removed is still unrouted without the dev page extension */
       }
     }
     if (!isDevelopmentEvaluation(phase) || !isNudgeUiEnabled(options.enabled)) return resolved;
@@ -240,12 +224,12 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
         loader: paths.plugin,
         options: loaderOptions,
       }],
-      // 'foreign' marks dependency code in Turbopack; `not: foreign` plus the path guard confines the loader to first-party sources outside .next.
+      // Turbopack marks dependency code 'foreign'; `not: foreign` and the path guard keep the loader first-party.
       condition: {
         all: [
           { not: "foreign" },
           { not: { path: "(**/)?\\.next/**" } },
-          // Workspace symlinks are not 'foreign', so Nudge UI's own packages must be excluded explicitly or the inspector would instrument itself.
+          // Workspace symlinks are not 'foreign', so Nudge UI's own packages need explicit exclusion or it instruments itself.
           {
             not: {
               path: nudgeUiRepositoryPackagePath,
@@ -261,7 +245,6 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
         turbopackRules[key] = rule;
         return;
       }
-      // [].concat flattens one level, so an existing collection stays flat.
       turbopackRules[key] = ([] as unknown[]).concat(existing as never, rule);
     };
     compose("*.tsx", { ...identityRule });
@@ -337,7 +320,6 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
     };
   };
 
-  // The sheet route is a page of the application, so the proxy leaves it to Next; every other reserved path is the sidecar's.
   const proxyRewrite = (port: number): RewritesSource => sheet
     ? {
       source: `${NUDGE_UI_ROUTE_PREFIX}:path((?!components(?:$|/)).*)`,
@@ -383,7 +365,6 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
     }
 
     return {
-      // Port 0 (failed sidecar) yields a dead destination: an honest fetch failure beats silently pretending to work.
       beforeFiles: [
         proxyRewrite(port),
         ...editorRewrites(port),
@@ -399,7 +380,6 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
   return nextConfig as T;
 }
 
-/** Writes the stub route for `next dev`; null when sheets are off or the project has no App Router root layout. */
 function prepareComponentSheet(root: string, options: NudgeUiNextOptions): { wrapper?: string } | null {
   if (options.componentSheet === false) return null;
   const paths = nextSheetPaths(root);

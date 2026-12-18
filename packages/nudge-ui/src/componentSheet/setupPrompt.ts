@@ -1,22 +1,17 @@
 export interface SheetSetupInput {
   component: { readonly name: string; readonly file: string };
-  /** Error messages thrown by cells; repeats are folded. */
   errors: readonly string[];
   failedCells: number;
   totalCells: number;
-  /** Project-relative path of the sheet wrapper: the existing file, else where one would go. */
   wrapperFile: string;
   wrapperExists: boolean;
-  /** Set when the wrapper file itself would not load. */
   wrapperError?: string | null;
-  /** Sprite symbols that cell icons point at (`<use href="#id">`) but the page does not contain. */
   missingSymbols?: readonly string[];
 }
 
 const MAX_ERRORS = 5;
 const MAX_ERROR_LENGTH = 300;
 
-/** Distinct, trimmed messages in first-seen order. */
 export function summarizeSheetErrors(errors: readonly string[]): string[] {
   const seen = new Set<string>();
   const summary: string[] = [];
@@ -30,10 +25,7 @@ export function summarizeSheetErrors(errors: readonly string[]): string[] {
   return summary;
 }
 
-/**
- * A prompt for a coding agent to set up the sheet wrapper. It carries what Nudge saw fail, because the agent can read
- * the application's entry for itself but cannot know which cells broke or why.
- */
+/** Prompt for a coding agent to set up the sheet wrapper, including what Nudge saw fail. */
 export function buildSheetSetupPrompt(input: SheetSetupInput): string {
   const errors = summarizeSheetErrors(input.errors);
   const symbols = input.missingSymbols ?? [];

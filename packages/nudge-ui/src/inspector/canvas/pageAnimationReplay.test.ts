@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NUDGE_UI_MOUNT_ID } from "../../transport/routes.ts";
 import { replayPageAnimations } from "./pageAnimationReplay.ts";
 
-/** jsdom has no Web Animations; replay only reads a target, a timeline, and sets the time and plays. */
 function fakeAnimation(target: Element | null, { timeline = "DocumentTimeline", css = false } = {}): Animation & { play: ReturnType<typeof vi.fn> } {
   class Timeline {}
   Object.defineProperty(Timeline, "name", { value: timeline });

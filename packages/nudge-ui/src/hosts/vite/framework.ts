@@ -19,23 +19,16 @@ const packageRequire = createRequire(import.meta.url);
 export interface ReactOptions {
   /** @deprecated Normal development clients no longer add React aliases. */
   skipReactAliases?: boolean;
-  /** Fills gaps for packages whose public type graph cannot describe an editable prop. */
   componentMetadata?: ComponentContract[];
   /** Package imports are fail-closed unless listed here or described by a component protocol. */
   compatibleComponentImports?: ComponentInstrumentationOptions["compatibleComponentImports"];
   componentProtocols?: ComponentModuleProtocols;
-  /**
-   * Reads project component props through the TypeScript checker (imported props types, enums,
-   * `ComponentProps<typeof X>`), off the main thread, and merges them over the syntactic contracts.
-   * Defaults to true.
-   */
   typeAwareComponents?: boolean;
 }
 
 export interface FrameworkHost {
   root(): string | undefined;
   isHostSource(id: string): boolean;
-  /** The project-relative path recorded in contracts and diagnostics. */
   catalogPath(id: string): string;
 }
 
@@ -44,12 +37,10 @@ export interface FrameworkTransformContext {
   warn(message: string): void;
 }
 
-/** Labels are per framework because the runtime host string names both the bundler and the framework. */
 const VITE_HOST_LABELS: Record<ComponentFrameworkAdapter["id"], NudgeUiRuntimeConfig["host"]> = {
   react: "vite-react",
 };
 
-/** The Vite glue around one framework Adapter: aliases, the transform hook and the contracts virtual module. */
 export function createViteFrameworkSupport(
   framework: ComponentFrameworkAdapter,
   options: ReactOptions,
@@ -67,7 +58,7 @@ export function createViteFrameworkSupport(
   const reportedPolicyDiagnostics = new Set<string>();
   const moduleProtocols = mergeComponentModuleProtocols(framework.defaultProtocols, options.componentProtocols);
 
-  // Aliased so the injected specifiers resolve in a packed install, where the application's graph has never heard of them.
+  // Aliased so injected specifiers resolve in a packed install, where the app's graph has never heard of them.
   const runtimeModules = [framework.runtimeModules.components, framework.runtimeModules.sheet]
     .filter((specifier): specifier is string => specifier !== null)
     .map((specifier) => ({ specifier, path: resolvePackageModule(specifier) }));
@@ -93,7 +84,6 @@ export function createViteFrameworkSupport(
       return {
         ...(componentRuntimeResolved
           ? {
-            // Vite merges this with the application's own settings, so listing its entries here would duplicate them.
             optimizeDeps: { include: resolvedRuntimes.map((entry) => entry.specifier) },
           }
           : {}),
@@ -106,7 +96,6 @@ export function createViteFrameworkSupport(
       };
     },
 
-    /** Not fatal, but a packed install that cannot resolve it fails later at the importing module. */
     unresolvedRuntimeWarning(): string | null {
       if (componentRuntimeResolved) return null;
       return `[nudge-ui] Could not resolve ${framework.runtimeModules.components} from the Vite adapter. `
@@ -117,7 +106,6 @@ export function createViteFrameworkSupport(
       catalog.warmUp();
     },
 
-    /** Notified when the asynchronous checker pass changes what `contracts()` returns. */
     onContractsChanged(listener: () => void): void {
       catalog.onContractsChanged(listener);
     },
@@ -167,7 +155,6 @@ export function createViteFrameworkSupport(
         context.warn(formatComponentPolicyWarning(grouped, host.catalogPath(id)));
       }
 
-      // The policy already folds compatibleComponentImports in, so identity reads one policy.
       return framework.instrument(code, id, host.root(), { instrumentComponents, ...(hostPolicy ? { hostPolicy } : {}) });
     },
 
@@ -184,7 +171,6 @@ export function createViteFrameworkSupport(
 
 export type FrameworkSupport = ReturnType<typeof createViteFrameworkSupport>;
 
-/** The React Adapter on Vite: what `nudgeUi()` composes today. */
 export function createReactSupport(options: ReactOptions, host: FrameworkHost): FrameworkSupport {
   return createViteFrameworkSupport(reactComponentFramework, options, host);
 }
@@ -201,7 +187,6 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 }
 
-/** Exact-match aliases to the project's own copy; an unresolvable specifier contributes none. */
 function resolveSingletonAliases(projectRoot: string, specifiers: readonly string[]): Alias[] {
   const require = createRequire(`${projectRoot}/package.json`);
   const aliases: Alias[] = [];
@@ -209,7 +194,6 @@ function resolveSingletonAliases(projectRoot: string, specifiers: readonly strin
     try {
       aliases.push({ find: new RegExp(`^${escapeRegExp(specifier)}$`), replacement: require.resolve(specifier) });
     } catch {
-      // an unresolvable specifier simply contributes no alias
     }
   }
   return aliases;

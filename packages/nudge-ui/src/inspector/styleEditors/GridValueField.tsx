@@ -30,7 +30,6 @@ export interface GridValueFieldProps {
   onAfterEdit?: () => void;
 }
 
-/** Grid track lists and line placement are not safely decomposable into numeric controls. */
 export function GridValueField({
   property,
   domElement: el,

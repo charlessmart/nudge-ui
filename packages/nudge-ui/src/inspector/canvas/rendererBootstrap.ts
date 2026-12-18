@@ -48,7 +48,6 @@ export interface RendererBootstrapHandle {
   teardown(): void;
 }
 
-/** Replaces the renderer resources a caller cannot exercise directly, such as jsdom-based browser tests. */
 export interface RendererBootstrapResources {
   readonly installElementSelector?: typeof installRendererElementSelector;
   readonly startProjectionDiagnostics?: typeof startRendererProjectionDiagnostics;
@@ -226,7 +225,6 @@ export function bootstrapRenderer(resources: RendererBootstrapResources = {}): R
     const disposeDiagnostics = (resources.startProjectionDiagnostics ?? startRendererProjectionDiagnostics)();
     if (disposeDiagnostics) owner.resourceDisposers.push(disposeDiagnostics);
     const disposeSelector = (resources.installElementSelector ?? installRendererElementSelector)(
-      // While a subtree is pulled apart, Explode on click picks the layer under the pointer itself.
       (event) => isUserClick(event) && !isDocumentExploded(document),
     );
     if (disposeSelector) owner.resourceDisposers.push(disposeSelector);
@@ -292,7 +290,6 @@ export function bootstrapRenderer(resources: RendererBootstrapResources = {}): R
 
     const onClick = (event: MouseEvent): void => {
       if (!ownsRendererBootstrap(owner)) return;
-      // A replayed flow step navigates the frame itself, whatever link previews would do with a person's click.
       if ((window as Window & { [FLOW_REPLAYING_GLOBAL]?: boolean })[FLOW_REPLAYING_GLOBAL]) return;
       const anchor = findClosestAnchor(event.target);
       if (!anchor) return;
@@ -485,7 +482,6 @@ function installRendererPanProxy(owner: RendererBootstrapOwner): void {
     const zoomStep = canvasZoomStepForEvent(event);
     const identity = zoomStep === null ? null : getRendererIdentity();
     if (zoomStep !== null && identity) {
-      // The Canvas zoom replaces the browser's while a frame has focus, in Focus as well.
       event.preventDefault();
       const message: ZoomStepMessage = { type: "zoom-step", protocolVersion: PROTOCOL_VERSION, direction: zoomStep, ...identity };
       sendToParent(message);
@@ -535,8 +531,7 @@ function installRendererPanProxy(owner: RendererBootstrapOwner): void {
 
   const onPointerDown = (event: PointerEvent): void => {
     if (!ownsRendererBootstrap(owner)) return;
-    // A replay's pointer events belong to the application. Without this, holding space over the
-    // canvas turns every replayed click into a pan, and the step never reaches its target.
+    // Replayed pointer events bypass board pan even while Space is held, so flow steps reach their target.
     if ((window as { __nudgeUiFlowReplaying?: boolean }).__nudgeUiFlowReplaying === true) return;
     if (!spacePans || !spaceHeld || event.button !== 0 || isEditableTarget(event.target)) return;
     const identity = getRendererIdentity();
@@ -546,11 +541,9 @@ function installRendererPanProxy(owner: RendererBootstrapOwner): void {
     const target = event.target;
     if (target instanceof HTMLElement) {
       // A replayed pointerdown (a flow step) has no active pointer to capture, so the browser
-      // throws. Panning still starts; only the capture is skipped.
       try {
         target.setPointerCapture?.(event.pointerId);
       } catch {
-        /* No active pointer: a synthetic event from the flow replay. */
       }
     }
     const message: PanStartMessage = {

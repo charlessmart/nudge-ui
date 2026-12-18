@@ -93,7 +93,6 @@ test("serves a self-contained inspector and edits static HTML through managed CS
   const frame = await waitForInspector(page);
 
   expect(requests.some((url) => /vite|@react-refresh|@vite/.test(url))).toBe(false);
-  // Canvas is enabled on the standalone host; component semantics stay fail-closed (ADR-0012).
   await expect(page.locator('[data-test="component-props-section"]')).toHaveCount(0);
 
   const button = frame.locator("#static-action");
@@ -162,7 +161,6 @@ test("assigns runtime identity and exports explicit unknown-source evidence", as
   await expect.poll(() => computedStyle(frame, "#runtime-action", "color")).toBe("rgb(116, 66, 184)");
 
   const prompt = await copyPrompt(page);
-  // Runtime-created elements get a document-local identity and must not claim a file source.
   expect(prompt).toContain('The button with the id "runtime-action" that says "Runtime action"');
   expect(prompt).not.toContain("index.html:");
   expect(prompt).not.toContain("data-cid");

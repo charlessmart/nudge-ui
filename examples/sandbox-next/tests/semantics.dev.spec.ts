@@ -18,7 +18,6 @@ async function openPreview(page: Page): Promise<Frame> {
 
 async function selectBadge(page: Page): Promise<Frame> {
   const frame = await openPreview(page);
-  // Wait for hydration to attach React fibers so selection resolves its semantic target.
   await expect
     .poll(() => frame.evaluate(() => {
       const badge = document.querySelector('[data-testid="client-badge"]');
@@ -53,7 +52,6 @@ test("dev: flipping a typed enum prop re-renders the real client component", asy
   await expect
     .poll(() => frame.locator('[data-testid="client-badge"]').evaluate((el) => el.className))
     .toContain("badge-quiet");
-  // No managed stylesheet declaration may back a semantic override.
   const sheet = await frame.evaluate(() => {
     const sheetEl = document.getElementById("nudge-ui-styles") as HTMLStyleElement | null;
     return sheetEl?.sheet ? Array.from(sheetEl.sheet.cssRules, (r) => r.cssText).join("\n") : "";
@@ -76,7 +74,6 @@ test("dev: boolean prop flips through its segmented control handler", async ({ p
 test("dev: server-component invocations never produce prop controls", async ({ page }) => {
   const frame = await openPreview(page);
 
-  // HeroCard is a server component: identity, but no semantic prop controls.
   await frame.locator(".hero-card h2").click();
   await expect(page.locator('[data-test="style-editors"]')).toBeVisible();
   await expect(page.locator('[data-test="component-props-section"]')).toHaveCount(0);

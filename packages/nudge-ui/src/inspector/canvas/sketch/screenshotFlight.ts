@@ -2,9 +2,7 @@ import { portalContainer } from "../../ui/portalContainer.ts";
 import type { ScreenshotArea } from "./screenshot.ts";
 
 const FLIGHT_MS = 200;
-/** The tilt the picture lands with, like a print dropped on a desk. */
 const LANDING_TURN_DEG = -8;
-/** Width of the picture when it lands on the screenshot button. */
 const LANDING_WIDTH_PX = 40;
 const LANDING_PAUSE_MS = 80;
 
@@ -12,11 +10,6 @@ function prefersReducedMotion(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/**
- * Shows the screenshot where it was taken, then shrinks it down onto `target` (the screenshot button) with a little
- * turn and a grey tint, so the user sees what went to the clipboard. Resolves once it has landed; skipped when motion
- * is reduced or there is nowhere to land.
- */
 export async function flyScreenshot(picture: HTMLCanvasElement, from: ScreenshotArea, target: Element | null): Promise<void> {
   const container = portalContainer();
   if (!container || !target || prefersReducedMotion() || typeof Element.prototype.animate !== "function") return;
@@ -31,13 +24,11 @@ export async function flyScreenshot(picture: HTMLCanvasElement, from: Screenshot
     width: `${from.width}px`,
     height: `${from.height}px`,
   });
-  // The cropped frame itself, so the flight starts while the PNG is still encoding.
   picture.classList.add("sketch-flight__image");
   const tint = document.createElement("div");
   tint.className = "sketch-flight__tint";
   card.append(picture, tint);
 
-  /** Keyframes towards the button's centre where it is now. */
   const keyframes = (): Keyframe[] => {
     const to = target.getBoundingClientRect();
     const scale = LANDING_WIDTH_PX / from.width;
@@ -50,7 +41,7 @@ export async function flyScreenshot(picture: HTMLCanvasElement, from: Screenshot
     ];
   };
   let flight: Animation | null = null;
-  // Chromium removes its sharing bar as the share ends, which grows the tab and moves the toolbar down mid-flight.
+  // Chromium removes its share bar as the share ends, moving the toolbar; retarget the flight on resize.
   const retarget = (): void => {
     if (flight?.effect instanceof KeyframeEffect) flight.effect.setKeyframes(keyframes());
   };
@@ -61,10 +52,8 @@ export async function flyScreenshot(picture: HTMLCanvasElement, from: Screenshot
     tint.animate([{ opacity: 0 }, { opacity: 1, offset: 0.5 }, { opacity: 1 }], { duration: FLIGHT_MS, fill: "forwards" });
     window.addEventListener("resize", retarget);
     await flight.finished;
-    // A breath between the landing and the toast, so they read as two steps.
     await new Promise((resolve) => setTimeout(resolve, LANDING_PAUSE_MS));
   } catch {
-    // The animation is decoration; the copy has already happened either way.
   } finally {
     window.removeEventListener("resize", retarget);
     card.remove();

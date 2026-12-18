@@ -13,7 +13,6 @@ const SCRIPT = /\.(?:[cm]?[jt]sx?)(?:$|[?#])/i;
 const CSS_MODULE = /\.module\.[a-z]+(?:$|[?#])/i;
 const NON_SIDE_EFFECT_QUERY = /[?&](?:inline|url|raw|worker|sharedworker)(?:&|$|=)/i;
 
-/** The component a virtual sheet module id was requested for, or null for the catalog-wide entry. */
 export function componentSheetModuleTarget(id: string): string | null | undefined {
   const [base, query = ""] = id.split("?", 2) as [string, string?];
   if (base !== VIRTUAL_COMPONENT_SHEET_ID && base !== RESOLVED_COMPONENT_SHEET_ID) return undefined;
@@ -24,9 +23,7 @@ export function isComponentSheetRequest(pathname: string): boolean {
   return pathname === NUDGE_UI_COMPONENTS_PATH;
 }
 
-/** The shell the Vite plugin runs through `transformIndexHtml`, so the sheet becomes a Canvas renderer. */
 export function createComponentSheetDocument(componentId: string | null = null): string {
-  // Each sheet loads only its own component's contract and module, not the whole catalog.
   const src = componentId === null
     ? COMPONENT_SHEET_SCRIPT_SRC
     : `${COMPONENT_SHEET_SCRIPT_SRC}?component=${encodeURIComponent(componentId)}`;
@@ -49,7 +46,6 @@ function stripComments(code: string): string {
   return code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]*\/\/.*$/gm, "");
 }
 
-/** Static imports, re-exports and dynamic `import()` specifiers in source order. */
 export function extractModuleSpecifiers(code: string): string[] {
   const source = stripComments(code);
   const found: Array<{ index: number; specifier: string }> = [];
@@ -67,7 +63,6 @@ export function extractModuleSpecifiers(code: string): string[] {
   return found.sort((a, b) => a.index - b.index).map((entry) => entry.specifier);
 }
 
-/** Module scripts and stylesheet links of an HTML entry, in document order. */
 export function extractHtmlEntries(html: string): Array<
   | { kind: "module"; src: string }
   | { kind: "inline"; code: string }
@@ -97,10 +92,8 @@ export function extractHtmlEntries(html: string): Array<
 }
 
 export interface SheetStyleGraphDependencies {
-  /** Null when the file cannot be read. */
   read(file: string): string | null;
   resolve(specifier: string, importer: string): Promise<string | null>;
-  /** Only project source files are walked; stylesheets are collected wherever they resolve. */
   isProjectSource(file: string): boolean;
 }
 
@@ -108,10 +101,6 @@ function stripQuery(id: string): string {
   return id.split(/[?#]/, 1)[0] ?? id;
 }
 
-/**
- * Global stylesheets in first-seen order, found by walking the import graph of the HTML entry scripts.
- * Stylesheets that resolve into node_modules are collected but never walked.
- */
 export async function collectSheetStyleImports(
   html: { file: string; source: string },
   dependencies: SheetStyleGraphDependencies,
@@ -132,7 +121,6 @@ export async function collectSheetStyleImports(
       try {
         resolved = await dependencies.resolve(specifier, importer);
       } catch {
-        // An unresolvable specifier simply contributes nothing.
       }
       if (!resolved || resolved.startsWith("\0")) continue;
       if (STYLESHEET.test(resolved)) {
@@ -164,24 +152,17 @@ export async function collectSheetStyleImports(
 
 export interface ComponentSheetEntryInput {
   contracts: readonly ComponentContract[];
-  /** Specifiers imported first, in order. */
   styles: readonly string[];
-  /** Absolute path of the file whose default export wraps every cell, when the project has one. */
   wrapper?: string | null;
-  /** Project-relative path shown in the setup prompt: the existing wrapper, else where one would go. */
   wrapperPath?: string;
-  /** Project-relative contract files that exist on disk resolve to their absolute path. */
   projectFile(contract: ComponentContract): string | null;
-  /** Defaults to the React adapter, the only framework with a sheet renderer today. */
   framework?: ComponentFrameworkAdapter;
 }
 
-/** Vite serves files outside its module graph's URL space through `/@fs/`. */
 function fsSpecifier(file: string): string {
   return `/@fs/${file.replace(/\\/g, "/").replace(/^\//, "")}`;
 }
 
-/** The module source behind the virtual sheet entry. */
 export function serializeComponentSheetEntry(input: ComponentSheetEntryInput): string {
   const framework = input.framework ?? reactComponentFramework;
   const runtime = framework.runtimeModules.sheet;

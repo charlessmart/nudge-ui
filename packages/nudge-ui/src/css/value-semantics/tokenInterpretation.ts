@@ -14,19 +14,13 @@ import {
 import { extractVarCalls } from "./cssSyntax.ts";
 
 export interface TokenValueInterpretation {
-  /** The primary field token, or null when no non-alpha token is primary. */
   tokenName: string | null;
-  /** The authored value with the primary reference substituted by its leaf. */
   resolvedValue: string;
-  /** Every referenced token (primary, fallback, opacity), deduped, with origin. */
   tokens: TokenReference[];
   opacity?: ColorOpacity;
-  /** Color-shape facts projected for the UI. */
   color: ColorValueFacts;
   modifiers: ValueModifier[];
-  /** The token reached after traversing chained aliases from `tokenName`. */
   leafTokenName: string | null;
-  /** The alias reference that repeated, when a cycle exists. */
   cycle?: string;
 }
 
@@ -37,7 +31,6 @@ export interface AliasInnerResult {
   cycle?: string;
 }
 
-/** Attribution policy for a local alias reference; framework-specific behaviour is injected. */
 export interface AliasAttribution {
   known: boolean;
   tokenName: string | null;
@@ -47,15 +40,10 @@ export interface AliasAttribution {
 }
 
 export interface TokenInterpretationContext {
-  /** Resolved token table (custom-property name → entry). */
   table: TokenTable;
-  /** Local aliases collected from the selected element's cascade. */
   localAliases?: ReadonlyMap<string, string>;
-  /** Direct literal attribution before var() interpretation (e.g. Tailwind v3 config tokens). */
   resolveDirectToken?: (value: string) => TokenEntry | undefined;
-  /** Defaults to `entry.origin ?? "project"`. */
   resolveOrigin?: (entry: TokenEntry | undefined) => TokenOrigin;
-  /** Default attributes the alias reference itself. */
   resolveAlias?: (ref: string, inner: AliasInnerResult) => AliasAttribution;
 }
 
@@ -138,7 +126,6 @@ function resolveTokenValueInner(
   return { tokenName: null, resolvedValue: trimmed, leafTokenName: null };
 }
 
-/** Interprets token references, aliases, and modifiers against explicit token knowledge. */
 export function interpretTokenValue(
   value: string,
   ctx: TokenInterpretationContext,
@@ -227,7 +214,6 @@ export function interpretTokenValue(
   };
 }
 
-/** Resolves a `var()` component (e.g. an opacity token) through the same context as the authored value. */
 function resolveComponentReference(
   value: string,
   ctx: TokenInterpretationContext,

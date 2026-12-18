@@ -7,7 +7,6 @@ import { createExpoBootstrapScript, writeExpoBootstrap } from "./bootstrap.ts";
 
 function run(href: string): void {
   window.history.replaceState(null, "", href);
-  // The script is what Metro runs as a polyfill, so it is evaluated as plain script text.
   new Function(createExpoBootstrapScript())();
 }
 

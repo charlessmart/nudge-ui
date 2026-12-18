@@ -24,7 +24,6 @@ interface CanvasZoomMenuState {
   readonly onOpenChange: (open: boolean) => void;
 }
 
-/** Focus shows the frame at its own size, so it reads as 100%. */
 export function canvasZoomLabel(presentation: CanvasPresentation, zoom: number): string {
   return `${Math.round((presentation === "focus" ? 1 : zoom) * 100)}%`;
 }

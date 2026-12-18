@@ -1,9 +1,6 @@
-/** The user's calls about which components the library lists, saved as `.nudge/library.json`. */
 export interface LibraryVisibilityFile {
   readonly version: 1;
-  /** Component ids hidden from the library whatever detection said. */
   readonly hidden: readonly string[];
-  /** Component ids listed even though detection took them for wrappers. */
   readonly shown: readonly string[];
 }
 
@@ -30,7 +27,6 @@ export function parseLibraryVisibility(value: unknown): LibraryVisibilityFile | 
   return { version: 1, hidden, shown: shown.filter((id) => !hiddenSet.has(id)) };
 }
 
-/** Records one call, dropping the opposite one for the same component. */
 export function withLibraryVisibility(
   current: LibraryVisibilityFile,
   componentId: string,

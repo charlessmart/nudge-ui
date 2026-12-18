@@ -1,14 +1,9 @@
-/* The sketch bar sits above the canvas toolbar while the pencil is active: pen, eraser, text, shapes, color,
-   then screenshot and clear. The bar slides up 16px as it fades in on the toolbar's surface, then each control rises
-   16px and grows from 90% in turn. */
 
 .sketch-options {
   position: absolute;
   left: 50%;
   bottom: calc(100% + var(--space-8));
   translate: -50% 0;
-  /* Sized by its controls, not by the little room beside the toolbar's left edge that an absolute box would otherwise
-     squeeze it into; without this the last control can hang outside the bar's background. */
   width: max-content;
   padding: var(--space-8);
   border-radius: var(--radius-12);
@@ -16,8 +11,6 @@
   animation: sketch-options-bar-in 100ms ease-out backwards;
 }
 
-/* The bar's surface is a layer of its own, behind its controls. (Its `translate` makes it a stacking context, so the
-   negative layer stays inside it.) */
 .sketch-options::before {
   content: "";
   position: absolute;
@@ -34,10 +27,7 @@
   gap: var(--space-8);
 }
 
-/* While the controls rise in, nothing may show below the bar: the pen and eraser artwork runs to the bar's bottom edge,
-   so a control still on its way up would hang out underneath. The clip sits on this wrapper because the items move, and
-   not on the bar because that would cut its shadow. It reaches the bar's bottom edge (through its padding) and is
-   open everywhere else, then goes away once settled so the color palette can fan out past the bar. */
+/* Clip the items wrapper while controls rise in, then release it once settled so the palette can fan out. */
 .sketch-options[data-settled="false"] .sketch-options__items {
   clip-path: inset(-200px -200px calc(var(--space-8) * -1) -200px);
 }
@@ -50,7 +40,6 @@
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  /* Base delay, stagger and duration match the constants in SketchToolBar.tsx; the last control lands by about 100ms. */
   animation: sketch-options-item-in 75ms ease-out calc(10ms + var(--item-index, 0) * 3ms) backwards;
 }
 
@@ -58,7 +47,6 @@
   animation: none;
 }
 
-/* Once the intro is over, anything that arrives later rises in at once rather than waiting its turn. */
 .sketch-options[data-settled="true"] .sketch-options__item {
   animation-delay: 0s;
 }
@@ -66,7 +54,6 @@
 @keyframes sketch-options-bar-in {
   from {
     opacity: 0;
-    /* The bar is centered with this property, so the slide has to carry the centering along. */
     translate: calc(-50% + var(--canvas-toolbar-offset-x, 0px)) calc(16px + var(--canvas-toolbar-offset-y, 0px));
   }
 }
@@ -85,19 +72,15 @@
   flex-shrink: 0;
   width: var(--control-height-xlarge);
   height: var(--control-height-xlarge);
-  /* Taller than the bar's 32px row: it keeps the row's top edge and runs down through the bar's bottom padding. */
   margin-bottom: calc(var(--space-8) * -1);
   padding: 0;
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
   cursor: pointer;
-  /* Clip the illustration at the toolbar's bottom edge, never above it. */
   clip-path: inset(-64px calc(var(--space-4) * -1) 0);
 }
 
-/* Well behind the active tool, reaching the toolbar's bottom edge. It takes the darker control-hover grey, so the
-   active tool stands apart from a hovered one. */
 .sketch-options__illustrated::before {
   content: "";
   position: absolute;
@@ -113,11 +96,9 @@
 }
 
 .sketch-options__illustration {
-  /* Artwork below the original crop line; lets the base stay visible while raised. */
   --illustration-bleed: 0px;
   position: absolute;
   left: 50%;
-  /* The base sits on the toolbar's bottom edge, which is the button's own. */
   bottom: calc(var(--illustration-bleed) * -1);
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.12));
   transform: translate(-50%, 0);
@@ -125,7 +106,6 @@
 }
 
 .sketch-options__illustration--pen {
-  /* Tip 5px below the well's top, leaving the color band just clear of the bottom edge. */
   --illustration-bleed: 12px;
 }
 
@@ -133,7 +113,6 @@
   --illustration-bleed: 12px;
 }
 
-/* The note's top sits level with the pen and eraser; only the corner of the paper behind it is cut off. */
 .sketch-options__illustration--note {
   --illustration-bleed: 3px;
 }
@@ -153,7 +132,6 @@
   outline-offset: -2px;
 }
 
-/* The shapes artwork and the row of shapes it opens. */
 .sketch-options__shape {
   position: relative;
   display: flex;
@@ -161,18 +139,14 @@
 }
 
 .sketch-options__illustration--shapes {
-  /* The square runs past the toolbar's bottom edge, so only its top peeks out, like the pen's barrel. */
   --illustration-bleed: 6px;
-  /* Only the square casts a shadow, drawn in the artwork itself; the grey ball sits flat behind it. */
   filter: none;
 }
 
-/* The well also marks the artwork while its menu is open. */
 .sketch-options[data-settled="true"] .sketch-options__illustrated[data-open="true"]::before {
   opacity: 1;
 }
 
-/* Opens upward, one gap above the bar and centered over the artwork. */
 .sketch-options__shape-menu {
   position: absolute;
   z-index: 1;
@@ -185,11 +159,9 @@
   background: var(--surface-raised-2x);
   box-shadow: var(--shadow-popup);
   translate: -50% 0;
-  /* Enters with the shared `popover-enter`, growing up out of the artwork. */
   transform-origin: 50% 100%;
 }
 
-/* The shapes in the menu share the pen and eraser's grey well instead of the accent active style. */
 .canvas-toolbar__tool.sketch-options__plain-tool[data-active="true"],
 .canvas-toolbar__tool.sketch-options__plain-tool[data-active="true"]:hover:not(:disabled) {
   background: var(--surface-control-hover);
@@ -224,7 +196,6 @@
 
 .sketch-options__swatch {
   display: block;
-  /* Fades back in as the palette collapses onto it, finishing with the collapse at 200ms. */
   transition: opacity 80ms ease-out 120ms;
   width: 20px;
   height: 20px;
@@ -232,13 +203,11 @@
   box-shadow: inset var(--shadow-outline);
 }
 
-/* The hexagon frames the trigger, so its swatch steps aside while the palette is open. */
 .sketch-options__color-trigger[data-open="true"] .sketch-options__swatch {
   opacity: 0;
   transition-delay: 0s;
 }
 
-/* Colors pop out as a hexagon of overlapping swatches centered on the color trigger. */
 .sketch-options__palette {
   position: absolute;
   z-index: 1;
@@ -261,9 +230,6 @@
   cursor: pointer;
   translate: var(--swatch-x) var(--swatch-y);
   box-shadow: inset var(--shadow-outline);
-  /* Transitions rather than keyframes, so closing before the fan-out finishes folds back from where the swatches are.
-     Hover grows with `transform`, apart from the staggered `scale`, so it never waits for a swatch's turn. */
-  /* Duration plus the widest stagger (PALETTE_STAGGER_MS in SketchToolBar.tsx) stays within 200ms. */
   transition:
     translate 150ms ease-out var(--swatch-delay, 0ms),
     scale 150ms ease-out var(--swatch-delay, 0ms),
@@ -286,7 +252,6 @@
   }
 }
 
-/* The selected swatch sits above its neighbors, separated from them by a light rim. */
 .sketch-options__palette-option[data-active="true"] {
   box-shadow:
     inset var(--shadow-outline),
@@ -303,7 +268,6 @@
   pointer-events: none;
 }
 
-/* Closing plays the fan-out in reverse, last swatch first. */
 .sketch-options__palette[data-state="closing"] .sketch-options__palette-option {
   opacity: 0;
   scale: 0.4;
@@ -330,12 +294,9 @@
   }
 }
 
-/* The sketch bar is owned by the sketch session, not the canvas toolbar. It floats
-   in the same place the toolbar's own options used to sit, one step above the bar. */
 .sketch-bar-layer {
   position: fixed;
   inset: 0;
-  /* One below the top layer, which belongs to toasts and tooltips. */
   z-index: calc(var(--z-index) - 1);
   pointer-events: none;
 }
@@ -343,7 +304,6 @@
 .sketch-bar-layer .sketch-options {
   position: absolute;
   left: 50%;
-  /* The canvas toolbar's offset and height (a 32px control plus padding), then one gap. */
   bottom: calc(var(--space-20) + var(--control-height-large) + var(--space-8) * 2 + var(--space-8));
   translate: calc(-50% + var(--canvas-toolbar-offset-x, 0px)) var(--canvas-toolbar-offset-y, 0px);
   pointer-events: auto;

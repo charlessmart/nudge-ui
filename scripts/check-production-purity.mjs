@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
-// Runtime artifacts only Nudge UI emits. A bare "@nudge-ui/" reference is deliberately not one: package names legitimately appear in fixture copy and build traces.
+// Runtime artifacts only Nudge UI emits; package names legitimately appear in fixture copy, so a bare "@nudge-ui/" is excluded.
 const FORBIDDEN_MARKERS = [
   "data-cid=",
   "data-src=",
@@ -68,7 +68,7 @@ function walk(dir, files = []) {
   try {
     entries = readdirSync(dir);
   } catch {
-    return files; // an output tree this build flavour did not produce
+    return files;
   }
   for (const entry of entries) {
     const full = join(dir, entry);
@@ -113,14 +113,12 @@ async function waitForServer(url, timeoutMs = 20_000) {
       const response = await fetch(url);
       if (response.ok) return;
     } catch {
-      // not listening yet
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   throw new Error(`Server at ${url} did not become ready.`);
 }
 
-// This host instruments responses in memory, so its guarantee is that serving never edits files on disk.
 async function checkServedPurity(host) {
   const source = join(repoRoot, host.directory, "prototype");
   const root = mkdtempSync(join(tmpdir(), "nudge-ui-standalone-e2e-"));
@@ -146,7 +144,6 @@ async function checkServedPurity(host) {
 
     const violations = [];
 
-    // Development must inject, or the on-disk comparison below proves nothing.
     for (const [index, html] of served.entries()) {
       if (!html.includes("data-cid=")) {
         violations.push(`${pages[index]} was served without identity attributes.`);

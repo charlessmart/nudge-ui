@@ -9,7 +9,6 @@ interface TestHook {
 function installHook(renderers: Array<[number, ReactRendererInternals]>): TestHook {
   const hook: TestHook = { renderers: new Map(renderers), onCommitFiberRoot: () => undefined };
   Reflect.set(globalThis, "__REACT_DEVTOOLS_GLOBAL_HOOK__", hook);
-  // Subscribing installs the commit observer, as the runtime does on registration.
   onCommit(() => undefined);
   return hook;
 }

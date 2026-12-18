@@ -19,7 +19,6 @@ export interface SpacingGuideData {
   guide: Rect;
   affectedGuides: Rect[];
   affectedAreas: Rect[];
-  /** Pointer target centred on the visible guide handle. */
   hit: Rect;
 }
 
@@ -87,7 +86,6 @@ interface BoxModel {
   inner: BoxEdges;
   content: BoxEdges;
   padding: Record<BoxSide, number>;
-  /** Positive margins only: negative margins have no area to drag. */
   margin: Record<BoxSide, number>;
 }
 
@@ -159,7 +157,6 @@ function guideHit(guide: Rect, orientation: SpacingAxis): Rect {
   };
 }
 
-/** Drag directions make the handle, which sits mid-band, follow the pointer in the common case: auto-width blocks. */
 const PADDING_CONFIG = {
   top: { axis: "horizontal", dragAxis: "y", direction: 1 },
   right: { axis: "vertical", dragAxis: "x", direction: -1 },
@@ -243,10 +240,8 @@ const MARGIN_CONFIG = {
   left: { axis: "vertical", dragAxis: "x", direction: 1 },
 } as const satisfies Record<BoxSide, { axis: SpacingAxis; dragAxis: SpacingDragAxis; direction: 1 | -1 }>;
 const SIDES: readonly BoxSide[] = ["top", "right", "bottom", "left"];
-/** Children further than this from the pointer are skipped before their styles are read. */
 const MARGIN_SCAN_DISTANCE = 512;
 
-/** In normal flow a bigger top or left margin pushes the element down or right, and a bigger right margin narrows an auto-width block, so those drags follow the element rather than reach outward. */
 function marginAffordanceForSide(
   element: HTMLElement,
   side: BoxSide,
@@ -292,7 +287,6 @@ function isNearPoint(rect: DOMRect, x: number, y: number): boolean {
     && y <= bottomOf(rect) + MARGIN_SCAN_DISTANCE;
 }
 
-/** A margin lies outside its element, so the pointer over it hits the parent: the element's own margins and its tracked children's margins are both candidates. */
 function marginAffordanceAtPoint(
   element: HTMLElement,
   x: number,
@@ -409,7 +403,6 @@ function gapAffordanceAtPoint(
     affectedGuides: matchingSegments.map(gapGuide),
     affectedAreas: matchingSegments.map(gapArea),
     hit,
-    // Gap size is absolute screen space; dragging along +axis always grows it.
     direction: 1,
     element,
   };
@@ -445,7 +438,6 @@ function gapDragHit(segment: GapSegment): Rect {
   return guideHit(gapGuide(segment), orientation);
 }
 
-/** Matches the padding bar's visible area; same side priority as the drag handles. */
 function paddingAffordanceInAreaAtPoint(
   element: HTMLElement,
   x: number,
@@ -463,7 +455,6 @@ function paddingAffordanceInAreaAtPoint(
   return null;
 }
 
-/** Matches a layout gap's visible area; shares segment priority with gapAffordanceAtPoint. */
 function gapAffordanceInAreaAtPoint(
   element: HTMLElement,
   x: number,
@@ -540,7 +531,6 @@ export function getSpacingAffordanceAtPoint(doc: Document, x: number, y: number)
   return null;
 }
 
-/** Hover previews use this; drags and the resize cursor require the handle from getSpacingAffordanceAtPoint. */
 export function getSpacingHoverAtPoint(doc: Document, x: number, y: number): SpacingAffordance | null {
   const candidates = trackedElementsAtPoint(doc, x, y);
   for (const element of candidates) {
@@ -558,7 +548,6 @@ export function getSpacingHoverAtPoint(doc: Document, x: number, y: number): Spa
   return null;
 }
 
-/** Only descendants of `element` can win: candidates run innermost first and padding beats gaps. */
 function affordanceForElement(
   candidates: readonly HTMLElement[],
   element: HTMLElement,
@@ -572,7 +561,6 @@ function affordanceForElement(
     const match = padding(candidates[candidate]!);
     if (match) return match.element === element ? match : null;
   }
-  // A margin belongs to a child of the hovered element (or to the element itself), so its owner may differ from `element`.
   const marginMatch = margin(element, candidates[0] === element);
   if (marginMatch) return marginMatch;
   let gapMatch: SpacingAffordance | null = null;
@@ -645,7 +633,6 @@ export function getSpacingAffordanceForDescriptor(
   );
 }
 
-/** With Shift, snaps to a multiple of 8 from the authored value in the drag direction. */
 export function spacingValueForDrag(
   affordance: Pick<SpacingAffordance, "dragAxis" | "direction" | "value">,
   start: { x: number; y: number },
@@ -666,7 +653,6 @@ export function spacingValueForDrag(
   return Math.max(0, Math.round(affordance.value + signedDelta));
 }
 
-/** How far a Shift snap puts the handle from the pointer along the drag axis: signed like the pointer's travel, in frame pixels. */
 export function spacingSnapOffset(
   affordance: Pick<SpacingAffordance, "dragAxis" | "direction" | "value">,
   start: { x: number; y: number },
@@ -681,7 +667,6 @@ export function spacingValueCss(value: number): string {
   return `${Math.max(0, Math.round(value))}px`;
 }
 
-/** The stable subset sent across the renderer boundary. */
 export function toSpacingDescriptor(affordance: SpacingAffordance): SpacingDescriptor {
   return {
     kind: affordance.kind,

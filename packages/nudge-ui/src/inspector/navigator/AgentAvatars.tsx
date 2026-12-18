@@ -19,7 +19,6 @@ function OpenAiMark(): ReactElement {
   );
 }
 
-/** The block "o" from opencode.ai/favicon.svg, cropped to the glyph and without its black backing. */
 function OpenCodeMark(): ReactElement {
   return (
     <svg viewBox="128 96 256 320" aria-hidden="true">
@@ -29,7 +28,6 @@ function OpenCodeMark(): ReactElement {
   );
 }
 
-/** The coding agents the prompt is written for, stacked with a cutout where each tucks under the next. */
 export function AgentAvatars(): ReactElement {
   return (
     <div className="agent-avatars" aria-hidden="true">

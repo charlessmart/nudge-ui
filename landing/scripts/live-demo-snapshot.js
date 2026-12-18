@@ -1,9 +1,5 @@
-// Evaluated in the page by capture-live-demo.mjs. Freezes the rendered document into one static HTML string,
-// following packages/nudge-ui/src/inspector/iterations/capture.ts (live CSSOM, inlined assets, form values,
-// no scripts or handlers), and additionally keeps open shadow roots as declarative shadow DOM and inlines
-// visible same-origin iframes as srcdoc, so the Nudge editor and the page it edits survive the freeze.
+// Evaluated by capture-live-demo.mjs to freeze the rendered document into one static HTML string with inlined assets, shadow roots and same-origin iframes.
 async () => {
-  // Each fetched asset becomes a token here; capture-live-demo.mjs writes it once to a file and swaps the token for its path.
   const assets = new Map();
   const files = {};
   const toAsset = (url) => {
@@ -37,7 +33,6 @@ async () => {
     try { return [...sheet.cssRules].map((rule) => rule.cssText).join("\n"); } catch { return null; }
   };
 
-  // Pairs each source element with its copy by document order, recursing into shadow roots and iframes.
   const freezeTree = async (sourceRoot, copyRoot, doc, depth) => {
     const sources = [...sourceRoot.querySelectorAll("*")];
     const copies = [...copyRoot.querySelectorAll("*")];
@@ -59,7 +54,7 @@ async () => {
           image.src = source.toDataURL();
           for (const attribute of copy.attributes) image.setAttribute(attribute.name, attribute.value);
           copy.replaceWith(image);
-        } catch { /* Tainted canvases stay empty. */ }
+        } catch {}
         continue;
       }
       if (source.tagName === "STYLE") {
@@ -87,7 +82,7 @@ async () => {
         const rect = source.getBoundingClientRect();
         const visible = rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 && rect.left < innerWidth && rect.top < innerHeight;
         let inner = null;
-        try { inner = source.contentDocument; } catch { /* Cross-origin frames stay blank. */ }
+        try { inner = source.contentDocument; } catch {}
         if (inner && visible && depth < 2) jobs.push(freezeDocument(inner, depth + 1).then((html) => copy.setAttribute("srcdoc", html)));
         else copy.setAttribute("srcdoc", "<!doctype html><html><body></body></html>");
       }

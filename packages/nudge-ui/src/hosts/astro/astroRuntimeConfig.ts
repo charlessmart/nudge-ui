@@ -20,7 +20,6 @@ const ASTRO_SOURCE_COORDINATES = {
 export function createAstroRuntimeConfig(
   knowledge: AstroRuntimeKnowledge,
 ): NudgeUiRuntimeConfig {
-  // Astro reads Vite's published tokens, whose adapters carry the dialects Vite detected.
   const stylingDialects = dialectsInUse(knowledge.tokens);
   return {
     projectId: knowledge.projectId,

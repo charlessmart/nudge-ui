@@ -32,7 +32,6 @@ function colorTuple(value: string): string | null {
 
 const literalColorIndexes = new WeakMap<TokenTable, Map<string, TokenEntry>>();
 
-/** First literal dialect token per color tuple: a literal has no var() to name it, so its value is its identity. */
 function literalColorIndex(tokenTable: TokenTable): Map<string, TokenEntry> {
   let index = literalColorIndexes.get(tokenTable);
   if (index) return index;
@@ -52,7 +51,6 @@ function directLiteralColor(value: string, tokenTable: TokenTable): TokenEntry |
   return literalColorIndex(tokenTable).get(tuple);
 }
 
-/** A dialect's plumbing variable is never itself a token; it names the token it forwards, if any. */
 function dialectAliasPolicy(ref: string, inner: AliasInnerResult): AliasAttribution {
   if (!isDialectInternalProperty(ref)) {
     return {

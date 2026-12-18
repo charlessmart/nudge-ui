@@ -37,7 +37,6 @@ export { getAvailableInteractionStates, resetSourceSiteMatchCache, sourceSiteMat
 export { buildTokenTable, getAvailableTokenEntriesForElement, getAvailableTokenCatalog } from "./tokenAvailability.ts";
 export { invalidateStyleResolutionCache } from "./resolution/cssomCollector.ts";
 
-/** Idempotent per stylesheet revision; warms the snapshot ahead of a sweep so its blocking time stays small. */
 export function prewarmCssomRuleSnapshot(doc: Document): void {
   prewarmRuleMatching(collectCssomRules(doc).rules);
 }
@@ -45,7 +44,6 @@ export function prewarmCssomRuleSnapshot(doc: Document): void {
 const MAX_PROPERTIES = 100;
 const EMPTY_LOCAL_ALIASES: ReadonlyMap<string, string> = new Map();
 
-/** Excludes context-dependent units (%, vw, em, ...) that cannot be frozen into one safe pixel value. */
 function canBecomeNumeric(value: string): boolean {
   const v = value.trim();
   if (/\b(?:min|max|clamp|env|anchor-size)\s*\(/i.test(v)) return false;
@@ -79,10 +77,7 @@ function rememberProbeResults(): void {
   });
 }
 
-/**
- * Whether each declared `var(--token)` paints as the given value in its element's context.
- * Values that compute the same anywhere are normalized outside the page. The rest need a probe beside the element, and every such probe is appended before any is read: each read restyles the page, and a probe per declaration cost a whole-document recalculation apiece on large sites.
- */
+/** Checks declared var() values paint as given; probes are appended together because each read restyles the page. */
 function candidatesMatchPainted(checks: readonly PaintedCheck[]): boolean[] {
   rememberProbeResults();
   const eligible = checks.map(({ row }) => Boolean(row.tokenName) && /^var\(\s*--[\w-]+\s*\)$/.test(row.declaredValue));
@@ -169,7 +164,6 @@ interface ResolvedDeclaration {
   structure?: BorderStructure;
 }
 
-/** Decomposition lives in `interpretValue`; this supplies the token context and projects its fields. */
 function resolveDeclaration(
   declaration: StyleDeclaration,
   tokenTable: TokenTable,
@@ -361,7 +355,6 @@ function queryPairs(el: HTMLElement, matcher: RuleMatcher): ContainerQueryPair[]
   return pairs;
 }
 
-/** Prepares both cascades together so a selection refresh inserts one probe sheet. */
 export function prefetchContainerQueries(
   elements: readonly HTMLElement[],
   state: InteractionState,
@@ -527,7 +520,6 @@ function rowsFromMatches(
   return rows;
 }
 
-/** Test-only cascade fixture seam, intentionally absent from the package exports. */
 export function resolveRuleFixture(
   el: HTMLElement,
   rules: MatchedRule[],
@@ -569,7 +561,6 @@ function compareCandidate(a: ResolvedProperty, b: ResolvedProperty): number {
   );
 }
 
-/** A dialect class can apply a token through CSS that never names it, such as Tailwind v4's `bg-brand/40`. */
 function inferDialectClassTokens(
   el: HTMLElement,
   tokenTable: TokenTable,
@@ -726,7 +717,6 @@ function applyInlineDeclarations(
   computed: CSSStyleDeclaration,
   inaccessible: boolean,
 ): void {
-  // Inline declarations are explicit evidence, but attribution is exact only for a known token.
   const inlineProperties = Array.from(el.style);
   const directionality = inlineProperties.some(isLogicalBoxProperty)
     ? directionalityFromComputed(el, computed)
@@ -787,7 +777,6 @@ function promoteNumericCalcRows(result: ResolvedProperty[], tokenTable: TokenTab
   }
 }
 
-/** Authored cascade for a chosen interaction state, independent of the pointer's live paint. */
 export function getResolvedPropertiesForState(
   el: HTMLElement,
   tokenTable: TokenTable,
@@ -838,10 +827,7 @@ function declaresProperty(row: ResolvedProperty, property: string): boolean {
     || property.startsWith(`${row.property}-`);
 }
 
-/**
- * Interaction states whose own rule wins `property` on this element, as `.button:hover { background }` does.
- * A base edit leaves those states alone, as editing the base rule in source would.
- */
+/** States whose own rule wins the property; a base edit leaves them alone. */
 export function statesOverridingProperty(el: HTMLElement, property: string): Array<Exclude<InteractionState, "base">> {
   const doc = el.ownerDocument ?? document;
   const { rules } = collectCssomRules(doc);
@@ -863,7 +849,7 @@ export function statesOverridingProperty(el: HTMLElement, property: string): Arr
 
 const stableTokenCache = new WeakMap<HTMLElement, ResolvedPropertiesSnapshot>();
 
-/** Cascade with transient interaction selectors removed, so an editor stays linked to the token beneath a live :hover/:focus paint. */
+/** Cascade without transient interaction selectors, so an editor stays linked beneath a live :hover/:focus paint. */
 export function getResolvedPropertiesStable(
   el: HTMLElement,
   tokenTable: TokenTable,

@@ -100,7 +100,6 @@ function findFirstTokenRow(rows: ResolvedProperty[], properties: string[]): Reso
 
 function nodeMatchesSelector(node: Node, selector: string | null): boolean {
   if (!selector || node.nodeType !== node.ELEMENT_NODE) return false;
-  // SAFETY: node.nodeType was checked as ELEMENT_NODE above, so it is an Element.
   const element = node as Element;
   try {
     return element.matches(selector) || element.querySelector(selector) !== null;
@@ -124,7 +123,6 @@ function scopeMutationAffectsSelection(records: MutationRecord[], selected: HTML
 }
 
 
-/** The panel holds every view: pages, components, the selection's styles and the document's tokens. */
 const PANEL_VIEWS: readonly SegmentedControlOption<InspectorTab>[] = [
   { value: "styles", label: "Styles", icon: <IconAdjustmentsHorizontal size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />, testId: "panel-view-styles" },
   { value: "pages", label: "Layers", icon: <IconStack2 size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />, testId: "panel-view-pages" },
@@ -165,8 +163,6 @@ export function InspectorShell(): ReactElement {
   const isMultiSelection = selectedElements.length > 1;
 
   useEffect(() => {
-    // A new selection must not inherit an incidental state from the previous element; base is the deliberate default.
-    // A component sheet cell forces one state and renders one variant, so edits there target both.
     const cell = selected && !isMultiSelection ? sheetCellOf(selected.domElement) : null;
     const nextState = cell ? sheetCellState(cell) : "base";
     setActiveStyleState(nextState);
@@ -181,7 +177,6 @@ export function InspectorShell(): ReactElement {
 
   useEffect(() => {
     if (!selected) return;
-    // In canvas mode the element can live in a card iframe, so observe its ownerDocument, not the parent app's.
     const observers: MutationObserver[] = [];
     const roots = new Map<Document, HTMLElement>();
     for (const target of selectedElements) {
@@ -301,7 +296,6 @@ export function InspectorShell(): ReactElement {
       ? countVariantScopedMatches(selected.domElement, activeVariantScope, styleState)
       : countSourceSiteMatches(selected.domElement, scopeRevision)
     : 0;
-  // The title names the selection; the detail keeps the markup name, which a component title would otherwise hide.
   const selectionName = !selected
     ? null
     : isMultiSelection
@@ -448,10 +442,6 @@ export function InspectorShell(): ReactElement {
   );
 }
 
-/**
- * Elements a variant-scoped edit reaches in this document, for the "Affects N elements" callout. A state edit only
- * paints the sheet cells that force that state; a base edit reaches every state that does not set the property itself.
- */
 function countVariantScopedMatches(element: HTMLElement, scope: VariantScope, state: InteractionState): number {
   const site = sourceSiteSelectorFor(element.getAttribute("data-cid") ?? "", element.getAttribute("data-src") ?? "");
   if (!site) return 0;

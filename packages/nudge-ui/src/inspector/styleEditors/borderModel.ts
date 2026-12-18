@@ -19,7 +19,6 @@ const COMPONENT_FALLBACK = {
   color: "currentcolor",
 } as const satisfies Record<BorderComponent, string>;
 
-/** Reads a property's computed value for the inspected style state. */
 export type ComputedStyleReader = (property: string, fallback: string) => string;
 
 export interface BorderSource {
@@ -29,7 +28,6 @@ export interface BorderSource {
 
 export interface BorderEditorState {
   readonly sidesLinked: boolean;
-  /** Editable only through a raw field. */
   readonly rawShorthandRow: ResolvedProperty | null;
   readonly linkedStyleDraws: boolean;
   readonly linkedRows: Readonly<Record<BorderComponent, ResolvedProperty | null>>;

@@ -1,6 +1,5 @@
 import type { ReactElement } from "react";
 
-/** Same artwork as the extension and landing favicons. */
 export function NudgeLogoIcon({ size = "var(--icon-size-small)" }: { size?: string }): ReactElement {
   return (
     <svg viewBox="5 4 35 35" width={size} height={size} fill="currentColor" aria-hidden="true">

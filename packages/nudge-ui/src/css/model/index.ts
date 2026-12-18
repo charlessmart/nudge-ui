@@ -19,17 +19,13 @@ export interface OpacityValue {
   authoredValue: string;
   tokenName: string | null;
   token?: TokenReference;
-  /** False when the authored expression cannot be rewritten losslessly. */
   editable: boolean;
 }
 
 /** Derived by value semantics, never by React fields. */
 export interface ColorValueFacts {
-  /** The authored or resolved color already carries an alpha channel. */
   hasEmbeddedAlpha: boolean;
-  /** The authored color is a compound expression that must remain raw unless separable. */
   isExpression: boolean;
-  /** The authored shape can represent an opacity edit without losing meaning. */
   opacityEditable: boolean;
 }
 
@@ -59,7 +55,6 @@ export interface TokenEntry {
   name: string;
   value: string;
   source: string;
-  /** Managed-preview CSS for tokens with no custom property (e.g. Tailwind v3 config literals). */
   cssValue?: string;
   adapter?: string;
   cssName?: string;
@@ -89,7 +84,6 @@ export interface TokenDeclaration {
   context: TokenContext;
 }
 
-/** A grouped token with every authored declaration across the project. */
 export interface TokenDefinition {
   cssName: string;
   name: string;
@@ -118,7 +112,6 @@ export interface TokenCatalogDiagnostic {
   exportName?: string;
 }
 
-/** Custom-property lookup table keyed by name and cssName. */
 export interface TokenTable {
   [varName: string]: TokenEntry;
 }
@@ -131,15 +124,12 @@ export interface StyleDeclaration {
 
 export type AtRuleKind = "media" | "container" | "supports";
 
-/** A conditional wrapper retained from CSSOM in source nesting order. */
 export interface AtRuleContext {
   kind: AtRuleKind;
-  /** The CSSOM-normalised prelude, without the leading `@kind`. */
   params: string;
 }
 
 export interface AtRuleCandidate extends AtRuleContext {
-  /** True when this context belongs to the declaration currently winning the cascade. */
   active: boolean;
 }
 
@@ -147,11 +137,9 @@ export interface MatchedRule {
   selectorText: string;
   declarations: StyleDeclaration[];
   specificity: number;
-  /** Runtime stylesheet identity, such as Vite's data-vite-dev-id. */
   source?: string;
   sourceOrder?: number;
   layer?: string;
-  /** First-declaration order of the named cascade layer in this document. */
   layerOrder?: number;
   active?: boolean;
   atRules?: AtRuleContext[];
@@ -175,9 +163,7 @@ export interface ResolvedProperty {
   resolvedTokenValue?: string;
   diagnostic?: string;
   structure?: BorderStructure;
-  /** Conditional wrappers affecting the declaration attributed to this field. */
   atRules?: AtRuleContext[];
-  /** All media-query contexts found on declarations for this property. */
   atRuleCandidates?: AtRuleCandidate[];
   confidence: "exact" | "probable" | "unknown";
   evidence: AttributionEvidence;

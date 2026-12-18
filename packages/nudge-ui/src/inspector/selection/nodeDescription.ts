@@ -1,6 +1,5 @@
 import { isWrapperElement, WRAPPER_LABEL } from "../changes/wrapperIdentity.ts";
 
-/** The tag, id and first two classes (`button#save.btn.primary`), as the layer tree and the inspector title show an element. */
 export function describeNode(node: HTMLElement): string {
   if (isWrapperElement(node)) return WRAPPER_LABEL;
   const id = node.id ? `#${node.id}` : "";

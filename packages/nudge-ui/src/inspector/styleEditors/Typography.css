@@ -6,7 +6,6 @@
   min-width: 0;
 }
 
-/* The usual three columns: two fields and the column for an icon button, which every row keeps whether or not it has one. */
 .typography__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--control-height-large);
@@ -40,7 +39,6 @@
   min-width: 0;
 }
 
-/* Text options: each setting is a row with its label on the left and its control on the right. */
 .typography__options {
   display: flex;
   flex-direction: column;
@@ -52,7 +50,6 @@
   margin-bottom: var(--space-4);
 }
 
-/* Sized to its rows: the shared 280px width would clip the widest segmented controls. Doubled class: the shared popup rule is declared later. */
 .inspector-popover__popup.typography__options-popup {
   width: max-content;
   max-width: calc(100vw - var(--space-24));

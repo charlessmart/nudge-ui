@@ -47,7 +47,6 @@ describe("nudgeUi plain-CSS token inventory transport", () => {
       expect(catalog.find((definition) => definition.cssName === "--color-tracer"))
         .toMatchObject({ origin: "project" });
 
-      // Generation is the snapshot fingerprint; declaration identity still comes from the inventory.
       const publishedGeneration = JSON.parse(extract(code, "tokenGeneration")) as string;
       const expected = createTokenInventory();
       expected.apply({

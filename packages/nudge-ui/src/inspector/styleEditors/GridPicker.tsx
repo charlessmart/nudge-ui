@@ -35,7 +35,6 @@ function splitTrackList(value: string): string[] {
   return splitCssTokens(value);
 }
 
-/** Null when the browser determines the track count (auto-fill/auto-fit, none, subgrid). */
 export function countGridTracks(value: string): number | null {
   const trimmed = value.trim();
   if (!trimmed || /^(?:none|subgrid)$/i.test(trimmed)) return null;

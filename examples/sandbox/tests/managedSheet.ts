@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
 
-/** Read the live CSSOM rather than the in-memory diagnostic mirror. */
 export async function managedSheetText(page: Page): Promise<string> {
   const iframe = page.locator('[data-test^="canvas-card-iframe-"]').first();
   const frame = await iframe.count() > 0

@@ -4,7 +4,6 @@ type WheelLike = Pick<WheelEvent, "clientX" | "clientY" | "deltaX" | "deltaY" | 
 
 const LINE_HEIGHT_PX = 16;
 
-/** The wheel's travel in pixels, with a shift-wheel turned sideways as the browser does. */
 export function wheelDeltaPixels(event: WheelLike, viewport: Pick<SketchViewport, "width" | "height">): { x: number; y: number } {
   const xUnit = event.deltaMode === 1 ? LINE_HEIGHT_PX : event.deltaMode === 2 ? viewport.width : 1;
   const yUnit = event.deltaMode === 1 ? LINE_HEIGHT_PX : event.deltaMode === 2 ? viewport.height : 1;
@@ -24,9 +23,6 @@ function canScroll(element: Element, view: Window, axis: "x" | "y", delta: numbe
   return delta > 0 ? position + size < extent - 1 : position > 0;
 }
 
-/**
- * The sketch surface sits over the frame and takes the wheel, so the scroll is passed on to what lies beneath: the nearest scrollable element under the pointer, or else the frame itself.
- */
 export function forwardSketchWheel(hostElement: HTMLElement, viewport: SketchViewport, event: WheelLike): void {
   const frameWindow = hostElement.ownerDocument.defaultView;
   const iframe = typeof HTMLIFrameElement !== "undefined" && hostElement instanceof HTMLIFrameElement ? hostElement : null;
@@ -36,7 +32,6 @@ export function forwardSketchWheel(hostElement: HTMLElement, viewport: SketchVie
   if (delta.x === 0 && delta.y === 0) return;
 
   if (iframe?.contentDocument) {
-    // The frame may be scaled on the board, so the pointer is mapped into the frame's own pixels.
     const scale = viewport.width / Math.max(1, viewport.displayWidth);
     let element: Element | null = iframe.contentDocument.elementFromPoint(
       (event.clientX - viewport.offsetX) * scale,

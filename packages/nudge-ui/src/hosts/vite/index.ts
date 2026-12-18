@@ -56,5 +56,4 @@ export type {
   TokenDefinition,
   TokenEntry,
 } from "./virtual/design-tokens.ts";
-// Interpretation lives in css/dialects; this host only gathers evidence.
 export type { TailwindV3Config, ThemeContract } from "../../css/dialects/index.ts";

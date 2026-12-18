@@ -223,7 +223,6 @@ describe("draft intent persistence", () => {
   });
 
   it("serializes canonical intent without preview diagnostics", () => {
-    // Guards against transient preview state leaking back into the durable record.
     appendChange(makeElementChange());
     saveDraft();
     const session = storedContents();

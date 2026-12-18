@@ -14,7 +14,6 @@ import { copyToClipboard } from "../prompt/copyToClipboard.ts";
 import { showToast } from "../ui/Toast.tsx";
 import { AgentAvatars } from "./AgentAvatars.tsx";
 
-/** Heads an add menu: one line on what the agent does, and the prompt that asks it to. */
 export function AddMenuIntro({ text, copyTestId, onCopy }: {
   readonly text: string;
   readonly copyTestId: string;
@@ -32,14 +31,12 @@ export function AddMenuIntro({ text, copyTestId, onCopy }: {
   );
 }
 
-/** Lists the unlinked HTML frames saved under `.nudge/artifacts` that are not yet on the Canvas; choosing one places it there. */
 export function AddPageMenu(): ReactElement {
   const [open, setOpen] = useState(false);
   const [artifacts, setArtifacts] = useState<HtmlArtifactMetadata[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    // Scans on every open, so files an agent wrote since show up without a reload.
     if (!open) return;
     let active = true;
     setArtifacts(null);
@@ -70,7 +67,6 @@ export function AddPageMenu(): ReactElement {
     }
   }
 
-  // Frames already on the canvas have nothing left to add, so they are left out.
   const unplaced = artifacts?.filter((artifact) => !findCardByArtifactId(artifact.id)) ?? null;
 
   return (

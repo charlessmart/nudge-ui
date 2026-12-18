@@ -6,19 +6,16 @@ import { NUDGE_UI_MANIFEST_VERSION } from "../transport/index.ts";
 
 export type { NudgeUiRuntimeConfig, NudgeUiRuntimeFeatures } from "./runtime/runtimeConfig.ts";
 
-/** The client envelope shares one version with the transport module that serves it. */
 export const NUDGE_UI_CLIENT_MANIFEST_VERSION: typeof NUDGE_UI_MANIFEST_VERSION = NUDGE_UI_MANIFEST_VERSION;
 
 export interface NudgeUiClientManifest<Runtime extends NudgeUiRuntimeConfig = NudgeUiRuntimeConfig> {
   readonly version: typeof NUDGE_UI_CLIENT_MANIFEST_VERSION;
   readonly revision: number;
   readonly runtime: Runtime;
-  /** Optional document preparation requested by the host Adapter. */
   readonly document?: {
     readonly runtimeIdentity?: "static-html";
     readonly stylesheetOrder?: "browser";
   };
-  /** Optional development reload transport owned by the host Adapter. */
   readonly reload?: {
     readonly endpoint: string;
     readonly strategy: "refresh-manifest" | "reload-document";
@@ -27,7 +24,6 @@ export interface NudgeUiClientManifest<Runtime extends NudgeUiRuntimeConfig = Nu
   readonly inspectAutomatedBrowsers?: true;
 }
 
-/** Everything host Adapters supply; the envelope fields are owned here. */
 export interface NudgeUiClientManifestInput<Runtime extends NudgeUiRuntimeConfig = NudgeUiRuntimeConfig> {
   readonly runtime: Runtime;
   readonly revision?: number;
@@ -36,7 +32,6 @@ export interface NudgeUiClientManifestInput<Runtime extends NudgeUiRuntimeConfig
   readonly inspectAutomatedBrowsers?: true;
 }
 
-/** Builds one envelope so every host publishes the same version and field set. */
 export function createNudgeUiClientManifest<Runtime extends NudgeUiRuntimeConfig>(
   input: NudgeUiClientManifestInput<Runtime>,
 ): NudgeUiClientManifest<Runtime> {
@@ -52,7 +47,6 @@ export function createNudgeUiClientManifest<Runtime extends NudgeUiRuntimeConfig
 
 /** Narrows and normalizes an untrusted manifest before it replaces inspector state. */
 export function parseNudgeUiClientManifest(
-  // JSON is untrusted at this I/O boundary and is narrowed below.
   // oxlint-disable-next-line anti-slop/no-unknown-parameters
   value: unknown,
 ): NudgeUiClientManifest | null {
@@ -97,26 +91,22 @@ interface CandidateReloadOptions {
 }
 
 function isDocumentOptions(
-  // Optional manifest capability is parsed before use.
   // oxlint-disable-next-line anti-slop/no-unknown-parameters
   value: unknown,
 ): value is NudgeUiClientManifest["document"] {
   if (value === undefined) return true;
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  // SAFETY: the object check above makes reading optional candidate fields safe.
   const candidate = value as CandidateDocumentOptions;
   return (candidate.runtimeIdentity === undefined || candidate.runtimeIdentity === "static-html")
     && (candidate.stylesheetOrder === undefined || candidate.stylesheetOrder === "browser");
 }
 
 function isReloadOptions(
-  // Optional manifest capability is parsed before use.
   // oxlint-disable-next-line anti-slop/no-unknown-parameters
   value: unknown,
 ): value is NudgeUiClientManifest["reload"] {
   if (value === undefined) return true;
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  // SAFETY: the object check above makes reading optional candidate fields safe.
   const candidate = value as CandidateReloadOptions;
   return typeof candidate.endpoint === "string"
     && candidate.endpoint.startsWith("/__nudge_ui__/")
@@ -124,7 +114,6 @@ function isReloadOptions(
 }
 
 function isRecord(
-  // This is the first structural parser for the untrusted JSON value.
   // oxlint-disable-next-line anti-slop/no-unknown-parameters
   value: unknown,
 ): value is CandidateManifest {

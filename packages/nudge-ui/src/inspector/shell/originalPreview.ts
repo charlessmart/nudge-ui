@@ -22,7 +22,6 @@ export function useOriginalPreviewActive(): boolean {
   );
 }
 
-/** While active the document shows the page without inspector changes; canonical intent is never cleared. */
 export function setOriginalPreviewActive(next: boolean): void {
   if (next === previewingOriginal) return;
   previewingOriginal = next;
@@ -30,7 +29,6 @@ export function setOriginalPreviewActive(next: boolean): void {
     try {
       listener();
     } catch {
-      /* Subscriber errors must not break the preview toggle. */
     }
   }
 }

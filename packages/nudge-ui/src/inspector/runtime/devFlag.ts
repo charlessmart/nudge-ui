@@ -10,7 +10,7 @@ export function resolveNudgeUiDev(
 
 let hostDevFlag: boolean | undefined;
 
-/** For hosts whose compiler cannot supply the bundler define (Next.js/SWC); call before bootstrapping, `undefined` clears it. */
+/** For hosts without a bundler define (Next.js/SWC); call before bootstrapping, `undefined` clears it. */
 export function setNudgeUiHostDevFlag(value: boolean | undefined): void {
   hostDevFlag = value;
 }

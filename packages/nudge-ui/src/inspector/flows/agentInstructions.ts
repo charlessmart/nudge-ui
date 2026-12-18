@@ -1,6 +1,5 @@
 import { NUDGE_FLOWS_DIRECTORY, NUDGE_FLOWS_STATUS_FILE } from "../../transport/flows.ts";
 
-/** Prompt text that has a coding agent map the application's flows into files Nudge can load. */
 export function flowAgentInstructions(origin: string): string {
   return `Map this application's key user flows for Nudge, a visual inspector running at ${origin}. Nudge shows each flow on its Canvas as a row of frames, one per state: it replays each state in the real app, one at a time, and shows a snapshot of the result. Do not change application source. Only write files under ${NUDGE_FLOWS_DIRECTORY}/.
 

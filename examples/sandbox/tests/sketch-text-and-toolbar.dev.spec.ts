@@ -9,7 +9,6 @@ const TEXT = '.sketch__live-canvas [data-test="sketch-text-layer"]';
 const FRAME = '[data-test="sketch-selection-frame"]';
 const EDITOR = '[data-test="sketch-text-editor"]';
 
-/** Opens the sketch tool without waiting for the toolbar's intro, so animations can be inspected. */
 async function startSketch(page: Page): Promise<Point> {
   await openEditor(page, "/playground?nudge-ui=on");
   await showCanvas(page);
@@ -40,7 +39,6 @@ test("the sketch tools sit in a bar above the toolbar with screenshot and clear 
   const bar = page.locator('[data-test="sketch-tool-options"]');
   await expect(bar).toBeVisible();
 
-  // The whole bar slides up 16px as it fades in (it is centred with `translate`, so the slide carries the -50%).
   const slide = await bar.evaluate((element) => {
     const animation = element.getAnimations().find((candidate) => (candidate as CSSAnimation).animationName === "sketch-options-bar-in");
     const [first] = (animation?.effect as KeyframeEffect | null | undefined)?.getKeyframes() ?? [];
@@ -48,7 +46,6 @@ test("the sketch tools sit in a bar above the toolbar with screenshot and clear 
   });
   expect(slide).toEqual({ translate: "-50% 16px", opacity: 0 });
 
-  // Each control rises in turn: one intro animation per item, delayed one step after the last.
   const delays = await page.locator(".sketch__live-popup, .sketch-options__item").evaluateAll((elements) =>
     elements
       .filter((element) => element.classList.contains("sketch-options__item"))
@@ -62,7 +59,6 @@ test("the sketch tools sit in a bar above the toolbar with screenshot and clear 
   expect(steps).toEqual([...steps].sort((first, second) => first - second));
   expect(new Set(steps).size).toBe(steps.length);
 
-  // While the controls rise in, they are clipped to the bar so the pen and eraser artwork never hangs below it; the clip is dropped afterwards so the color palette can fan out past the bar.
   const items = page.locator(".sketch-options__items");
   await expect(bar).toHaveAttribute("data-settled", "false");
   await expect(items).toHaveCSS("clip-path", /^inset\(/);
@@ -78,7 +74,6 @@ test("the sketch tools sit in a bar above the toolbar with screenshot and clear 
   const lefts = await Promise.all(order.map(async (selector) => (await box(page.locator(selector))).x));
   expect(lefts).toEqual([...lefts].sort((first, second) => first - second));
 
-  // Both bars are 48px tall: 32px controls inside 8px of padding. The pen's well runs down to the bar's bottom edge.
   expect(sketchBar.height).toBe(48);
   expect(toolbar.height).toBe(48);
   for (const selector of ['[data-test="sketch-tool-color"]', '[data-test="sketch-screenshot"]', '[data-test="canvas-tool-design"]']) {
@@ -91,7 +86,6 @@ test("the sketch tools sit in a bar above the toolbar with screenshot and clear 
     expect(artwork.y + artwork.height).toBeCloseTo(sketchBar.y + sketchBar.height, 0);
   }
 
-  // Screenshot and clear are icon buttons with tooltips; with nothing drawn, there is nothing to clear.
   await expect(page.locator('[data-test="sketch-screenshot"]')).toBeEnabled();
   await expect(page.locator('[data-test="sketch-screenshot"]')).toHaveAccessibleName("Screenshot");
   await expect(page.locator('[data-test="sketch-clear"]')).toBeDisabled();
@@ -145,7 +139,6 @@ test("the shapes button opens a menu of rectangle, circle and arrow, and remembe
   await expect(shape).toHaveAttribute("data-active", "false");
   await expect(shape).toHaveAttribute("data-shape", "ellipse");
 
-  // Opening the menu takes up the last shape, so the pen lets go.
   await shape.click();
   await expect(shape).toHaveAttribute("data-active", "true");
   await expect(page.locator('[data-test="sketch-tool-pen"]')).toHaveAttribute("data-active", "false");
@@ -168,7 +161,6 @@ test("P, E, R, O, L and T pick the pen, eraser, rectangle, circle, arrow and tex
   const middle = await openSketch(page);
   const isActive = (tool: string) => expect(page.locator(`[data-test="sketch-tool-${tool}"]`)).toHaveAttribute("data-active", "true");
 
-  // P goes back to the pen without starting a new sketch, so what is already drawn stays.
   await drag(page, { x: middle.x - 80, y: middle.y - 60 }, { x: middle.x + 40, y: middle.y + 20 });
   await expect(page.locator(MARK)).toHaveCount(1);
   await page.keyboard.press("e");
@@ -191,11 +183,9 @@ test("P, E, R, O, L and T pick the pen, eraser, rectangle, circle, arrow and tex
   await page.keyboard.press("t");
   await isActive("text");
 
-  // The tooltips name the keys.
   await page.locator('[data-test="sketch-tool-eraser"]').hover();
   await expect(page.locator(".tooltip__popup", { hasText: "Eraser" })).toContainText("E");
 
-  // While a text layer is being typed, the same letters are just letters.
   await page.mouse.click(middle.x, middle.y);
   await expect(page.locator(EDITOR)).toBeFocused();
   await page.keyboard.type("rer");
@@ -203,7 +193,6 @@ test("P, E, R, O, L and T pick the pen, eraser, rectangle, circle, arrow and tex
   await expect(page.locator(EDITOR)).toHaveValue("rer");
   await page.keyboard.press("Escape");
 
-  // Modifier chords are not shortcuts, and nothing listens once the sketch tool is closed.
   await page.keyboard.press("ControlOrMeta+e");
   await isActive("text");
   await page.locator('[data-test="canvas-tool-design"]').click();
@@ -247,7 +236,6 @@ test("clicking away from the text editor finishes the text without starting anot
   await expect(editor).toBeFocused();
   await page.keyboard.type("Finish on click");
 
-  // The first click outside commits the text and is consumed; it must not open a second editor.
   await page.mouse.click(middle.x + 140, middle.y + 100);
   await expect(editor).toHaveCount(0);
   await expect(page.locator(TEXT)).toHaveText("Finish on click");
@@ -273,7 +261,6 @@ test("double-clicking a text layer edits it and undo restores the old words", as
   await page.keyboard.press("ControlOrMeta+z");
   await expect(layer).toHaveText("First");
 
-  // Escape on an emptied note keeps its old words rather than deleting it.
   await page.mouse.dblclick(target.x, target.y);
   await expect(editor).toHaveValue("First");
   await page.keyboard.press("ControlOrMeta+a");

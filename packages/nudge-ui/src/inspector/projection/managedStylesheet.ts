@@ -29,7 +29,6 @@ const SHEET_ID = "nudge-ui-styles";
 const adoptedCss = new WeakMap<Document, string>();
 
 function managedSheet(doc: Document): CSSStyleSheet | null {
-  // SAFETY: the element with this ID is only ever created by writeManagedStylesheet, as a style element.
   return (doc.getElementById(SHEET_ID) as HTMLStyleElement | null)?.sheet ?? getAdoptedStylesheet(doc, SHEET_ID);
 }
 
@@ -41,7 +40,6 @@ function isPageStylesheet(node: Node): boolean {
   return element.matches(PAGE_STYLESHEET) && !element.hasAttribute("data-nudge-ui");
 }
 
-/** A framework can insert a stylesheet inside a wrapper, so an added subtree counts when any stylesheet is in it. */
 function bringsPageStylesheet(node: Node): boolean {
   if (node.nodeType !== node.ELEMENT_NODE) return false;
   return isPageStylesheet(node) || Array.from((node as Element).querySelectorAll(PAGE_STYLESHEET)).some(isPageStylesheet);
@@ -53,19 +51,12 @@ function changesPageCss(record: MutationRecord): boolean {
   return isPageStylesheet(record.target) || Array.from(record.addedNodes).some(bringsPageStylesheet);
 }
 
-/** The managed element lives directly in the head, body or root, never inside markup that the page owns and removes. */
 function isTopLevel(doc: Document, element: Element): boolean {
   const parent = element.parentElement;
   return parent === doc.head || parent === doc.body || parent === doc.documentElement;
 }
 
-/**
- * Selectors are raised only to tie the page's strongest rule, and a tie goes to the later stylesheet, so the managed
- * style element follows every page stylesheet. A stylesheet that a component renders sits inside the app's markup,
- * so the managed element follows the top-level element holding it; inside, the app would remove it on its next
- * route change. Moving it re-parses it, so its selectors must be raised again. Adopted sheets already cascade after
- * every stylesheet in the document.
- */
+/** The managed style element follows every page stylesheet; moving it re-parses it, so selectors are raised again. */
 function keepManagedSheetLast(doc: Document): boolean {
   const managed = doc.getElementById(SHEET_ID);
   if (!managed) return false;
@@ -82,7 +73,6 @@ function keepManagedSheetLast(doc: Document): boolean {
   return true;
 }
 
-/** The style element each document's managed CSS is written to, so it can be put back when the page removes it. */
 const managedElements = new WeakMap<Document, HTMLStyleElement>();
 
 function restoreManagedElement(doc: Document): boolean {
@@ -93,14 +83,12 @@ function restoreManagedElement(doc: Document): boolean {
 }
 
 interface PageGuard {
-  /** Watches the elements the managed rules preview on, and their ancestors, for state that selectors key on. */
   watchTargets(): void;
   dispose(): void;
 }
 
 const pageGuards = new WeakMap<Document, PageGuard>();
 
-/** Inspector-owned and identity attributes, and inline styles, never change which page rules match. */
 function changesSelectorMatching(record: MutationRecord): boolean {
   const name = record.attributeName;
   if (!name || name === "style" || name === "data-cid" || name === "data-src" || name === "data-cprops" || name === "data-cstyle") return false;
@@ -112,7 +100,6 @@ function addsPageElements(record: MutationRecord): boolean {
     && !(node as Element).hasAttribute("data-nudge-ui"));
 }
 
-/** Bounds the per-element observations on a page that renders many instances of one edited component. */
 const MAX_WATCHED_ELEMENTS = 400;
 
 /**
@@ -140,7 +127,6 @@ function guardPage(doc: Document): PageGuard | null {
       schedule();
     }
   });
-  /** Returns whether an element the rules preview on was not watched before. */
   const watchTargets = (): boolean => {
     const sheet = managedSheet(doc);
     const next = new Set<Element>();
@@ -160,7 +146,6 @@ function guardPage(doc: Document): PageGuard | null {
   const settle = (): void => {
     scheduled = false;
     const reread = cssChanged;
-    // A loaded sheet or one inside an inserted wrapper changes the rules without a mutation the collector counts.
     if (reread) invalidateOwnedStyleResolution(doc);
     const retarget = elementsAdded && watchTargets();
     const remeasure = reread || stateChanged || retarget;
@@ -170,7 +155,6 @@ function guardPage(doc: Document): PageGuard | null {
     const restored = restoreManagedElement(doc);
     const moved = keepManagedSheetLast(doc) || restored;
     const sheet = managedSheet(doc);
-    // Moving the style element re-parses it, which drops its boosts.
     const boosted = (remeasure || moved) && sheet ? boostManagedStylesheet(doc, sheet) : false;
     if (moved || boosted) notifyBrowserStylesheetChange(doc);
   };
@@ -183,7 +167,6 @@ function guardPage(doc: Document): PageGuard | null {
   }
   const observer = new Observer((records) => {
     if (managedElements.get(doc)?.isConnected === false) {
-      // The page removed the managed element, as an app does with markup it replaces; it goes back next frame.
       schedule();
     }
     if (records.some(changesPageCss)) {
@@ -201,7 +184,6 @@ function guardPage(doc: Document): PageGuard | null {
     attributes: true,
     attributeFilter: ["href", "media", "disabled", "rel"],
   });
-  // Load does not bubble, so it is caught on the way down; a link is inserted before its rules arrive.
   const onLoad = (event: Event): void => {
     if (event.target instanceof view.Node && isPageStylesheet(event.target)) {
       cssChanged = true;
@@ -226,12 +208,10 @@ function releasePageCssGuard(doc: Document): void {
   pageGuards.delete(doc);
 }
 
-/** The one writer of the managed stylesheet. The renderer calls it with the CSS of the draft it was sent. */
 export function writeManagedStylesheet(doc: Document, css: string): void {
   const guard = css ? guardPage(doc) : null;
   if (!css) releasePageCssGuard(doc);
   if (!allowsStyleElements(doc)) {
-    // Structural and text projections resend unchanged CSS; rewriting it would discard cached resolutions.
     const adopted = getAdoptedStylesheet(doc, SHEET_ID);
     if (adopted && adoptedCss.get(doc) === css && doc.adoptedStyleSheets.includes(adopted)) return;
     const sheet = adoptStylesheet(doc, SHEET_ID, css);
@@ -241,7 +221,6 @@ export function writeManagedStylesheet(doc: Document, css: string): void {
     notifyBrowserStylesheetChange(doc);
     return;
   }
-  // SAFETY: the element with this ID is only ever created below, as a style element.
   let el = doc.getElementById(SHEET_ID) as HTMLStyleElement | null;
   if (el?.textContent === css) return;
   if (!el) {
@@ -297,7 +276,6 @@ function hasImportantAuthorRule(el: HTMLElement, property: string): boolean {
   if (!StyleRule) return false;
   const managed = managedSheet(el.ownerDocument);
   for (const sheet of Array.from(el.ownerDocument.styleSheets)) {
-    // The managed sheet raises a declaration to `!important` only to beat the page's.
     if (sheet === managed) continue;
     let rules: CSSRuleList;
     try { rules = sheet.cssRules; } catch { continue; }
@@ -305,7 +283,7 @@ function hasImportantAuthorRule(el: HTMLElement, property: string): boolean {
       if (!(rule instanceof StyleRule)) continue;
       try {
         if (el.matches(rule.selectorText) && rule.style.getPropertyPriority(property) === "important") return true;
-      } catch { /* Ignore browser-specific selectors. */ }
+      } catch { }
     }
   }
   return false;
@@ -330,7 +308,7 @@ export function verifyPreview(el: HTMLElement | null, property: string, requeste
   const expectedValue = getElementComputedStyle(probe).getPropertyValue(property).trim() || requestedValue.trim();
   probe.remove();
   if (computedValue === expectedValue) return { requestedValue, computedValue, status: "applied" };
-  // A minimum of `auto` computes to `auto` on a flex or grid item and to `0px` everywhere else; the out-of-flow probe only ever shows the latter.
+  // An out-of-flow probe computes `min-width: auto` as `0px`, unlike a flex or grid item.
   if ((property === "min-width" || property === "min-height") && requestedValue.trim() === "auto" && computedValue === "auto") {
     return { requestedValue, computedValue, status: "applied" };
   }

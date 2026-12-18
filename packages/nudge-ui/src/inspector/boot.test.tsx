@@ -9,7 +9,6 @@ import { configureInspectorStorage, createMirroredStorage } from "./runtime/insp
 import { configureNudgeUiRuntime, getNudgeUiRuntimeConfig } from "./runtime/runtimeConfig.ts";
 import { setNudgeUiHostDevFlag } from "./runtime/devFlag.ts";
 
-// Render only the mounted-state signal; persistence and ownership use real stores.
 const TestShell: InspectorShell = () => <div data-test="inspector-ready" />;
 
 function bootstrap(host: HTMLElement): void {

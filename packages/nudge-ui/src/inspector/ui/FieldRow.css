@@ -39,7 +39,6 @@
 }
 
 .field-row__control[data-has-at-rule="true"] {
-  /* Keep the badge out of the control's horizontal layout. */
   isolation: isolate;
 }
 

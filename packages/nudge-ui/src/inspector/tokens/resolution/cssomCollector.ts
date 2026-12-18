@@ -74,7 +74,6 @@ export function subscribeDocumentRevision(
   };
 }
 
-/** Only attribute mutations on registered elements bump the element revision; unrelated host churn is ignored. */
 export function registerResolutionElement(el: Element): void {
   registeredElements.add(el);
 }
@@ -240,7 +239,7 @@ function isProbeMutation(record: MutationRecord): boolean {
   if (nodes.some(isManagedStylesheetNode)) return false;
   if (nodes.length > 0 && nodes.every((node) =>
     node.nodeType === node.ELEMENT_NODE && (node as Element).hasAttribute("data-nudge-ui"))) return true;
-  // Host adapters re-resolve on any structural change, which HMR and verification rely on. A page the user does not control churns constantly, and a selector reaches the selection through its lineage or its own content, so a change elsewhere matters only when it brings in a stylesheet.
+  // Host adapters rely on structural invalidation; on a page surface, churn matters only when it adds a stylesheet.
   return pageSurface
     && !isStylesheetNode(record.target)
     && !registeredElements.has(record.target as Element)
@@ -318,7 +317,6 @@ export function invalidateStyleResolutionCache(doc: Document = document): void {
   notifyDocumentRevision(doc);
 }
 
-/** Inspector-only invalidation; page sheets are re-read only if their objects changed. */
 export function invalidateOwnedStyleResolution(doc: Document = document): void {
   const record = documentRevisions(doc);
   record.element++;
@@ -467,13 +465,11 @@ function isNestedDeclarations(rule: CSSRule, doc: Document): rule is CSSRule & {
 }
 
 type WalkedRule = Omit<MatchedRule, "source" | "sourceOrder" | "layerOrder">;
-/** One sheet's walk, in order: a layer's first mention or a style rule. */
 type WalkEvent = { layer: string } | { rule: WalkedRule };
 
 interface SheetWalk {
   epoch: number;
   ruleCount: number;
-  /** Media conditions the walk evaluated, with the answers it used. */
   media: ReadonlyMap<string, boolean>;
   events: WalkEvent[];
 }

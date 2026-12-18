@@ -7,7 +7,6 @@ import { clearComments, commentRoute, getComments, getCommentsForTarget, loadCom
 import { applicationTarget, htmlTarget } from "../drafts/model.ts";
 import { reconcileComments, type CommentProjectionTransport } from "./verification.ts";
 
-// The renderer transport is the boundary; DOM identity and fingerprinting remain real.
 const transport: CommentProjectionTransport = {
   projectDraftToDocument: vi.fn(async () => 1),
   isCanvasProjectionRevisionCurrent: () => true,

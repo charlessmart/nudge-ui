@@ -9,10 +9,6 @@ import { splitSelectorAtTopLevel } from "../tokens/resolution/selectorSemantics.
 import { buildTokenTable } from "../tokens/tokenAvailability.ts";
 import { createInspectorValueContext } from "../tokens/valueSemanticsAdapter.ts";
 
-/**
- * Whether a recorded style edit, previewed or not, applies to this element in this state. A base edit applies in every
- * state but those it preserves, whose `:not()` its selector carries; an edit for a state applies only in that state.
- */
 function editsElement(change: ElementChangeRecord, element: HTMLElement, state: InteractionState): boolean {
   const selector = selectorForManagedChange(change);
   if (!selector) return false;
@@ -32,7 +28,6 @@ function requestedValue(change: ElementChangeRecord): string {
   return change.newToken ? tokenReference(change.newToken) : change.rawValue ?? "";
 }
 
-/** The catalog may not list a token the edit links, as when its definition is scoped elsewhere; the edit still names it. */
 function tableWith(table: TokenTable, token: TokenEntry | null): TokenTable {
   if (!token) return table;
   const keys = [token.name, ...(token.cssName ? [token.cssName] : [])];
@@ -40,17 +35,11 @@ function tableWith(table: TokenTable, token: TokenEntry | null): TokenTable {
   return { ...table, ...Object.fromEntries(keys.map((key) => [key, token])) };
 }
 
-/** A row already showing the edit keeps everything the resolver read from the page, such as its painted value. */
 function alreadyShows(row: ResolvedProperty, declaredValue: string, tokenName: string | null): boolean {
   if (row.tokenName !== tokenName) return false;
   return tokenName !== null || row.declaredValue.trim() === declaredValue.trim();
 }
 
-/**
- * Rows read back from the page, with each recorded edit for this element taking the place of what the page shows.
- * The draft is what the user asked for; the page can lag behind it, as while a handoff check lifts the preview,
- * when later page CSS outranks the preview, or when an element lost the identity the preview targets.
- */
 export function overlayDraftEdits(
   element: HTMLElement,
   rows: readonly ResolvedProperty[],

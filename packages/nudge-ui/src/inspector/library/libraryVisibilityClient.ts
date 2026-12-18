@@ -32,7 +32,6 @@ export interface LibraryVisibilityState {
   readonly setVisibility: (componentId: string, visibility: "hidden" | "shown" | "detected") => void;
 }
 
-/** The project's hide and show calls, which outrank detection. Reads once; edits are optimistic. */
 export function useLibraryVisibility(): LibraryVisibilityState {
   const [file, setFile] = useState<LibraryVisibilityFile>(EMPTY_LIBRARY_VISIBILITY);
   const [error, setError] = useState<string | null>(null);

@@ -115,7 +115,6 @@ describe("clipboard prompt handoff", () => {
     const stop = startClipboardHandoffController();
     appendChange(styleChange());
     recordClipboardHandoff(getChangesList());
-    // Each check waits two paints with the copied preview removed.
     const checks = () => paints / 2;
 
     window.dispatchEvent(new Event("focus"));
@@ -125,7 +124,6 @@ describe("clipboard prompt handoff", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(checks(), "A check's own preview restore must not schedule another check").toBe(1);
 
-    // A clock-like page mutation every 500ms re-arms the check each time.
     const clock = document.createElement("time");
     document.body.append(clock);
     for (let tick = 0; tick < 10; tick += 1) {
@@ -155,7 +153,6 @@ describe("clipboard prompt handoff", () => {
         await vi.advanceTimersByTimeAsync(200);
       }
     };
-    // Unmatched checks back the interval off towards its 8s ceiling.
     await tick(100);
     expect(getChangesList()).toHaveLength(1);
 

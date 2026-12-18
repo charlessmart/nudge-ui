@@ -43,7 +43,6 @@ test("inspects the real panel source and exports the edit using Nudge", async ({
   await opacity.fill("70%");
   await opacity.press("Enter");
   await expect(title).toHaveCSS("opacity", "0.7");
-  // Editing the title must not change the fixture's selected content or create fixture edits.
   await expect(fixture.locator('[data-test="copy-prompt"]')).toBeDisabled();
   await inspector.locator('[data-test="copy-prompt"]').click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("AppearanceSection.tsx");
@@ -64,14 +63,12 @@ test("shows the real canvas toolbar and the sketch bar in every state on one pag
   await expect(gallery.locator('[data-test^="canvas-toolbar-"]')).toHaveCount(4);
   await expect(gallery.locator('[data-test^="sketch-bar-"]')).toHaveCount(10);
 
-  // Each interaction tool is active in its own toolbar, and only the Pencil opens the sketch bar.
   for (const tool of ["design", "comment", "sketch", "select"]) {
     await expect(gallery.locator(`[data-test="canvas-toolbar-${tool}"] [data-test="canvas-tool-${tool}"]`)).toHaveAttribute("data-active", "true");
   }
   await expect(gallery.locator('[data-test="canvas-toolbar-design"] [data-test="sketch-tool-options"]')).toHaveCount(0);
   await expect(gallery.locator('[data-test="canvas-toolbar-sketch"] [data-test="sketch-tool-options"]')).toHaveCount(1);
 
-  // Each sketch bar holds its own state.
   const bar = (id: string) => gallery.locator(`[data-test="sketch-bar-${id}"]`);
   for (const [barId, tool] of [["eraser", "eraser"], ["rectangle", "shape"], ["ellipse", "shape"], ["arrow", "shape"], ["text", "text"]] as const) {
     await expect(bar(barId).locator(`[data-test="sketch-tool-${tool}"]`)).toHaveAttribute("data-active", "true");
@@ -85,7 +82,6 @@ test("shows the real canvas toolbar and the sketch bar in every state on one pag
   await expect(bar("empty").locator('[data-test="sketch-clear"]')).toBeDisabled();
   await expect(bar("pen").locator('[data-test="sketch-clear"]')).toBeEnabled();
 
-  // The bars are live: choosing a tool changes only that bar.
   await bar("pen").locator('[data-test="sketch-tool-text"]').click();
   await expect(bar("pen").locator('[data-test="sketch-tool-text"]')).toHaveAttribute("data-active", "true");
   await expect(bar("eraser").locator('[data-test="sketch-tool-eraser"]')).toHaveAttribute("data-active", "true");
@@ -93,12 +89,22 @@ test("shows the real canvas toolbar and the sketch bar in every state on one pag
   expect(errors).toEqual([]);
 });
 
+test("shows the edit main component action for component scenarios", async ({ page }) => {
+  await page.goto("/?nudge-ui=off&scenario=component-button");
+  const fixture = page.locator(".workbench-preview");
+  await expect(fixture.locator('[data-test="component-props-section"]')).toBeVisible();
+  const edit = fixture.locator('[data-test="component-props-open-sheet"]');
+  await expect(edit).toBeVisible();
+  await expect(edit).toHaveText("Edit main component");
+  await edit.click();
+  await expect(fixture.locator('[role="status"]')).toContainText("Edit main component action.");
+});
+
 test("seeds and clears fixture changes without persistence", async ({ page }) => {
   await page.goto("/?nudge-ui=off&scenario=changes");
   const fixture = page.locator(".workbench-preview");
   await expect(fixture.locator('[data-test="copy-prompt-change-count"]')).toHaveText("2");
   await fixture.locator('[data-test="changes-toggle"]').click();
-  // The list is a popover, portalled out of the fixture.
   await expect(page.locator('[data-test="changes-log"] [data-test="change-row"]')).toHaveCount(2);
   await page.getByRole("button", { name: "Typography", exact: true }).click();
   await expect(fixture.locator('[data-test="copy-prompt"]')).toBeDisabled();

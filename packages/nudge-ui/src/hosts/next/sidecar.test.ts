@@ -155,7 +155,6 @@ describe("sidecar transport", () => {
     handle.publishRevision(2);
 
     await reading;
-    // Late subscribers receive the current generation first, then every bump in order.
     expect(received).toEqual([{ revision: 0 }, { revision: 1 }, { revision: 2 }]);
     reader.cancel().catch(() => {});
   });
@@ -215,7 +214,6 @@ async function waitForContractProps(
   }
 }
 
-/** macOS starts delivering `fs.watch` events after the call returns, so re-save a probe until one is seen. */
 async function waitForWatcher(root: string, port: number): Promise<void> {
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const prop = `probe${attempt}`;
@@ -224,7 +222,6 @@ async function waitForWatcher(root: string, port: number): Promise<void> {
       await waitForContractProps(port, "app/Probe#Probe", (names) => names.includes(prop), 500);
       return;
     } catch {
-      /* the save landed before the watcher was live; save again */
     }
   }
   throw new Error("The project watcher never reported the probe file.");
@@ -251,7 +248,6 @@ describe("sidecar contract aggregation (Stage 5)", () => {
       });
 
     expect((await post("app/ClientBadge.tsx", [{ componentId: "app/ClientBadge#ClientBadge", name: "ClientBadge", props: [] }])).status).toBe(204);
-    // Same file reposts REPLACE rather than duplicate.
     expect((await post("app/ClientBadge.tsx", [{ componentId: "app/ClientBadge#ClientBadge", name: "ClientBadge", props: [{ name: "tone", control: "select", options: ["accent", "quiet"], optional: true }] }])).status).toBe(204);
     expect((await post("app/HeroCard.tsx", [{ componentId: "app/HeroCard#HeroCard", name: "HeroCard", props: [] }])).status).toBe(204);
 
@@ -265,7 +261,6 @@ describe("sidecar contract aggregation (Stage 5)", () => {
     expect(ids).toContain("app/HeroCard#HeroCard");
     expect(ids.filter((id) => id === "app/ClientBadge#ClientBadge")).toHaveLength(1);
 
-    // Malformed payloads are rejected without poisoning aggregation.
     const bad = await fetch(`http://127.0.0.1:${handle.port}/__nudge_ui__/contracts`, {
       method: "POST",
       body: "not-json",
@@ -294,7 +289,6 @@ describe("sidecar contract aggregation (Stage 5)", () => {
     }).runtime.componentContracts;
     expect(ids).toHaveLength(1);
 
-    // The component was deleted; the loader reposts an EMPTY contract list.
     await post("app/Badge.tsx", []);
     await settle(300);
     ids = ((await (
@@ -441,7 +435,6 @@ describe("sidecar token lifecycle (Stage 4)", () => {
     const frames: string[] = [];
     let buffer = "";
 
-    // `fetch` resolves on headers before the stream is registered, so read the announce frame first.
     const readFrames = async (count: number): Promise<void> => {
       while (frames.length < count) {
         const chunk = await reader.read();
@@ -459,7 +452,6 @@ describe("sidecar token lifecycle (Stage 4)", () => {
 
     await readFrames(1);
 
-    // One burst of many fs events must settle into ONE notification.
     for (let i = 0; i < 5; i += 1) {
       appendFileSync(join(root, "app", "a.css"), `--burst-${i}: ${i}px;\n`);
     }
@@ -546,7 +538,6 @@ describe("sidecar source contract scan", () => {
     mkdirSync(join(root, "app"), { recursive: true });
     writeFileSync(join(root, "app", "Badge.tsx"), `${BADGE_SOURCE}\n`);
 
-    // The startup scan alone must populate the catalog, so a restarted dev server keeps prop controls.
     const handle = await ensureSidecar(root);
     handles.push(handle);
 
@@ -575,7 +566,6 @@ describe("sidecar source contract scan", () => {
 
     const sourcePath = join(root, "app", "Badge.tsx");
     const temporaryPath = join(root, "app", "Badge.tsx.tmp");
-    // An editor's atomic save, so the test sees a deterministic rename rather than coalesced writes.
     writeFileSync(
       temporaryPath,
       `${BADGE_SOURCE.replace('  tone?: "accent" | "quiet";\n', "").replace('tone = "quiet", ', "")}\n`,

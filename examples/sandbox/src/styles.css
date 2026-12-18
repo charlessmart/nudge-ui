@@ -1,7 +1,6 @@
 @import "@nudge-ui/package-css-fixture/theme.css";
 
 :root {
-  /* Semantic foundation: intended to be used by product surfaces, not tied to a component. */
   --color-surface-canvas: #f6f6f3;
   --color-surface-raised: #ffffff;
   --color-surface-sunken: #f4f3f0;
@@ -1825,7 +1824,6 @@ h2 {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
-/* Internal design-system semantic-prop fixture. Class composition mirrors the generated output shape of a Vanilla Extract Sprinkles package. */
 .component-props-page {
   max-width: 720px;
   min-height: 100vh;

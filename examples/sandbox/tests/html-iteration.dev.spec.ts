@@ -33,7 +33,6 @@ test("clearing iteration changes preserves the canvas until Reset canvas is used
   await page.locator('[data-test="settings-button"]').click();
   await page.locator('[data-test="settings-reset-canvas"]').click();
   await page.locator('[data-test="settings-reset-confirm-button"]').click();
-  // The current app route is recreated as the fresh starting frame.
   await expect(cards).toHaveCount(1);
   await expect(page.locator('[data-test="settings-dialog"]')).not.toBeVisible();
 });
@@ -73,7 +72,6 @@ test("a live frame creates an additive persistent HTML iteration", async ({ page
   await expect(iteration.contentFrame().locator("h1").first()).toContainText("Iteration variant");
   await expect(source.contentFrame().locator("h1").first()).toHaveText(originalHeading ?? "");
 
-  // Pending intent restores from the iteration draft before it is materialized as HTML.
   await page.reload();
   await expect(iteration.contentFrame().locator("h1").first()).toContainText("Iteration variant");
   await expect(source.contentFrame().locator("h1").first()).toHaveText(originalHeading ?? "");
@@ -98,7 +96,6 @@ test("a live frame creates an additive persistent HTML iteration", async ({ page
   await expect(page.locator(".canvas-card")).toHaveCount(3);
   await expect(page.locator(".canvas-card").nth(2).locator("iframe")).toHaveAttribute("src", iterationUrl!);
   await expect(page.locator(".canvas-card").nth(2).locator("iframe").contentFrame().locator("h1").first()).toContainText("Iteration variant");
-  // Simulate an agent following the prompt and editing the actual file on disk.
   const documentPath = fileURLToPath(new URL(`../.nudge/artifacts/${artifactId}/document.html`, import.meta.url));
   const html = await readFile(documentPath, "utf8");
   await writeFile(documentPath, html.replace("Iteration variant", "Agent iteration"));
@@ -131,7 +128,6 @@ test("an HTML iteration retains responsive layout after capture and prompt hando
     body.append(fixture);
   });
   await iframe.contentFrame().locator("body").evaluate((body) => {
-    // Nudge projections live in CSSOM and have no corresponding style text.
     const overrides = body.ownerDocument.querySelector<HTMLStyleElement>("#nudge-ui-styles")!;
     overrides.sheet!.insertRule("#responsive-iteration .fluid { letter-spacing: 3px; }");
   });
@@ -155,7 +151,6 @@ test("an HTML iteration retains responsive layout after capture and prompt hando
     await iframe.evaluate((element: HTMLIFrameElement) => { element.style.width = "400px"; });
     await expect.poll(layout).toEqual({ columns: 1, fluidWidth: 200, letterSpacing: "3px", color: "rgb(0, 128, 0)" });
 
-    // Saving at the narrow size must not freeze the next editing base there.
     await page.locator('[data-test="copy-prompt"]').click();
     await page.locator('[data-test="copy-iteration-prompt"]').click();
     await expect(page.locator('[data-test="copy-prompt"]')).toContainText("Copied!");

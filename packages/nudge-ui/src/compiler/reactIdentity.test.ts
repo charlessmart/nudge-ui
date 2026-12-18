@@ -59,7 +59,6 @@ export const App = () => <Box><Card /></Box>;`;
       },
     });
 
-    // Card sits inside a package component with unknown slots, so it stays unwrapped too.
     expect(result?.code).not.toContain("__nudgeUiInstrumentComponent(");
     const prelude = result?.prelude ?? "";
     expect(result?.code.startsWith(prelude)).toBe(true);
@@ -126,7 +125,6 @@ export const App = () => <Card><Button /><External><Button /></External></Card>;
 
     expect(result?.code).toContain("__nudgeUiInstrumentComponent(<Card");
     expect(result?.code).toContain("__nudgeUiInstrumentComponent(<Button");
-    // The unknown package boundary stays opaque, so its subtree is preserved.
     expect(result?.code).not.toContain("__nudgeUiInstrumentComponent(<External");
     expect(result?.code.match(/__nudgeUiInstrumentComponent\(<Button/g)).toHaveLength(1);
   });

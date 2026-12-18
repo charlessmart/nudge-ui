@@ -45,7 +45,6 @@ test("state selection previews hover and active only on the selected button and 
   await expect.poll(() => first.evaluate((element) => getComputedStyle(element, "::before").color))
     .toBe("rgb(4, 5, 6)");
 
-  // Managed edits must update the preview while the pointer stays in the panel.
   await frame.evaluate(() => {
     const style = document.createElement("style");
     style.textContent = ".state-preview-fixture:active { background: rgb(130, 140, 150); }";

@@ -8,7 +8,6 @@ import {
 } from "../canvas/projection.ts";
 
 export interface LayoutContext {
-  /** Changes whenever an edit or a canvas projection may have changed computed layout. */
   revision: number;
   notifyAfterEdit: () => void;
   isFlexContainer: boolean;
@@ -21,7 +20,6 @@ export interface LayoutContext {
 const FLEX_DISPLAYS = ["flex", "inline-flex"];
 const GRID_DISPLAYS = ["grid", "inline-grid"];
 
-/** What the element is, and what its parent is, for the sections that show layout controls. */
 export function useLayoutContext(
   el: HTMLElement,
   selection: StyleSelection | null | undefined,

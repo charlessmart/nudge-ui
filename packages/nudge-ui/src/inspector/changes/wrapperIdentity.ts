@@ -4,13 +4,7 @@ import type { StructuralChange } from "./structuralTypes.ts";
 import type { DraftContents } from "../drafts/model.ts";
 import { sourceSiteSelector } from "../selection/sourceSite.ts";
 
-/**
- * A wrapper exists only in the preview until the agent writes it, so its identity tags name the wrap that created it
- * rather than a source location (ADR-0058). Every document derives the same tags from the change id, which lets the
- * wrapper be selected, styled and used as a move destination like any traced element.
- */
 export const WRAPPER_CID = "nudge-ui-wrapper";
-/** How the inspector names a wrapper the agent has not written yet. */
 export const WRAPPER_LABEL = "New wrapper";
 const WRAPPER_SOURCE_PREFIX = "nudge-ui:wrapper:";
 const WRAPPER_SOURCE_IN_SELECTOR = /\[data-src="nudge-ui:wrapper:([^"\\]+)"\]/;
@@ -52,7 +46,6 @@ export function findWrapperElement(doc: Document, wrapId: string): HTMLElement |
   }
 }
 
-/** The wrap whose wrapper a style record targets; null for every other element. Generated ids need no escaping. */
 export function wrapIdOfStyleChange(change: Pick<ElementChangeRecord, "cid" | "selector">): string | null {
   if (change.cid !== WRAPPER_CID) return null;
   return WRAPPER_SOURCE_IN_SELECTOR.exec(change.selector)?.[1] ?? null;
@@ -61,14 +54,10 @@ export function wrapIdOfStyleChange(change: Pick<ElementChangeRecord, "cid" | "s
 export interface WrapperDeclaration {
   property: string;
   value: string;
-  /** What a bare wrapper paints before this declaration. */
   oldRawValue: string;
 }
 
-/**
- * A style record for a wrapper that is created in the same commit, so it is keyed exactly as a later edit from the
- * panel would be and the two merge.
- */
+/** A style record for a wrapper created in the same commit, keyed so a later panel edit merges with it. */
 export function wrapperStyleRecord(wrapId: string, declaration: WrapperDeclaration): ElementChangeRecord {
   return {
     cid: WRAPPER_CID,
@@ -89,12 +78,10 @@ export function wrapperStyleRecord(wrapId: string, declaration: WrapperDeclarati
   };
 }
 
-/** A wrapper is a plain `div` with no copy of its own; its children are described by the wrap. */
 export function wrapperEvidence(): NonNullable<ElementChangeRecord["runtimeEvidence"]> {
   return { reason: "runtime-created", tagName: "div", text: null, props: null, ariaLabel: null, domPath: null, elementId: null };
 }
 
-/** Every element a structural change addresses. */
 export function structuralRefs(change: StructuralChange): RenderedInstanceRef[] {
   switch (change.kind) {
     case "delete": return [change.target];
@@ -116,10 +103,6 @@ export function referencesWrapper(change: StructuralChange, wrapIds: ReadonlySet
   });
 }
 
-/**
- * Removes wraps together with everything that only exists because of them: their wrappers' styles, changes that
- * address a removed wrapper, and wraps nested inside one.
- */
 export function withoutWraps(contents: DraftContents, wrapIds: ReadonlySet<string>): DraftContents {
   const removed = new Set(wrapIds);
   let structuralChanges = [...contents.structuralChanges];

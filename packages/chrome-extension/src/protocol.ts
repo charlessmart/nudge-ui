@@ -1,28 +1,18 @@
-/** Set in the page's main world before the inspector bundle runs. */
 export const BOOT_GLOBAL = "__NUDGE_UI_EXTENSION__";
 export const PAGE_INSPECTOR_GLOBAL = "__NUDGE_UI_PAGE_INSPECTOR__";
-/** nudge-ui's mount; its shadow root holds the panel and the inspector's popups. */
 export const INSPECTOR_ROOT_ID = "nudge-ui-root";
-/** Read by nudge-ui when its bundle evaluates; see `customCursors.ts`. */
 export const CURSOR_IMAGE_BASE_GLOBAL = "__NUDGE_UI_CURSOR_IMAGE_BASE__";
 export const CURSOR_IMAGE_DIRECTORY = "cursors/";
-/** Dispatched on `document` by the main world; the isolated-world bridge persists it. */
 export const STORAGE_WRITE_EVENT = "nudge-ui:storage-write";
 export const STORAGE_READ_EVENT = "nudge-ui:storage-read";
 export const STORAGE_READ_RESPONSE_EVENT = "nudge-ui:storage-read-response";
-/** Dispatched on `document` by the main world with a request ID; the isolated-world bridge answers with the installed font families. */
 export const FONT_LIST_REQUEST_EVENT = "nudge-ui:font-list-request";
 export const FONT_LIST_RESPONSE_EVENT = "nudge-ui:font-list-response";
-/** Sent from the isolated-world bridge to the service worker, the only context that can call `chrome.fontSettings`. */
 export const FONT_LIST_MESSAGE = "nudge-ui:font-list";
-/** Dispatched on `document` by the main world with a request ID; the isolated-world bridge answers with a picture of the visible tab. */
 export const TAB_CAPTURE_REQUEST_EVENT = "nudge-ui:tab-capture-request";
 export const TAB_CAPTURE_RESPONSE_EVENT = "nudge-ui:tab-capture-response";
-/** Sent from the isolated-world bridge to the service worker, the only context that can call `chrome.tabs.captureVisibleTab`. */
 export const TAB_CAPTURE_MESSAGE = "nudge-ui:tab-capture";
-/** Dispatched on `document` by the main world with the side the panel was dropped on; the isolated-world bridge saves it. */
 export const PANEL_SIDE_WRITE_EVENT = "nudge-ui:panel-side-write";
-/** One preference for every site, so the panel opens where the user last left it. */
 export const PANEL_SIDE_KEY = "panel-side";
 
 export type PanelSide = "left" | "right";
@@ -31,13 +21,9 @@ export function parsePanelSide(value: unknown): PanelSide | null {
   return value === "left" || value === "right" ? value : null;
 }
 
-/** Published for one injection into the top frame; the bundle consumes it, so a later injection only toggles the running inspector. */
 export interface ExtensionBoot {
-  /** Inspector storage for this origin, keyed without the site prefix. */
   storage: Record<string, string>;
-  /** Whether the user has asked for the system font list on this origin. */
   systemFontsAllowed?: boolean;
-  /** The screen edge the panel docks to; right when never moved. */
   panelSide?: PanelSide;
 }
 
@@ -52,23 +38,21 @@ export interface StorageReadResponse {
   error?: string;
 }
 
-/** Scopes every stored key to the page origin that wrote it. */
 export function siteKeyPrefix(origin: string): string {
   return `site:${origin}|`;
 }
 
-/** Consent for the font list lives apart from `site:` keys, which the page can write through the bridge; only the service worker writes this one. */
+/** Font consent is a separate key because the page can write `site:` keys through the bridge. */
 export function systemFontsKey(origin: string): string {
   return `system-fonts:${origin}`;
 }
 
-/** `asked` is true when the bridge saw a trusted click or Enter on the "Show system fonts" row, which records the user's consent for the sender's origin. */
+/** True when the bridge saw a trusted click or Enter on the "Show system fonts" row, recording consent for that origin. */
 export interface FontListMessage {
   type: typeof FONT_LIST_MESSAGE;
   asked: boolean;
 }
 
-/** The service worker's reply to `FONT_LIST_MESSAGE`. */
 export type FontListResult = { families: string[] } | { error: string };
 
 export interface FontListResponse {
@@ -81,7 +65,6 @@ export interface TabCaptureMessage {
   type: typeof TAB_CAPTURE_MESSAGE;
 }
 
-/** The service worker's reply to `TAB_CAPTURE_MESSAGE`: the visible tab as a PNG data URL. */
 export type TabCaptureResult = { dataUrl: string } | { error: string };
 
 export interface TabCaptureResponse {

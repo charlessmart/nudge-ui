@@ -57,7 +57,6 @@ const rendererDocumentProjectionAdapter: DocumentProjectionAdapter<SerializedMan
   },
 };
 
-/** Applies a plan to this renderer's document. Message handling adds revision checks and reports around it. */
 export function applyRendererProjection(plan: DraftProjectionPlan<SerializedManagedStyles>): void {
   applyDraftProjection(rendererDocumentProjectionAdapter, plan);
 }

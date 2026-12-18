@@ -1,7 +1,5 @@
-/** Scales the browser's wheel delta so a scroll pans the canvas further than the page would move. */
 export const PAN_WHEEL_SPEED = 1.5;
 
-/** deltaMode 1 is lines (16px) and 2 is pages, so both need converting to pixels. */
 export function wheelPanDelta(
   event: Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode" | "shiftKey">,
   viewport: { width: number; height: number },

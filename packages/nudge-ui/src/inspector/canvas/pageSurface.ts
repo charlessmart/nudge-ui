@@ -3,7 +3,6 @@ import type { CanvasFrame } from "./canvasFrame.ts";
 
 let pageSurface = false;
 
-/** Runs renderer and controller in the inspected window so no iframe or framing permission is needed. */
 export function enablePageSurface(): void {
   pageSurface = true;
 }

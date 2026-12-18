@@ -1,10 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-/**
- * Which cards have a subtree pulled apart. Explode view runs inside each renderer and reports its own phase, so this
- * is per card: one frame putting its subtree back must not show the controller's flat element chrome over another
- * frame that is still apart.
- */
+/** Explode phase is tracked per card so one frame collapsing never shows controller chrome over another frame still apart. */
 let explodedCards: ReadonlySet<string> = new Set();
 const listeners = new Set<() => void>();
 
@@ -26,7 +22,6 @@ export function setFrameExploded(cardId: string, exploded: boolean): void {
   notify();
 }
 
-/** Clears every card, for when the view itself is put away or the renderer reports a whole new document. */
 export function clearFramesExploded(): void {
   if (explodedCards.size === 0) return;
   explodedCards = new Set();
@@ -37,7 +32,6 @@ export function isFrameExploded(cardId: string | null): boolean {
   return cardId !== null && explodedCards.has(cardId);
 }
 
-/** True while the card owning the current selection is holding a subtree apart. */
 export function useFrameExploded(cardId: string | null): boolean {
   return useSyncExternalStore(subscribe, () => isFrameExploded(cardId), () => isFrameExploded(cardId));
 }

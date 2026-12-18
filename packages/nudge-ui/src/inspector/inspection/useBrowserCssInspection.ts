@@ -75,7 +75,7 @@ function inspectView(
   includeDocumentTokens: boolean,
 ): ScopedInspectionView {
   const result = session.refresh?.(selected.map((element) => element.domElement), state);
-  // Fields show what the draft asks for; the page is the fallback for everything it does not record. Peeking at the original shows the page alone.
+  // Fields show draft values, falling back to the page; peeking at the original shows the page alone.
   const changes: readonly ChangeRecord[] = isOriginalPreviewActive() ? [] : getActiveDraftChanges().changes;
   const elements = (result?.elements ?? selected.map((element) =>
     session.inspect(element.domElement, { state, cascade: "authored" })))
@@ -97,7 +97,6 @@ function inspectView(
   };
 }
 
-/** Sole owner of subscription and scheduling policy; callers only project the returned snapshots. */
 export function useBrowserCssInspection(
   selected: SelectedElement | readonly SelectedElement[] | null,
   state: InteractionState = "base",
@@ -197,7 +196,6 @@ export function useBrowserCssInspection(
   useEffect(() => subscribeActiveDraftChanges(scheduleRevisionInspection), []);
   useEffect(() => subscribeOriginalPreview(scheduleRevisionInspection), []);
 
-  // Warm during idle so the first selection does not pay the stylesheet walk; the walk is idempotent per stylesheet revision.
   const prewarmedSessionRef = useRef<BrowserCssInspection | null>(null);
   useEffect(() => {
     if (prewarmedSessionRef.current === session) return;

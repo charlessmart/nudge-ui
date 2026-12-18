@@ -22,12 +22,10 @@ import { useLibraryVisibility } from "./libraryVisibilityClient.ts";
 import libraryStyles from "./ComponentLibraryPanel.css?inline";
 
 const AUTO_EXPAND_LIMIT = 40;
-// Top-level folders open unless they are vast, so their subfolders are visible on first look.
 const TOP_LEVEL_EXPAND_LIMIT = 500;
 const SEARCH_LIMIT = 200;
 const HIDDEN_FOLDER_ID = "hidden:";
 
-/** The navigator's Components view: every discovered component; choosing one opens its sheet beside the app frames. */
 export function ComponentLibraryPanel(): ReactElement {
   const config = useNudgeUiRuntimeConfig();
   const cards = useCanvasCards();
@@ -35,7 +33,6 @@ export function ComponentLibraryPanel(): ReactElement {
   const [query, setQuery] = useState("");
   const [toggledFolders, setToggledFolders] = useState<ReadonlySet<string>>(() => new Set());
   const searching = query.trim() !== "";
-  // Searching by name is deliberate, so a provider the user types for is found among its folder's matches.
   const { file: visibility, error: visibilityError, setVisibility } = useLibraryVisibility();
   const groups = useMemo(
     () => groupLibraryComponents(config.componentContracts, { query, includeWrappers: searching, visibility }),
@@ -51,7 +48,6 @@ export function ComponentLibraryPanel(): ReactElement {
   const activeComponentId = selectedCard?.content.kind === "component" ? selectedCard.content.componentId : null;
   const sheetIds = new Map(getComponentSheetCards().map((card) => [card.content.kind === "component" ? card.content.componentId : "", card.id]));
   const matches = searching ? groups.flatMap((group) => group.components).sort((left, right) => left.name.localeCompare(right.name)) : [];
-  // Small folders start open; large ones (copied prototypes, icon sets) and the Hidden folder start closed so the list stays scannable.
   const isExpanded = (folder: LibraryFolder, depth: number): boolean =>
     (!/^(?:package|page|hidden):/.test(folder.id) && folder.count <= (depth === 0 ? TOP_LEVEL_EXPAND_LIMIT : AUTO_EXPAND_LIMIT))
       !== toggledFolders.has(folder.id);
@@ -69,7 +65,6 @@ export function ComponentLibraryPanel(): ReactElement {
       openComponentSheet(contract);
     };
     const openOnCanvas = (): void => {
-      // Placed as its own frame and framed by the camera, whichever view the person was in.
       setCanvasPresentation("canvas");
       open();
     };

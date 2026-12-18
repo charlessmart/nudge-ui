@@ -30,7 +30,6 @@ const KIND_ICONS: Record<LayerKind, typeof IconSquare> = {
   box: IconSquare,
 };
 
-/** Indent per tree level. */
 export const LAYER_INDENT = 16;
 
 export function LayerIcon({ element }: { readonly element: Element }): ReactElement {
@@ -42,23 +41,24 @@ export function LayerIcon({ element }: { readonly element: Element }): ReactElem
 export interface LayerRowProps {
   readonly element: HTMLElement;
   readonly depth: number;
-  /** The primary layer in the selection. */
   readonly current?: boolean;
-  /** Whether the layer is part of the selection, including a multi-layer group. */
   readonly selected?: boolean;
-  /** Omitted when the layer has no children to show. */
   readonly expanded?: boolean;
   readonly onToggle?: () => void;
+  readonly onHover?: (element: HTMLElement | null) => void;
   readonly onSelect: (event: MouseEvent<HTMLButtonElement>) => void;
-  /** Prefix for `data-test` hooks, so each tree keeps its own. */
   readonly testPrefix: string;
 }
 
-/** One layer: a disclosure chevron, an icon for what it is, and its tag, id and classes. */
-export function LayerRow({ element, depth, current = false, selected = current, expanded, onToggle, onSelect, testPrefix }: LayerRowProps): ReactElement {
+export function LayerRow({ element, depth, current = false, selected = current, expanded, onToggle, onHover, onSelect, testPrefix }: LayerRowProps): ReactElement {
   const label = describeNode(element);
   return (
-    <div className="layer-row" data-test={`${testPrefix}-row`}>
+    <div
+      className="layer-row"
+      data-test={`${testPrefix}-row`}
+      onMouseEnter={() => onHover?.(element)}
+      onMouseLeave={() => onHover?.(null)}
+    >
       {expanded !== undefined && onToggle ? (
         <button
           type="button"

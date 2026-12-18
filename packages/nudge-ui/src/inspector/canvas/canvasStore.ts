@@ -42,7 +42,6 @@ export interface CanvasCard extends FrameGeometry {
   id: string;
   content: FrameContent;
   entrance?: "linked" | "iteration";
-  /** Directly placed iterations skip entrance animation, including on redo. */
   animateEntrance?: boolean;
   title: string | null;
 }
@@ -72,7 +71,6 @@ function subscribe(cb: () => void): () => void {
   };
 }
 
-/** Outside React: called after any frame, selection or focus change. */
 export function subscribeCanvasCards(cb: () => void): () => void {
   return subscribe(cb);
 }
@@ -97,12 +95,10 @@ function notify(): void {
   listeners.forEach((l) => l());
 }
 
-/** Focus shows one frame across the board, so a frame created there opens snapped to the board's sides and follows it as panels open and close. */
 function openingWidth(width: number): number {
   return getCanvasPresentation() === "focus" ? Math.max(200, visibleViewport().width) : width;
 }
 
-/** Adds one card to the end of the row. */
 export function addCanvasCard(url: string, title?: string, { undoable = true }: { undoable?: boolean } = {}): CanvasCard {
   const before = cards;
   const lastSize = lastUsedCardSize ?? defaultViewportSize();
@@ -126,12 +122,10 @@ export function addCanvasCard(url: string, title?: string, { undoable = true }: 
 
 let activateHistoryCard: (cardId: string) => void = () => undefined;
 
-/** Connects canvas replay to the draft controller without coupling the stores. */
 export function setCanvasHistoryActivator(activate: (cardId: string) => void): void {
   activateHistoryCard = activate;
 }
 
-/** Selects a card and fits the camera to it, as choosing a page in the navigator does on the Canvas. */
 export function revealCanvasCard(cardId: string): void {
   selectCard(cardId);
   const bounds = selectedBounds([cardId]);
@@ -145,7 +139,6 @@ function recordCreation(before: readonly CanvasCard[], created: readonly CanvasC
   const shifts = layoutShifts(before, cards);
   const restore = (redo: boolean) => {
     if (!redo) {
-      // Direct creation drags finish placement after recording, so redo must recover the dropped geometry and title.
       for (const [index, recorded] of after.entries()) {
         const current = createdIds.has(recorded.id) && cards.find((card) => card.id === recorded.id);
         if (current) after[index] = { ...current };
@@ -179,7 +172,6 @@ function selectFallbackAfterRemoval(removedIds: ReadonlySet<string>): void {
   if (removedIds.has(focusedCardId ?? "")) focusedCardId = fallbackId;
 }
 
-/** Reports removed iteration content; the drafts/artifacts owner decides what to release. */
 function releaseUnusedIteration(card: CanvasCard, remaining: readonly CanvasCard[] = cards): void {
   if (!iterationId(card.content)) return;
   frameLifecycle().release(card.content, remaining.map((candidate) => candidate.content));
@@ -218,7 +210,6 @@ export function removeCanvasCard(id: string, { undoable = false }: { undoable?: 
   if (!undoable) releaseUnusedIteration(removed);
 }
 
-/** Opens one editor target without replacing restored cards or their dimensions. */
 export function activateIframeWorkspace(
   url: string,
   viewport: { width: number; height: number },
@@ -277,7 +268,6 @@ export function activateIframeWorkspace(
   }
 
   if (cards.length === 0) {
-    // Focus opens full width with no inset, so the frame counts as snapped to the board and follows it as panels open and close.
     const width = Math.max(200, options.fillBoardWidth ? viewport.width : viewport.width - PRIMARY_CARD_INSET * 2);
     const height = Math.max(150, viewport.height - PRIMARY_CARD_INSET * 2);
     const card: CanvasCard = {
@@ -309,7 +299,6 @@ export const COMPONENT_SHEET_SIZE = { width: 1100, height: 800 } as const;
 
 let boardViewport: (() => { width: number; height: number } | null) | null = null;
 
-/** The workspace reports its board size, which excludes the side panels, so camera fits use the visible area. */
 export function setBoardViewportProvider(provider: (() => { width: number; height: number } | null) | null): void {
   boardViewport = provider;
 }
@@ -318,19 +307,16 @@ function visibleViewport(): { width: number; height: number } {
   return boardViewport?.() ?? windowViewport();
 }
 
-/** The board's visible size, for work that favours frames on screen, such as capturing flow snapshots. */
 export function getVisibleBoardViewport(): { width: number; height: number } {
   return visibleViewport();
 }
 
-/** Reveals the sheet frame for a component beside the application frame it was opened from, creating it on first use. Focus view shows the sheet in place; canvas view fits the camera to it. */
 export function openComponentSheet(contract: { componentId: string; name: string }): CanvasCard {
   const previous = cards.find((card) => card.id === (selectedCardId ?? focusedCardId));
   const companion = previous?.content.kind === "route" ? previous : cards.find((card) => card.content.kind === "route");
   const existing = cards.find((card) => card.content.kind === "component" && card.content.componentId === contract.componentId);
   let card = existing;
   if (!card && getCanvasPresentation() === "focus") {
-    // Focus view shows one frame, so browsing components routes a sheet already open to the next one instead of adding a frame per component.
     const sheet = previous?.content.kind === "component" ? previous : cards.find((candidate) => candidate.content.kind === "component");
     if (sheet) {
       card = { ...sheet, title: contract.name, content: { kind: "component", componentId: contract.componentId, name: contract.name } };
@@ -339,14 +325,12 @@ export function openComponentSheet(contract: { componentId: string; name: string
     }
   }
   if (card && card.height < COMPONENT_SHEET_SIZE.height) {
-    // Sheets created beside a very short app frame would otherwise stay too short to show the grid.
     const grown = { ...card, height: COMPONENT_SHEET_SIZE.height };
     cards = cards.map((candidate) => candidate.id === grown.id ? grown : candidate);
     card = grown;
   }
   if (!card) {
     const before = cards;
-    // Matches the app frame beside it, but never so short that the variant grid is cut off.
     const height = Math.max(companion?.height ?? 0, COMPONENT_SHEET_SIZE.height);
     const leftmost = cards.length ? Math.min(...cards.map((candidate) => candidate.x)) : 0;
     const width = openingWidth(COMPONENT_SHEET_SIZE.width);
@@ -371,7 +355,6 @@ export function openComponentSheet(contract: { componentId: string; name: string
   return card;
 }
 
-/** Cards currently showing a component sheet. */
 export function getComponentSheetCards(): readonly CanvasCard[] {
   return cards.filter((card) => card.content.kind === "component");
 }
@@ -381,14 +364,7 @@ export function updateCardTitle(id: string, title: string): void {
   notify();
 }
 
-/**
- * Records where a route frame now is. `editUrl` names the page whose draft it keeps editing after a same-document
- * navigation, and null returns it to its own URL's draft. Omitted, as for a newly loaded document, the frame keeps
- * that page only when it reloaded the URL it was already showing (ADR-0055).
- */
 export function updateCardUrl(id: string, url: string, editUrl?: string | null): void {
-  // The frame now reports where it is, so the URL it was last sent to is spent: navigating there again reloads it.
-  // A flow frame keeps its route, so a reload starts the recipe over instead of opening where its steps ended.
   cards = cards.map((c) => {
     if (c.id !== id || c.content.kind !== "route") return c;
     if (c.content.flowState) return { ...c, content: { kind: "route", url: flowRouteUrl(c.content.flowState), flowState: c.content.flowState } };
@@ -398,13 +374,11 @@ export function updateCardUrl(id: string, url: string, editUrl?: string | null):
   notify();
 }
 
-/** A reload of the URL a frame showed keeps the page it was editing; any other document starts on its own page. */
 function retainedEditUrl(content: FrameContent & { kind: "route" }, url: string): string | undefined {
   if (!content.editUrl) return undefined;
   return applicationTarget(content.url).route === applicationTarget(url).route ? content.editUrl : undefined;
 }
 
-/** Navigates a live card to a new same-origin route. */
 export function navigateCard(id: string, url: string): void {
   cards = cards.map((c) => c.id === id && c.content.kind === "route"
     ? { ...c, title: null, content: { kind: "route", url, navigationUrl: url, ...(c.content.flowState ? { flowState: c.content.flowState } : {}) } }
@@ -420,7 +394,6 @@ export function duplicateCard(sourceId: string): CanvasCard | null {
   const size = { width: openingWidth(lastSize.width), height: lastSize.height };
   const card: CanvasCard = {
     id: `card-${++cardIdCounter}`,
-    // A linked breakpoint edits whatever page its source edits.
     content: { kind: "route", url: source.content.url, ...(source.content.editUrl ? { editUrl: source.content.editUrl } : {}) },
     entrance: "linked",
     title: source.title,
@@ -456,7 +429,6 @@ function artifactCard(artifact: HtmlArtifactMetadata, position: { x: number; y: 
   };
 }
 
-/** Adds an existing HTML iteration as its own card, or returns the frame already showing it. */
 export function addCanvasArtifact(artifact: HtmlArtifactMetadata): CanvasCard {
   const existing = findCardByArtifactId(artifact.id);
   if (existing) return existing;
@@ -469,16 +441,9 @@ export function addCanvasArtifact(artifact: HtmlArtifactMetadata): CanvasCard {
   return card;
 }
 
-/** How long frames that arrive one after another keep joining the same row. */
 const ARRIVAL_ROW_MS = 120_000;
 let arrivalRow: { readonly cardId: string; readonly at: number } | null = null;
 
-/**
- * Places artifacts that appeared in `.nudge/artifacts` without the person adding them, as one undo step. They line up
- * in a row below the board, and arrivals within a couple of minutes of each other extend that row, so an agent's
- * variants of one page sit side by side however it writes them. Selection is left alone; on the Canvas the camera
- * moves to show the row.
- */
 export function placeArrivedArtifacts(artifacts: readonly HtmlArtifactMetadata[]): CanvasCard[] {
   const placing = artifacts.filter((artifact) => !findCardByArtifactId(artifact.id));
   if (placing.length === 0) return [];
@@ -544,7 +509,6 @@ export function fitAllCards(viewport?: { width: number; height: number }): void 
   placeBoardCamera(fitCamera(bounds, viewport ?? windowViewport(), FIT_ALL_PADDING) ?? DEFAULT_CAMERA);
 }
 
-/** Centers the cards without changing the current zoom. */
 export function focusCanvasCards(
   cardIds: readonly string[],
   viewport?: { width: number; height: number },
@@ -619,7 +583,6 @@ function cardGeometry(id: string): FrameGeometry | null {
   return card ? { x: card.x, y: card.y, width: card.width, height: card.height } : null;
 }
 
-/** The returned commit records the whole gesture as one undo step; programmatic placement stays out of history. */
 export function beginCardGeometryChange(id: string): () => void {
   const before = cardGeometry(id);
   let committed = false;
@@ -684,12 +647,10 @@ export function useCanvasCards(): CanvasCard[] {
   return useSyncExternalStore(subscribe, getCards, getCards);
 }
 
-/** Subscribers re-render when the frame count changes, not when any frame moves. */
 export function useCanvasCardCount(): number {
   return useSyncExternalStore(subscribe, () => cards.length, () => cards.length);
 }
 
-/** Subscribers re-render when this frame's label changes, not when any frame moves. */
 export function useCanvasCardLabel(card: CanvasCard): string {
   const label = (): string => getCanvasCardLabel(card);
   return useSyncExternalStore(subscribe, label, label);
@@ -755,11 +716,9 @@ function flowStateCard(flow: FlowDefinition, state: FlowState, x: number, y: num
   };
 }
 
-/** How long a newly opened flow's frames count as entering: long enough for the last column's staggered slide to finish. */
 const FLOW_ENTRANCE_MS = 1600;
 const enteringCards = new Map<string, { column: number; until: number }>();
 
-/** The column a frame slides in with while its flow is just opening, so frames enter left to right; undefined once it has settled. */
 export function getCardEntrance(cardId: string): number | undefined {
   const entrance = enteringCards.get(cardId);
   if (!entrance) return undefined;
@@ -768,7 +727,6 @@ export function getCardEntrance(cardId: string): number | undefined {
   return undefined;
 }
 
-/** Lays a flow out below everything on the board as one undo step, or reveals it if it is already open. */
 export function openFlowCards(flow: FlowDefinition, focusStateId?: string): void {
   setCanvasPresentation("canvas");
   let opened = getFlowCards(flow.id);
@@ -795,7 +753,6 @@ export function openFlowCards(flow: FlowDefinition, focusStateId?: string): void
     recordCreation(before, created);
     opened = created;
   }
-  // Opening the flow itself shows all of it with its first screen selected; a state chosen from the list lands on that state.
   const stateCard = (stateId: string | undefined) => opened.find((card) => flowStateOf(card.content)?.stateId === stateId);
   const focus = stateCard(focusStateId);
   const target = focus ?? stateCard(flow.states[0]?.id) ?? opened[0];
@@ -812,10 +769,8 @@ export function openFlowCards(flow: FlowDefinition, focusStateId?: string): void
   if (bounds) placeBoardCamera(fitFlowCamera(bounds, visibleViewport()) ?? getBoardCamera());
 }
 
-/** Screen room the flow title takes above its frames (see `.flow-board__title`); the title keeps its size at any zoom. */
 const FLOW_TITLE_ROOM = 104;
 
-/** Fits a whole flow below its title. A flow too big to fit at the furthest zoom keeps its first screen's corner in view rather than its middle. */
 function fitFlowCamera(bounds: Bounds, viewport: { width: number; height: number }): CanvasCamera | null {
   const fit = fitCamera(bounds, { width: viewport.width, height: viewport.height - FLOW_TITLE_ROOM }, FIT_ALL_PADDING);
   if (!fit) return null;
@@ -829,7 +784,6 @@ function fitFlowCamera(bounds: Bounds, viewport: { width: number; height: number
   };
 }
 
-/** Takes a flow's frames off the board. Undo brings each one back. */
 export function closeFlowCards(flowId: string): void {
   batchCanvasChanges(() => {
     for (const card of getFlowCards(flowId)) {
@@ -838,7 +792,6 @@ export function closeFlowCards(flowId: string): void {
   });
 }
 
-/** Applies an edited flow file to its open frames, keeping where the user put them. */
 export function syncFlowCards(flows: readonly FlowDefinition[]): void {
   batchCanvasChanges(() => {
     for (const flow of flows) {

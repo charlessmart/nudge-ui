@@ -15,7 +15,6 @@ export interface Bounds {
   readonly maxY: number;
 }
 
-/** Where a new card or iteration is placed on the board. */
 export interface CardPosition {
   readonly x: number;
   readonly y: number;
@@ -110,7 +109,6 @@ export function layoutShifts(before: readonly LayoutCard[], after: readonly Layo
   });
 }
 
-/** Replays recorded shifts as deltas, so frames moved since the creation keep their later moves. */
 export function applyLayoutShifts<T extends LayoutCard>(cards: readonly T[], shifts: readonly LayoutShift[], forward: boolean): T[] {
   const byId = new Map(shifts.map((shift) => [shift.id, shift]));
   return cards.map((card) => {

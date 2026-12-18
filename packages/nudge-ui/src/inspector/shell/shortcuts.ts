@@ -18,11 +18,7 @@ export function isEditableEvent(event: KeyboardEvent): boolean {
 
 const TYPING_EVENTS = ["keydown", "keypress", "keyup"] as const;
 
-/**
- * Keeps keys typed into the inspector's own fields from reaching the page's shortcuts. Past the shadow root an event is
- * retargeted to the host element, so a site's hotkeys (GitHub's `s` for search) can't tell the user is typing.
- * Capture-phase listeners above, including the inspector's own, still see every key.
- */
+/** Stop inspector-field keys from reaching page shortcuts through shadow retargeting; capture listeners above still see every key. */
 export function isolateTypingKeys(root: ShadowRoot): () => void {
   const stop = (event: Event): void => {
     if (event.composedPath().some(isEditableTarget)) event.stopPropagation();
@@ -67,7 +63,6 @@ export function isOriginalPreviewShortcut(event: KeyboardEvent): boolean {
   return !isEditableEvent(event);
 }
 
-/** Shift+A, the key design tools use to add auto layout. */
 export function isWrapShortcut(event: KeyboardEvent): boolean {
   if (event.repeat || !event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return false;
   return event.code === "KeyA" && !isEditableEvent(event);

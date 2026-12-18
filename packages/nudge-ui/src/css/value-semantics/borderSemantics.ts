@@ -9,7 +9,6 @@ export const BORDER_STYLES = new Set(["none", "hidden", "dotted", "dashed", "sol
 export const BORDER_WIDTHS = new Set(["thin", "medium", "thick"]);
 export const COLOR_KEYWORDS = new Set(["transparent", "currentcolor", "black", "silver", "gray", "white", "maroon", "red", "purple", "fuchsia", "green", "lime", "olive", "yellow", "navy", "blue", "teal", "aqua", "orange"]);
 export const BORDER_CSS_WIDE = new Set(["inherit", "initial", "unset", "revert", "revert-layer"]);
-/** CSS initial values for omitted `border` / `border-*` shorthand components. */
 export const BORDER_INITIAL = { width: "medium", style: "none", color: "currentcolor" } as const;
 
 export interface BorderComponents {
@@ -21,13 +20,11 @@ export interface BorderComponents {
   colorResult: TokenValueInterpretation;
 }
 
-/** Conservative decomposition; null when the value cannot be split faithfully. */
 export function parseBorderComponents(value: string, tokenContext: TokenInterpretationContext): BorderComponents | null {
   const trimmed = value.trim();
   if (!trimmed || BORDER_CSS_WIDE.has(trimmed.toLowerCase())) return null;
 
   const parts = splitTopLevelWhitespace(trimmed);
-  // One to three components in any order; more is multi-value / junk.
   if (parts.length === 0 || parts.length > 3) return null;
 
   let width = "";
@@ -42,7 +39,6 @@ export function parseBorderComponents(value: string, tokenContext: TokenInterpre
     return result;
   };
   for (const part of parts) {
-    // Reject image layers and non-token slash forms (e.g. `red / 10%`).
     if (/^(?:url|image|cross-fade|element|image-set|linear-gradient|radial-gradient|conic-gradient|repeating-linear-gradient|repeating-radial-gradient|repeating-conic-gradient)\(/i.test(part)) {
       return null;
     }

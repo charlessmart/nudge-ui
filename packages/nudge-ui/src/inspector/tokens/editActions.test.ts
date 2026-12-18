@@ -23,7 +23,6 @@ import { unlinkElement } from "../selection/editScope.ts";
 import { resetRenderedInstanceState } from "../projection/renderedInstance.ts";
 import { PAGE_TARGET_CID } from "../selection/pageTarget.ts";
 
-/** The CSS the active draft previews in a frame. */
 function getManagedSheetText(): string {
   return rulesToCssText(pendingRulesForSheetText());
 }
@@ -239,7 +238,6 @@ describe("detachToken", () => {
     resetPendingRules();
     document.body.innerHTML = "";
     style = document.createElement("style");
-    // The token's own value is what the page paints, as it is for any detach.
     style.textContent = "button { padding-top: 8px; }";
     document.head.appendChild(style);
   });
@@ -373,7 +371,6 @@ describe("runtime HTML evidence", () => {
   });
 
   it("uses unannotated-source evidence when authored markup has no usable data-src", () => {
-    // Degraded Astro identity: no source annotation, so prompts must treat the location as unknown.
     const heading = document.createElement("h1");
     heading.setAttribute("data-cid", "astro:H1");
     heading.textContent = "About the studio";

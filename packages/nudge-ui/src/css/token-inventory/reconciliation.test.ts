@@ -80,7 +80,6 @@ describe("token inventory authored/transformed reconciliation", () => {
 
     const snapshot = inventory.snapshot();
     const row = snapshot.definitions.find((definition) => definition.cssName === "--from-package")!;
-    // No authored counterpart exists, so nothing is labelled generated.
     expect(row.origin).toBe("package");
     expect(row.editable).toBe(false);
     expect(row.declarations[0]!.value).toBe("2px");
@@ -128,7 +127,6 @@ describe("token inventory authored/transformed reconciliation", () => {
     inventory.apply(artifact({
       id: "s.css",
       stage: "transformed",
-      // Same line position as the authored observation.
       content: ":root { --x: 2px; }",
     }));
     const transformedId = inventory.snapshot().definitions[0]!.declarations[0]!.id;
@@ -170,7 +168,6 @@ describe("token inventory authored/transformed reconciliation", () => {
       code: "transform-observation-failed",
       artifact: "s.css",
     })]);
-    // The browser-relevant facts fall back to the last valid authored row.
     const x = failed.definitions.find((definition) => definition.cssName === "--x")!;
     expect(x.declarations[0]!.value).toBe("1px");
     expect(failed.generation).not.toBe(before);
@@ -196,7 +193,6 @@ describe("token inventory authored/transformed reconciliation", () => {
     const recovered = inventory.snapshot();
     expect(recovered.diagnostics).toEqual([]);
     expect(recovered.definitions[0]!.declarations[0]!.value).toBe("2px");
-    // Observable facts match the pre-failure state, so recovery does not double-bump the generation.
     expect(recovered.generation).toBe(healthy);
   });
 

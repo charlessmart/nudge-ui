@@ -120,8 +120,7 @@ function useInView(
       if (sticky && !inView) return;
       setIsInView(inView);
       if (sticky && inView) observer.disconnect();
-    // The page's own viewport, not the top-level one: when Nudge shows the page in an iframe, the implicit root
-    // would be the editor's viewport, the frame would clip every entry, and rootMargin would never apply.
+    // Root on the page's own document: in Nudge's iframe the implicit root would be the editor's viewport.
     }, { root: document, rootMargin, threshold: [0, intersectionThreshold] });
 
     observer.observe(element);
@@ -131,7 +130,6 @@ function useInView(
   return isInView;
 }
 
-/** The captured Nudge demo in a browser frame. It loads as it nears the viewport and plays while mostly in view. */
 function DemoWindow(): ReactNode {
   const ref = useRef<HTMLDivElement>(null);
   const load = useInView(ref, 0, { rootMargin: "320px 0px", sticky: true });
@@ -251,7 +249,6 @@ const sections = [
 
 type SectionId = (typeof sections)[number]["id"];
 
-/** The section nearest the top third of the viewport, for the rail's current link. */
 function useCurrentSection(): SectionId {
   const [current, setCurrent] = useState<SectionId>("top");
 
@@ -319,7 +316,6 @@ function Rail(): ReactNode {
     document.body.style.overflow = "hidden";
     document.addEventListener("keydown", onKeyDown);
 
-    // The sheet is a small-screen treatment; close it if the viewport grows past the mobile breakpoint.
     const mobile = window.matchMedia("(max-width: 860px)");
     const onBreakpointChange = (event: MediaQueryListEvent) => {
       if (!event.matches) setMenuOpen(false);
@@ -385,11 +381,7 @@ function Rail(): ReactNode {
   );
 }
 
-/**
- * A hand-drawn arrow that curls back toward the button it annotates. The artwork is drawn pointing up (head top left,
- * tail bottom right), so it is turned a quarter left inside a 36 × 17 box to point at the button; CSS flips it
- * vertically so it curls up from below the note.
- */
+/** Arrow art drawn pointing up, turned a quarter left to point at the button; CSS flips it vertically. */
 function ScribbleArrow(): ReactNode {
   return (
     <svg className="lp-scribble-arrow" viewBox="0 0 36 17" fill="none" aria-hidden="true">

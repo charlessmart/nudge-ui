@@ -30,12 +30,10 @@ function rec(
   };
 }
 
-/** A structural reference: an element's source site plus the rendered evidence that finds it. */
 function site(cid: string, src: string, text: string | null, occurrence = 0, props: string | null = null) {
   return { sourceSite: { cid, src }, locator: { kind: "evidence" as const, occurrence, props, text } };
 }
 
-/** A literal text edit on the element authored at `src` (`file:line:column`). */
 function textChange(id: string, cid: string, src: string, before: string, after: string): TextContentChangeRecord {
   const [file = "", line, column] = src.split(":");
   return {
@@ -47,7 +45,6 @@ function textChange(id: string, cid: string, src: string, before: string, after:
   };
 }
 
-/** Mirrors the Astro host Adapter's declared runtime policy (astroRuntimeConfig.ts). */
 function configureAstroHost(): void {
   configureNudgeUiRuntime({
     projectId: "prompt-fixture",
@@ -382,7 +379,6 @@ describe("generatePrompt", () => {
   });
 
   it("keeps authored columns for JSX sources under hosts that declare no policy", () => {
-    // Vite and Next capture data-src before React's transform, so JSX columns stay exact.
     const out = generatePrompt([rec({
       cid: "Counter",
       file: "src/components/Counter.tsx",
@@ -437,7 +433,6 @@ describe("generatePrompt", () => {
     expect(out).toContain("in src/pages/about.astro:12:7");
     expect(out).not.toContain("data-cid");
 
-    // The host-declared policy decides precision, not the document's framework hint.
     const otherFrameworkOut = generatePrompt([change], {
       framework: "React",
       stylingSystem: "CSS custom properties",
@@ -447,7 +442,6 @@ describe("generatePrompt", () => {
 
   it("renders React island JSX elements at line precision inside an Astro document", () => {
     configureAstroHost();
-    // Astro island internals are line-precision origins; the document hint must not upgrade them.
     const out = generatePrompt([rec({
       cid: "Counter",
       file: "src/components/Counter.tsx",
@@ -468,7 +462,6 @@ describe("generatePrompt", () => {
 
   it("keeps exact coordinates for author-supplied cids on authored static sources", () => {
     configureAstroHost();
-    // Precision follows the source file, not the cid: author-written cids keep exact data-src.
     const out = generatePrompt([rec({
       cid: "Hero",
       file: "src/pages/index.astro",
@@ -496,7 +489,6 @@ describe("generatePrompt", () => {
 
   it("identifies unannotated Astro elements by rendered content without fabricating source", () => {
     configureAstroHost();
-    // Degraded Astro identity: no annotations, so the prompt must not invent `file:0` or expose selectors.
     const out = generatePrompt([rec({
       cid: "astro:H1",
       file: "",
@@ -818,7 +810,6 @@ describe("generatePrompt", () => {
   });
 
   it("describes token swaps with the exact value the projection writes", () => {
-    // Tailwind-v3-style token with a literal cssValue: the prompt must print `0.75rem`, not invalid var(theme.spacing.3).
     const tw3: TokenEntry = { ...SPACE_3, cssValue: "0.75rem" };
     const outV3 = generatePrompt([rec({
       cid: "Button",

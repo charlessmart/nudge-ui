@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openEditor } from "@nudge-ui/compatibility/playwright";
 
-// ThinkingOrb has no component protocol, so it is named from its identity tag and previewed through React's DevTools toolkit (ADR-0034).
 test("previews an unwrapped package component's props live and restores the authored value", async ({ page }) => {
   const app = await openEditor(page, "/playground");
   const orb = app.locator(".agent-activity-preview__chip canvas");
@@ -19,7 +18,6 @@ test("previews an unwrapped package component's props live and restores the auth
 
   await chooseState("listening");
   await expect(orb).toHaveAttribute("aria-label", "Listening…");
-  // A second edit of the same prop must not become the value restored later.
   await chooseState("searching");
   await expect(orb).toHaveAttribute("aria-label", "Searching…");
 

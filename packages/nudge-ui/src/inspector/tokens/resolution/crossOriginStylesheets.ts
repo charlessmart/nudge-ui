@@ -1,14 +1,10 @@
-/**
- * Cross-origin stylesheets hide their rules from page scripts unless the `<link>` opts into CORS, which CDN-hosted CSS
- * rarely does. The inspector runs as a page script (the Chrome extension injects it into the page's main world), so it
- * fetches those sheets itself and parses a constructed copy whose rules stand in for the hidden ones.
- */
+/** Cross-origin sheet rules are hidden from page scripts, so fetch and parse a constructed copy. */
 
 export type StylesheetText = { readonly text: string } | { readonly error: string };
 
 interface FetchedStylesheet {
   readonly text: Promise<StylesheetText>;
-  /** The parsed copy, once the fetch succeeds; it is never adopted, so it cannot style the page. */
+  /** Parsed copy once fetched; never adopted, so it cannot style the page. */
   copy: CSSStyleSheet | null;
 }
 
@@ -34,7 +30,6 @@ async function fetchText(view: Window, href: string): Promise<StylesheetText> {
   }
 }
 
-/** Parses `text` into a constructed sheet that is never adopted, based on `href` so relative `url()`s still resolve against it. */
 function parseCopy(view: Window & typeof globalThis, href: string, text: string): CSSStyleSheet | null {
   try {
     const copy = new view.CSSStyleSheet({ baseURL: href });
@@ -62,21 +57,16 @@ function fetchSheet(sheet: CSSStyleSheet, doc: Document): FetchedStylesheet | nu
   return entry;
 }
 
-/**
- * The sheet whose rules describe `sheet`: itself when readable, otherwise its fetched copy. Returns null while the copy
- * is loading or when the server refuses CORS; a finished copy notifies `subscribeStylesheetCopies` listeners.
- */
+/** Readable sheet or its fetched copy; null while loading or when CORS is refused. */
 export function readableStylesheet(sheet: CSSStyleSheet, doc: Document): CSSStyleSheet | null {
   if (!hidesRules(sheet)) return sheet;
   return fetchSheet(sheet, doc)?.copy ?? null;
 }
 
-/** The sheet's source text, sharing the fetch `readableStylesheet` makes for the same sheet. */
 export function stylesheetText(sheet: CSSStyleSheet, doc: Document): Promise<StylesheetText> {
   return fetchSheet(sheet, doc)?.text ?? Promise.resolve({ error: "stylesheet rules are not readable" });
 }
 
-/** Calls `listener` each time a cross-origin sheet's copy becomes readable. */
 export function subscribeStylesheetCopies(doc: Document, listener: () => void): () => void {
   let listeners = copyListeners.get(doc);
   if (!listeners) {

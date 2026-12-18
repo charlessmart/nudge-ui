@@ -219,7 +219,6 @@ describe("renderer debug view", () => {
       click(title);
       expect(phases).toEqual([true]);
 
-      // Collapsing still counts as apart, so the controller keeps its chrome hidden until it is back.
       click(title);
       expect(phases).toEqual([true]);
       vi.runAllTimers();

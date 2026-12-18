@@ -91,7 +91,6 @@ describe("the Vite host with no framework", () => {
     const html = plugin.transformIndexHtml!("<html><body></body></html>");
     expect(html).toContain('id="nudge-ui-root"');
     expect(html).toContain("/__nudge_ui__/client.mjs");
-    // The renderer capture script is React's; a host without a framework adds only the animation clock.
     expect(html).not.toContain("data-nudge-ui-head");
     expect(html).toContain("data-nudge-ui-clock");
   }));
@@ -150,7 +149,6 @@ describe("the same host composed with React", () => {
     expect((await plugin.load!("\0virtual:design-tokens"))!).toContain("--brand");
     expect(plugin.resolveId!("virtual:nudge-ui-components")).toBe("\0virtual:nudge-ui-components");
 
-    // React contributes the resolution policy the framework-free host omits.
     const config = plugin.config!({ root }, { command: "serve" }) as {
       resolve: { dedupe: string[] };
     };

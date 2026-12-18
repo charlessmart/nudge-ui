@@ -1,4 +1,4 @@
-/** The script a stack frame runs in, without its line and column; Chromium writes `at fn (url:1:2)`, Firefox `fn@url:1:2`. */
+/** Script a stack frame runs in, without line/column: Chromium writes `at fn (url:1:2)`, Firefox `fn@url:1:2`. */
 function frameScript(frame: string): string | null {
   return /([^\s()@]+):\d+:\d+\)?$/.exec(frame.trim())?.[1] ?? null;
 }
@@ -7,7 +7,6 @@ function stackScripts(stack: string | undefined): string[] {
   return (stack ?? "").split("\n").map(frameScript).filter((script): script is string => script !== null);
 }
 
-/** The script this module was loaded from: the inspector's bundle, whose own timers keep real time. */
 const INSPECTOR_SCRIPT = stackScripts(new Error().stack)[0] ?? null;
 
 /** Whether the timer was asked for by the inspector itself: the frame past this function, `scaled` and the timer wrapper. */
@@ -15,14 +14,7 @@ function requestedByInspector(): boolean {
   return INSPECTOR_SCRIPT !== null && stackScripts(new Error().stack)[3] === INSPECTOR_SCRIPT;
 }
 
-/**
- * Stretches `setTimeout` and `setInterval` delays by the page's slowdown. Components commonly hold a state change
- * until a transition should have ended on a timer of the same length, then finish or unmount what was animating; at
- * real speed that timer would cut every slowed transition short. The inspector shares the page's window on the page
- * surface, so a timer it asks for itself keeps real time. Timers already pending keep the delay they were given.
- *
- * Returns a restore, which leaves the timers alone if another script has wrapped them since.
- */
+/** Stretches setTimeout/setInterval delays with the page slowdown, leaving the inspector's own timers real; returns a restore that skips later wrappers. */
 export function dilatePageTimers(win: Window, speed: () => number): () => void {
   const realSetTimeout = win.setTimeout;
   const realSetInterval = win.setInterval;

@@ -96,7 +96,6 @@ export function parseFontShorthand(value: string): FontShorthandParts | null {
       weight = part;
       continue;
     }
-    // Components outside this supported projection keep the whole shorthand conservative instead of dropping their meaning.
     return null;
   }
   return {

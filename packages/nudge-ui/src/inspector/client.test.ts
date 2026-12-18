@@ -50,8 +50,7 @@ const manifest: NudgeUiClientManifest = {
   },
 };
 
-// Without a relay unless a test installs one: Node's real BroadcastChannel would carry messages between tests, and on
-// Node 22 it cannot build jsdom's MessageEvent.
+// Node's real BroadcastChannel would carry messages between tests and cannot build jsdom's MessageEvent on Node 22.
 beforeEach(() => {
   vi.stubGlobal("BroadcastChannel", undefined);
 });
@@ -85,7 +84,6 @@ describe("subscribeToManifestReloads", () => {
   });
 
   it("has one stream per Canvas: the top document relays revisions to its renderers", async () => {
-    // A Response body reads once, and the top document and the renderer each fetch the manifest.
     const fetch = vi.fn().mockImplementation(() => Promise.resolve(manifestResponse(1)));
     vi.stubGlobal("EventSource", FakeEventSource);
     vi.stubGlobal("fetch", fetch);
@@ -115,7 +113,6 @@ describe("subscribeToManifestReloads", () => {
     expect(FakeEventSource.instances).toHaveLength(1);
 
     FakeEventSource.instances[0]!.emitRevision(1);
-    // The top document and the relayed renderer each refresh once.
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   });
 

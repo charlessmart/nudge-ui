@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { getActiveStyleState } from "../shell/styleState.ts";
 
-/** Keeps an opened field mounted when an edit reaches zero, none, or transparent. */
 export function useFieldVisibility(
   elements: readonly HTMLElement[],
   property: string,

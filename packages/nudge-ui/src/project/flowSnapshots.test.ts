@@ -55,7 +55,6 @@ describe("flow snapshots", () => {
     const html = await response.text();
     expect(html).toContain('data-cid="c1"');
     expect(html).toContain('data-src="src/Cart.tsx:3:5"');
-    // The inspector's renderer boots in the snapshot so selection and previews work; the host's transform still applies.
     expect(html).toContain("data-nudge-ui-client");
     expect(html).toContain("data-host-transform");
     expect(html).toContain("data-nudge-snapshot-guard");

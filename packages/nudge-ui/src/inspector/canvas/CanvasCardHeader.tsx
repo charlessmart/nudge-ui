@@ -59,10 +59,8 @@ export function CanvasCardHeader({
   onPointerDown,
 }: CanvasCardHeaderProps): ReactElement {
   const iteration = iterationId(card.content) !== undefined;
-  // An unlinked frame is already HTML, so duplicating it makes another HTML copy, the same command Unlink runs on a live frame.
   const duplicate = iteration ? onCreateIteration : onDuplicate;
   const duplicateDisabled = iteration && (iterationBusy || iterationDisabled);
-  // A flow frame is named by its state; several states usually share one URL.
   const currentUrl = iteration || flowStateOf(card.content) ? null : contentSourceUrl(card.content);
   const [draft, setDraft] = useState(() => currentUrl ? framePath(currentUrl) : "");
   const [urlError, setUrlError] = useState<string | null>(null);
@@ -81,7 +79,6 @@ export function CanvasCardHeader({
     if (!currentUrl) return;
     const traversal = traversingTo.current;
     traversingTo.current = null;
-    // Arriving where Back or Forward was headed is not a new visit.
     if (traversal === currentUrl) return;
     setHistory((current) => visitFrameUrl(current, currentUrl));
   }, [currentUrl]);
@@ -250,7 +247,7 @@ export function CanvasCardHeader({
                 <Menu.Popup
                   className="inspector-popover__popup canvas-card__menu"
                   data-test={`canvas-card-menu-${card.id}`}
-                  // React bubbles portal events through the component tree, so keep menu presses from starting a card drag.
+                  // React bubbles portal events through the component tree; stop menu presses from starting a card drag.
                   onPointerDown={(event) => event.stopPropagation()}
                 >
                   {duplicate ? (

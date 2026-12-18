@@ -74,7 +74,6 @@
   transform-origin: var(--transform-origin);
 }
 
-/* Sized to the options, but never narrower than the control it opens from. */
 .select__popup--fit {
   width: max-content;
   min-width: var(--anchor-width, 0px);
@@ -189,7 +188,6 @@
   white-space: nowrap;
 }
 
-/* A label with a line under it saying what the choice does. */
 .select__item-body {
   display: flex;
   min-width: 0;
@@ -197,7 +195,6 @@
   flex-direction: column;
 }
 
-/* In the column, the label's row-filling flex would collapse its height. */
 .select__item-body > .select__item-text {
   flex: none;
 }

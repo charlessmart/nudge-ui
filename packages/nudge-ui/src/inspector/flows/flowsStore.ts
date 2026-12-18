@@ -13,14 +13,10 @@ export type FlowsLoad = "loading" | "ready" | "unavailable";
 
 interface Snapshot extends FlowsResponse {
   readonly load: FlowsLoad;
-  /** States whose recipe is running right now, as `flow/state`. */
   readonly replaying: ReadonlySet<string>;
   readonly snapshots: readonly FlowSnapshotMetadata[];
-  /** When this page last saw the host's source revision change, so captures can wait for a burst of saves to settle. */
   readonly sourceChangedAt: number;
-  /** The one flow frame running the live application instead of its snapshot (ADR-0057). */
   readonly liveCardId: string | null;
-  /** False for a host older than ADR-0057, whose flow frames stay live. */
   readonly snapshotsSupported: boolean;
 }
 
@@ -47,7 +43,6 @@ function subscribe(listener: () => void): () => void {
 async function poll(): Promise<void> {
   try {
     const response = await fetch(NUDGE_UI_FLOWS_PATH, { cache: "no-store", signal: AbortSignal.timeout(10000) });
-    // A host without the route, such as an older one, has no flows to offer.
     if (!response.ok) {
       if (snapshot.load !== "unavailable") publish({ load: "unavailable" });
       return;
@@ -69,7 +64,6 @@ async function poll(): Promise<void> {
     });
     if (frameLifecycle().canEdit()) syncFlowCards(parsed.flows);
   } catch {
-    // A dev server restart should not empty the panel; the next poll recovers.
   }
 }
 
@@ -81,19 +75,16 @@ function schedule(): void {
   }, POLL_MS);
 }
 
-/** A capture this page stored can be newer than the poll that raced it; the later of the two wins. */
 export function mergeSnapshots(polled: readonly FlowSnapshotMetadata[], local: readonly FlowSnapshotMetadata[]): FlowSnapshotMetadata[] {
   const merged = new Map(polled.map((item) => [statusKey(item.flowId, item.stateId), item]));
   for (const item of local) {
     const key = statusKey(item.flowId, item.stateId);
     const known = merged.get(key);
-    // A poll that started before the capture can answer without a snapshot that now exists on disk.
     if (!known || known.capturedAt < item.capturedAt) merged.set(key, item);
   }
   return [...merged.values()];
 }
 
-/** Reads the store without polling the host: for frames, which do not decide whether flows are shown. */
 export function useFlowsState(): Snapshot {
   return useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
 }
@@ -103,10 +94,6 @@ export type FlowFrameSource =
   | { readonly mode: "snapshot"; readonly src: string; readonly snapshot: FlowSnapshotMetadata }
   | { readonly mode: "pending" };
 
-/**
- * What a flow frame shows: its stored snapshot, the live application when it is the live frame or the host has no
- * snapshots, or nothing yet while its first capture runs.
- */
 export function flowFrameSource(state: Snapshot, cardId: string, binding: Pick<FlowStateBinding, "flowId" | "stateId">): FlowFrameSource {
   if (state.liveCardId === cardId || state.load === "unavailable" || (state.load === "ready" && !state.snapshotsSupported)) return { mode: "live" };
   const stored = state.snapshots.find((item) => item.flowId === binding.flowId && item.stateId === binding.stateId);
@@ -121,7 +108,6 @@ export function subscribeFlows(listener: () => void): () => void {
   return subscribe(listener);
 }
 
-/** Records a capture this page just stored, ahead of the next poll. */
 export function recordFlowSnapshot(metadata: FlowSnapshotMetadata): void {
   const key = statusKey(metadata.flowId, metadata.stateId);
   publish({ snapshots: [...snapshot.snapshots.filter((item) => statusKey(item.flowId, item.stateId) !== key), metadata] });
@@ -131,7 +117,6 @@ export function flowSnapshotFor(flowId: string, stateId: string): FlowSnapshotMe
   return snapshot.snapshots.find((item) => item.flowId === flowId && item.stateId === stateId);
 }
 
-/** Where a stored snapshot is served; the capture time keeps a reload from showing an older copy. */
 export function flowSnapshotUrl(metadata: FlowSnapshotMetadata): string {
   return `${window.location.origin}${NUDGE_UI_FLOW_SNAPSHOTS_PATH}/${metadata.flowId}/${metadata.stateId}?captured=${metadata.capturedAt}`;
 }
@@ -147,24 +132,18 @@ export function markFlowStateReplaying(key: string, running: boolean): void {
   publish({ replaying });
 }
 
-/**
- * Swaps one flow frame from its snapshot to the live application, selecting it. Only one frame is live at a time, so
- * this returns any other live frame to its snapshot.
- */
 export function editFlowFrameLive(cardId: string): void {
   if (getSelectedCardId() !== cardId) selectCard(cardId);
   if (snapshot.liveCardId !== cardId) publish({ liveCardId: cardId });
   watchLiveSelection();
 }
 
-/** Returns the live flow frame to its snapshot. */
 export function leaveLiveFlowFrame(): void {
   if (snapshot.liveCardId !== null) publish({ liveCardId: null });
 }
 
 let stopWatchingSelection: (() => void) | null = null;
 
-/** A live frame stays live while it is the selected frame; selecting another frame, or none, leaves it. */
 function watchLiveSelection(): void {
   if (stopWatchingSelection) return;
   stopWatchingSelection = subscribeCanvasCards(() => {
@@ -178,7 +157,6 @@ function watchLiveSelection(): void {
   });
 }
 
-/** Keeps the flow files read while a component that shows them is mounted. */
 export function useFlows(): Snapshot {
   useEffect(() => {
     pollUsers += 1;
@@ -209,17 +187,14 @@ function recordResult(result: FlowStateStatus): void {
     body: JSON.stringify(result),
     signal: AbortSignal.timeout(10000),
   }).catch(() => {
-    // The frame still shows the result; only the agent's copy is stale.
   });
 }
 
-/** Says where a frame ended up when that is not where the state means it to be, so a redirect shows as a failure unless the recipe expects it. */
 export function unexpectedRedirect(openedPath: string, binding: Pick<FlowStateBinding, "route" | "expectRoute">, base: string): string | null {
   const expected = new URL(binding.expectRoute ?? binding.route, base).pathname;
   return openedPath === expected ? null : `The frame opened ${openedPath} instead of ${expected}.`;
 }
 
-/** What a frame's scenario saw, beyond writes it stopped: rules that never fired, reads that reached a server, and so on. */
 function scenarioDiagnostics(installed: InstalledFlowScenario): Partial<FlowStateStatus> {
   const unused = installed.rules.filter((rule) => rule.hits === 0).map((rule) => rule.match);
   return {
@@ -246,10 +221,6 @@ function wasReloaded(win: Window): boolean {
   return (entry as PerformanceNavigationTiming | undefined)?.type === "reload";
 }
 
-/**
- * Takes a loaded frame to its state: waits for the application to render, checks it stayed on the state's route, then
- * runs the steps. The live frame and the hidden capture frame both use it.
- */
 export async function reachFlowState(
   win: Window,
   binding: Pick<FlowStateBinding, "route" | "expectRoute" | "steps">,
@@ -263,7 +234,6 @@ export async function reachFlowState(
   return { ...result, durationMs: Date.now() - started };
 }
 
-/** Reports one replay to the panel and to `.nudge/flows-status.json`, with what the frame's scenario saw. */
 export async function recordFlowReplay(binding: Pick<FlowStateBinding, "flowId" | "stateId">, win: Window | null, result: ReplayResult): Promise<FlowStateStatus> {
   const installed = win ? (win as Window & { [FLOW_SCENARIO_GLOBAL]?: InstalledFlowScenario })[FLOW_SCENARIO_GLOBAL] : undefined;
   // The last step can pass on an optimistic screen before the request it starts goes out, so give unused rules a moment.
@@ -280,7 +250,6 @@ export async function recordFlowReplay(binding: Pick<FlowStateBinding, "flowId" 
   return status;
 }
 
-/** Runs a live flow frame's recipe once per document, so a hot update keeps its state and a reload reaches it again. */
 export async function replayCardFlowState(cardId: string, iframe: HTMLIFrameElement): Promise<void> {
   const binding = flowStateOf(getCanvasCards().find((card) => card.id === cardId)?.content);
   const win = iframe.contentWindow;
@@ -289,8 +258,7 @@ export async function replayCardFlowState(cardId: string, iframe: HTMLIFrameElem
   // A snapshot is a capture of the state already reached; it has no application to drive.
   if (isFlowSnapshotDocument(win)) return;
   replayedDocuments.add(document);
-  // A reload keeps the URL the steps moved the frame to, so start over at the route. The restart is not a reload, so a
-  // frame that still lands elsewhere reports the redirect instead of looping.
+  // A reload keeps the URL the steps moved to, so restart at the route; the restart reports a real redirect instead of looping.
   if (unexpectedRedirect(win.location.pathname, binding, win.location.href) && wasReloaded(win)) {
     win.location.replace(flowRouteUrl(binding));
     return;

@@ -31,7 +31,6 @@ export function createStandaloneRuntimeManifest(
       framework: "HTML",
       stylingSystem: stylingSystemLabel(tokenSnapshot.stylingDialects),
       stylingDialects: tokenSnapshot.stylingDialects,
-      // Canvas shares the Vite host's controller/renderer runtime (ADR-0012).
       capabilities: { componentSemantics: false },
       tokenCatalog: tokenSnapshot.tokenCatalog,
       tokens: tokenSnapshot.tokens,

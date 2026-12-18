@@ -5,7 +5,6 @@ import { readableStylesheet, stylesheetText, subscribeStylesheetCopies } from ".
 
 const CDN_CSS = ".cta { transition: color 200ms; } .cta:hover { color: red; } .logo { background: url(logo.svg); }";
 
-/** A `<link>` sheet from another origin, whose rules the browser hides from page scripts. */
 function hiddenSheet(href = "https://cdn.example/site.css"): CSSStyleSheet {
   const sheet: CSSStyleSheet = Object.create(CSSStyleSheet.prototype);
   return Object.defineProperties(sheet, {
@@ -19,7 +18,6 @@ function hiddenSheet(href = "https://cdn.example/site.css"): CSSStyleSheet {
   });
 }
 
-/** The document's stylesheet list, holding only `sheets`. */
 function styleSheetList(...sheets: CSSStyleSheet[]): StyleSheetList {
   const list: StyleSheetList = Object.create(StyleSheetList.prototype);
   return Object.defineProperties(list, {
@@ -85,7 +83,6 @@ describe("cross-origin stylesheets", () => {
     expect(fetch).toHaveBeenCalledWith("https://cdn.example/site.css", { mode: "cors", credentials: "omit" });
     expect(listener).toHaveBeenCalledOnce();
     expect(Array.from(copy!.cssRules, (rule) => (rule as CSSStyleRule).selectorText)).toEqual([".cta", ".cta:hover", ".logo"]);
-    // The copy is never adopted, so the page's own stylesheet list is untouched.
     expect(document.styleSheets).toHaveLength(0);
   });
 

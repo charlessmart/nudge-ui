@@ -35,7 +35,6 @@ function flowCardId(): string {
   return getCanvasCards().find((card) => card.content.kind === "route" && card.content.flowState)!.id;
 }
 
-/** A frame the test controls: where it is, how it was loaded, and where it is sent. */
 function frame(pathname: string, navigation: "navigate" | "reload") {
   const win = {
     document: window.document,
@@ -126,7 +125,6 @@ describe("snapshot and live frames", () => {
 
     editFlowFrameLive(cardId);
     expect(source()).toBe("live");
-    // Working inside the live frame keeps it selected, and live.
     selectCard(cardId);
     expect(source()).toBe("live");
 

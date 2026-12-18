@@ -82,7 +82,6 @@ function propertyContract(member: Node): ComponentPropContract | null {
   const typeNode = unwrapTypeAnnotation(member.typeAnnotation as Node | undefined);
   if (!name || !typeNode) return null;
 
-  // Structural names are excluded from text controls here; package manifests can still publish them explicitly.
   if (!isStructuralTextProp(name) && isTextType(typeNode)) {
     return {
       name,
@@ -191,7 +190,6 @@ function componentInitializer(node: Node): ComponentInitializer | null {
   };
 }
 
-/** Literal defaults of a destructured props parameter: `({ variant = "primary", loading = false })`. */
 function destructuredDefaults(param: Node | null | undefined): Map<string, ComponentPropValue> {
   const defaults = new Map<string, ComponentPropValue>();
   let pattern = param;
@@ -221,7 +219,6 @@ function withDefault(prop: ComponentPropContract, defaults: Map<string, Componen
 }
 
 
-/** An interface `extends` entry as a type reference (Babel emits TSExpressionWithTypeArguments or TSInterfaceHeritage). */
 function heritageReference(heritage: Node): Node {
   return {
     type: "TSTypeReference",
@@ -237,9 +234,6 @@ function typeArguments(node: Node): Node[] {
   )?.params ?? [];
 }
 
-// ---------------------------------------------------------------------------
-// cva / tailwind-variants support
-// ---------------------------------------------------------------------------
 
 interface VariantProp {
   name: string;
@@ -326,9 +320,6 @@ function variantProp(entry: VariantProp, defaults: Map<string, ComponentPropValu
   return candidate === undefined ? prop : withDefault(prop, new Map([[entry.name, candidate]]));
 }
 
-// ---------------------------------------------------------------------------
-// Props type inspection: VariantProps references and intrinsic element props
-// ---------------------------------------------------------------------------
 
 const VOID_ELEMENTS = new Set([
   "input", "img", "br", "hr", "meta", "link", "area", "base", "col", "embed",
@@ -339,7 +330,6 @@ const INTRINSIC_PROPS_TYPES = new Set([
   "ComponentProps", "ComponentPropsWithoutRef", "ComponentPropsWithRef",
 ]);
 
-/** HTML attribute interfaces whose element has no children, keyed by the element-specific prefix. */
 const VOID_ATTRIBUTE_TYPES = new Set([
   "InputHTMLAttributes", "ImgHTMLAttributes", "TextareaHTMLAttributes", "AreaHTMLAttributes",
   "BaseHTMLAttributes", "ColHTMLAttributes", "EmbedHTMLAttributes", "LinkHTMLAttributes",
@@ -348,7 +338,6 @@ const VOID_ATTRIBUTE_TYPES = new Set([
 
 interface PropsTypeInfo {
   variantTables: string[];
-  /** True when the type pulls in props of a non-void intrinsic element. */
   acceptsChildren: boolean;
 }
 
@@ -403,7 +392,6 @@ function inspectPropsType(
   return info;
 }
 
-/** Whether the component spreads props onto a non-void lowercase host element. */
 function spreadsIntoHostElement(node: unknown): boolean {
   if (Array.isArray(node)) return node.some(spreadsIntoHostElement);
   if (!isNode(node)) return false;
@@ -458,7 +446,6 @@ function componentContract(
   };
 }
 
-/** `Theme.Provider`, `motion.div`; an unreadable tag (namespaced) yields "" and counts as UI. */
 function jsxTagName(node: Node): string {
   if (node.type === "JSXMemberExpression") {
     const object = jsxTagName(node.object as Node);
@@ -473,14 +460,8 @@ function isCreateContext(node: Node): boolean {
   return call?.type === "CallExpression" && nodeName(call.callee as Node)?.split(".").at(-1) === "createContext";
 }
 
-// Tags that compose behaviour rather than UI: fragments, React's own boundaries, context providers and consumers.
 const PLUMBING_TAG = /(?:^|\.)(?:Fragment|Suspense|StrictMode|Profiler|Provider|Consumer)$|(?:Provider|Context|Boundary)$/;
 
-/**
- * Whether a component renders no element of its own: it is named `…Provider`, every JSX tag it writes is a provider,
- * boundary or fragment, or it writes no JSX and returns `children` or nothing. `<Card>` composing `<Box>` still renders UI, so a
- * component tag that is not plumbing keeps the component in the library.
- */
 function rendersOnlyPlumbing(name: string, functionNode: Node): boolean {
   // Providers often render a hidden helper beside the context (an `<audio>` element, an effect watcher).
   if (/Provider$/.test(name)) return true;
@@ -521,7 +502,6 @@ function unwrapExport(node: Node): Node {
 
 export interface ComponentCatalog {
   contracts: ComponentContract[];
-  /** Ids of every wrapper component in the file, including ones whose props only the type checker can read. */
   wrapperIds: string[];
 }
 

@@ -86,7 +86,6 @@ export interface DurableSession {
   camera: { x: number; y: number; zoom: number };
   focusedCardId?: string | null;
   clipboardHandoff: ClipboardHandoffSnapshot | null;
-  /** Artifacts in `.nudge/artifacts` this Canvas has seen; any other one is new and gets placed. */
   knownArtifactIds?: string[];
 }
 
@@ -145,7 +144,6 @@ export function persistSession(): boolean {
   return persistSessionUnchecked();
 }
 
-/** Skips the write-lease gate; the public persistence path checks the lease first. */
 function persistSessionUnchecked(): boolean {
   if (!projectId()) return false;
   try {
@@ -154,13 +152,11 @@ function persistSessionUnchecked(): boolean {
     inspectorStorage()?.setItem(storageKey(projectId()), JSON.stringify(session));
     return true;
   } catch {
-    // Storage unavailable or quota exceeded
     return false;
   }
 }
 
 export function hydrateSession(): HydrationResult {
-  // A session that is missing or discarded below has no seen set either, so the next listing starts it afresh.
   hydrateKnownArtifactIds(null);
   if (!projectId()) return { restored: false };
 
@@ -295,8 +291,6 @@ function safeDiscard(): void {
   }
 }
 
-/** Clears the active draft and its comments while preserving canvas geometry, other drafts, and the last copied sketch. */
-/** Clears the selected frame's changes and comments as one step that undo brings back. */
 export function clearSelectedFrameChanges(): void {
   if (!canEditDraft()) return;
   const cardId = getSelectedCardId() ?? getFocusedCardId();
@@ -349,7 +343,6 @@ export function enableAutoSave(): void {
   window.addEventListener("beforeunload", flushAutoSave);
 }
 
-/** Coalesces the synchronous full-session write behind a trailing timer; `beforeunload` still flushes it. */
 export function scheduleAutoSave(): void {
   if (!autoSaveEnabled) return;
   autoSaveDirty = true;

@@ -35,7 +35,6 @@ import { resetVariantMarkers, setVariantContracts, startVariantMarkers, type Sta
 
 import { registerReactCallsites as registerCallsites } from "./callsites.ts";
 
-/** Called from transformed modules before any of their JSX renders. */
 export function registerReactCallsites(...args: Parameters<typeof registerCallsites>): void {
   registerCallsites(...args);
   startVariantMarkers(resolveInvocation);
@@ -76,7 +75,6 @@ export function getReactCallsiteMultiplicity(callsiteId: string): number | null 
   return mountedCallsites.get(callsiteId) ?? null;
 }
 
-/** Test/runtime teardown hook; canonical changes never depend on this state. */
 export function resetReactComponentRuntime(): void {
   mountedCallsites.clear();
   overridesByCallsite = new Map();
@@ -204,7 +202,6 @@ export function instrumentReactComponent(
   );
 }
 
-/** Wrapped callsites read their boundary's element props; registered ones read their fiber's. */
 function resolveInvocation(fiber: Fiber): StampedInvocation | null {
   const boundary = boundaryOf(fiber);
   if (boundary) {
@@ -234,7 +231,6 @@ function nearestFirst<T>(boundaries: readonly Ranked<T>[], tagged: readonly Rank
     .map((entry) => entry.value);
 }
 
-/** Wrapped callsites answer through their boundary, others through their fiber's identity tag; both merge nearest first. */
 export function inspectReactComponentTargets(element: HTMLElement): RuntimeComponentTarget[] {
   if (!getNudgeUiRuntimeConfig().capabilities.componentSemantics) return [];
   const host = findFiber(element);

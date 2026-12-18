@@ -128,7 +128,6 @@ export function buildSelector(el: HTMLElement): string {
 let installed = false;
 let sendProgrammaticClick: ((target: Element) => boolean) | null = null;
 
-/** Selects the deepest identified element at `target` as if it were clicked; false when none applies. */
 export function selectRendererElement(target: Element): boolean {
   return sendProgrammaticClick?.(target) ?? false;
 }
@@ -148,9 +147,7 @@ export function installRendererElementSelector(
   let scrolling = false;
   let scrollSettleTimer: number | null = null;
   let activeHoverElement: HTMLElement | null = null;
-  /** A spacing or resize handle drag owns the pointer, so hovering reports nothing until it ends. */
   let suppressHoverDuringHandleDrag = false;
-  /** The controller's single selection, which carries resize handles, and their drawn size in this document's px. */
   let resizeTarget: HTMLElement | null = null;
   let resizeHandleSize = RESIZE_HANDLE_SIZE;
   let lastHoverPoint: {
@@ -212,9 +209,7 @@ export function installRendererElementSelector(
   let commentMode = false;
   let interactionCursor: RendererCursor = "design";
   let commentCursor = COMMENT_CURSOR;
-  /** The last interaction state applied, so an unchanged re-send is a no-op. */
   let appliedInteractionState: string | null = null;
-  /** Space is held for a board pan, which shows the drag cursor whatever the tool. */
   let panCursorHeld = false;
   let appliedInteractionCursor = rendererCursorValue("design");
   let appliedRootCursor: string | null = null;
@@ -243,7 +238,7 @@ export function installRendererElementSelector(
 
   setInteractionCursor("design");
 
-  // On the page surface the cursor travels in a non-inheriting custom property, so a handle hover restyles the one or two elements it names. Writing `cursor` restyles every descendant, and the root write restyles the whole document.
+  // On the page surface the cursor uses a non-inheriting custom property so hover restyles only the target elements.
   const scopedSpacingCursor = isPageSurface() && registerSpacingCursorProperty();
   const spacingCursorProperty = scopedSpacingCursor ? SPACING_CURSOR_PROPERTY : "cursor";
   const spacingCursorPriority = scopedSpacingCursor ? "" : "important";
@@ -289,7 +284,6 @@ export function installRendererElementSelector(
       spacingCursor!.appliedValue = cursor;
     }
     for (const element of elements) element.style.setProperty(spacingCursorProperty, cursor, spacingCursorPriority);
-    // The page surface names the element under the pointer, which is the root when the pointer is outside the body.
     if (scopedSpacingCursor) return;
     document.documentElement.style.setProperty("cursor", cursor, "important");
     appliedRootCursor = cursor;
@@ -304,7 +298,6 @@ export function installRendererElementSelector(
     const identity = getRendererIdentity();
     if (!identity) return;
 
-    // The selection's resize handles straddle its outline, so the pointer may be over its parent; they win over spacing.
     const resizeHandle = !commentMode && !clear && pending.point ? resizeHandleAtPoint(pending.point.x, pending.point.y) : null;
     if (resizeHandle && resizeTarget && pending.point) {
       setHandleCursor(resizeTarget, resizeCursor(resizeHandle), pending.point);
@@ -313,11 +306,9 @@ export function installRendererElementSelector(
       return;
     }
 
-    // Only the handle hit starts a drag and changes the cursor; the area-wide match is purely visual.
     const elementSpacing = !commentMode && !clear && pending.point
       ? getElementSpacingAtPoint(document, pending.element, pending.point.x, pending.point.y)
       : null;
-    // A margin belongs to a child of the hovered element; hovering it reports that child.
     const element = elementSpacing?.handle?.element ?? elementSpacing?.area?.element ?? pending.element;
     const spacing = elementSpacing?.handle?.element === element ? elementSpacing.handle : null;
     const hoverSpacing = elementSpacing?.area?.element === element ? elementSpacing.area : null;
@@ -337,10 +328,6 @@ export function installRendererElementSelector(
     ));
   }
 
-  /**
-   * A handle can lie over another element (a margin on its parent, a resize handle past the outline). Tracked elements
-   * each carry their own cursor rule, so the element under the pointer needs the handle's cursor too.
-   */
   function setHandleCursor(owner: HTMLElement, cursor: string, point: { x: number; y: number }): void {
     const underPointer = document.elementFromPoint?.(point.x, point.y);
     setSpacingCursor(underPointer instanceof HTMLElement && underPointer !== owner ? [owner, underPointer] : [owner], cursor);
@@ -442,7 +429,6 @@ export function installRendererElementSelector(
     (event: MouseEvent) => {
       if (interactionsSuspended) return;
       updateMeasureState(event.altKey, true);
-      // Like mousemove, a pressed pointer reports drag moves, not hovers.
       if (suppressHoverDuringHandleDrag || pendingDrag) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
@@ -465,7 +451,6 @@ export function installRendererElementSelector(
     resize: ResizeHandle | null;
   } | null = null;
   let dragging = false;
-  // The browser clicks the common ancestor after a drag; that click must not reselect the ancestor.
   let suppressClickAfterDrag = false;
   let lastDragPoint: { x: number; y: number } | null = null;
   let lastSelected: HTMLElement | null = null;
@@ -517,7 +502,6 @@ export function installRendererElementSelector(
     const interactionsEnabled = message.interactionsEnabled === undefined
       ? message.open
       : message.interactionsEnabled === true;
-    // The controller re-sends its whole state whenever any part changes, so only a real change may interrupt a drag.
     const stateKey = JSON.stringify([message.open, interactionsEnabled, nextCursor, nextCommentCursor]);
     if (stateKey === appliedInteractionState) return;
     appliedInteractionState = stateKey;
@@ -587,7 +571,6 @@ export function installRendererElementSelector(
   trackListener<MouseEvent>(document, "mousedown", (event: MouseEvent) => {
     if (interactionsSuspended) return;
     if (event.button !== 0 || commentMode || keepsNativeInteraction(event.target)) return;
-    // A resize handle can sit just outside the selection, over an element (or page) that is not a selection target.
     const resize = resizeHandleAtPoint(event.clientX, event.clientY);
     if (resize && resizeTarget) {
       suppressHoverDuringHandleDrag = true;
@@ -608,7 +591,6 @@ export function installRendererElementSelector(
       lastHoverPoint = null;
     }
     const identity = getRendererIdentity();
-    // A spacing drag owns the gesture; padding and gaps are not editable text targets.
     if (identity && !spacing) {
       const emptyProjectionId = event.target instanceof Element
         ? event.target.closest(`[${EMPTY_TEXT_PROJECTION_ATTR}]`)?.getAttribute(EMPTY_TEXT_PROJECTION_ATTR) ?? undefined
@@ -645,8 +627,7 @@ export function installRendererElementSelector(
     }, true);
   }
 
-  // Links, images and `draggable` elements start the browser's own drag-and-drop (the URL chip under the cursor),
-  // which takes over the pointer so the inspector's element drag stops receiving `mousemove`.
+  // Links, images, and draggable elements start native drag-and-drop, which takes over the pointer so element drags lose mousemove.
   trackListener<DragEvent>(document, "dragstart", (event: DragEvent) => {
     if (interactionsSuspended || !acceptsClick(event) || keepsNativeInteraction(event.target)) return;
     event.preventDefault();
@@ -656,7 +637,6 @@ export function installRendererElementSelector(
     if (!pendingDrag) {
       if (interactionsSuspended) return;
       const target = event.target;
-      // The inspector's own in-page controls are not part of the design, so they show no hover outline.
       if (keepsNativeInteraction(target)) {
         lastHoverPoint = null;
         clearActiveHover();
@@ -673,8 +653,7 @@ export function installRendererElementSelector(
       }
       return;
     }
-    // The primary button is up, so its mouseup went elsewhere (another window, a browser-owned drag): end the gesture
-    // as cancelled instead of leaving a preview applied until the next drag.
+    // If the primary button is already up, its mouseup went elsewhere; cancel the gesture instead of leaving a preview applied.
     if ((event.buttons & 1) === 0) {
       cancelActiveDrag();
       return;
@@ -705,7 +684,6 @@ export function installRendererElementSelector(
 
   function finishDrag(event: MouseEvent): void {
     dragMoveUpdate.cancel();
-    // Pressing a resize handle without moving keeps the selection, rather than clicking whatever lies under it.
     if (dragging || pendingDrag?.resize) {
       suppressClickAfterDrag = true;
       window.setTimeout(() => { suppressClickAfterDrag = false; }, 0);
@@ -721,14 +699,12 @@ export function installRendererElementSelector(
   trackListener<MouseEvent>(document, "mouseup", finishDrag, true);
 
   function forwardKeyboardShortcut(event: KeyboardEvent, phase: "keydown" | "keyup"): boolean {
-    // The controller's own window listeners already see page-surface keys.
     if (isPageSurface()) return false;
     const code = isKeyboardShortcutCode(event.code) ? event.code : null;
     if (!code) return false;
     if (code === "KeyS") {
       if (phase !== "keydown" || !isCopyPromptShortcut(event)) return false;
     } else if (code !== "Backslash" && code !== "Escape" && interactionsSuspended) {
-      // Escape leaves the debug tools, which keep the app interactive and the renderer suspended.
       return false;
     }
     if (phase === "keydown") {
@@ -749,12 +725,7 @@ export function installRendererElementSelector(
     return phase === "keydown";
   }
 
-  /**
-   * Marks a tool or visibility shortcut as handled and keeps it from the app's own shortcuts, unless the app is in use
-   * (the tools that leave it interactive suspend the renderer). `always` is for the chord that shows and hides the
-   * inspector, which wins in every mode. Editing keys (arrows, Delete, Escape, undo) are only prevented, since the
-   * renderer's own document-level listeners act on them too and a window-level stop would cut them off.
-   */
+  /** Marks a tool or visibility shortcut as handled ahead of app shortcuts, except editing keys that are only prevented; `always` chords win in every mode. */
   function claimKey(event: KeyboardEvent, always = false): void {
     event.preventDefault();
     if (always || !interactionsSuspended) event.stopPropagation();
@@ -763,13 +734,11 @@ export function installRendererElementSelector(
   // Must run before application capture handlers on the iframe document, which can stop the event.
   trackListener<KeyboardEvent>(window, "keydown", (event: KeyboardEvent) => {
     if (isEditableEvent(event)) return;
-    // Escape is left to travel on: the renderer's own document listeners (Explode view's, say) act on it too.
     if (forwardKeyboardShortcut(event, "keydown")) {
       if (event.code === "Escape") event.preventDefault();
       else claimKey(event);
     }
-    // On the page surface the controller's own window listeners already act on these keys; a message as well would
-    // apply each one twice, so the hide shortcut toggled the panel shut and straight back open.
+    // On the page surface the controller's own window listeners already handle these keys; forwarding messages too would apply each twice.
     if (isPageSurface()) {
       if (event.key === "Alt" && !interactionsSuspended) updateMeasureState(true, measurePointerOverPage);
       if (event.key === "Escape" || event.key === "Esc") {
@@ -886,7 +855,6 @@ export function installRendererElementSelector(
       const el = resolveSelectionTarget(target, selectionTargetMode(event));
       if (!el) return;
 
-      // The inspector's mount sits in the page's body, but moving onto it, such as to grab the panel, leaves the page.
       const intoInspector = related instanceof Element && related.id === NUDGE_UI_MOUNT_ID;
       if (!intoInspector && resolveSelectionTarget(related, selectionTargetMode(event))) return;
 
@@ -936,7 +904,6 @@ export function installRendererElementSelector(
       const target = event.target;
       if (!(target instanceof Element) || keepsNativeInteraction(target)) return;
 
-      // Design-tool clicks are editing gestures and must not reach the rendered application.
       const el = resolveSelectionTarget(target, selectionTargetMode(event));
       if (!el) {
         blockApplicationClick(event);

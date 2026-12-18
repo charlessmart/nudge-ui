@@ -44,7 +44,6 @@ const test = base.extend<{ extension: InstalledExtension }>({
       }
       response.setHeader("Content-Type", "text/html");
       response.setHeader("X-Frame-Options", "DENY");
-      // Sketch capture rasterizes through a `data:` image; the sketch fixture still refuses `blob:` images.
       const imageSources =
         url.pathname === "/sketch" ? "; img-src 'self' data:" : "";
       response.setHeader(
@@ -62,7 +61,6 @@ const test = base.extend<{ extension: InstalledExtension }>({
         : url.pathname === "/wheel-lock-capture"
           ? "<script>addEventListener('wheel', (event) => event.preventDefault(), { passive: false, capture: true });</script>"
           : "";
-      // A transformed body makes fixed descendants size against the body, not the viewport.
       const bodyAttributes = url.pathname === "/transform"
         ? ' style="transform: translateZ(0); height: 3000px"'
         : "";
@@ -121,7 +119,6 @@ const test = base.extend<{ extension: InstalledExtension }>({
         origin,
         async toggle(page) {
           await page.bringToFront();
-          // triggerAction needs the browser's tab target, rather than its page target.
           const { targetInfos } = await cdp.send("Target.getTargets", {
             filter: [{ type: "tab", exclude: false }],
           });
@@ -130,11 +127,9 @@ const test = base.extend<{ extension: InstalledExtension }>({
           await cdp.send("Target.activateTarget", {
             targetId: target.targetId,
           });
-          // Tab URLs are hidden from the extension without a grant, so the fronted tab identifies the fixture.
           const tabId = await worker.evaluate<number>(
             "chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([tab]) => tab.id)",
           );
-          // The click handler always ends by setting the action title, so a sentinel marks completion.
           const actionTitle = () =>
             worker.evaluate<string>(
               `chrome.action.getTitle({ tabId: ${tabId} })`,
@@ -294,7 +289,6 @@ for (const path of ["/layers", "/wheel-lock", "/wheel-lock-capture", "/transform
   });
 }
 
-/** Drags the panel by its header to the left edge and waits for it to settle there. */
 async function dockPanelLeft(page: Page): Promise<void> {
   const header = page.locator(".panel__header-row");
   const start = await header.boundingBox();
@@ -302,7 +296,6 @@ async function dockPanelLeft(page: Page): Promise<void> {
   const viewport = page.viewportSize()!;
   await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
   await page.mouse.down();
-  // Both sides show as soon as the drag starts, before the pointer nears either; the panel's own side is active.
   await page.mouse.move(
     start.x + start.width / 2 - 20,
     start.y + start.height / 2,
@@ -344,7 +337,6 @@ test("drags the panel to the other edge and remembers the side", async ({
   expect((await panel.boundingBox())!.x).toBeGreaterThan(
     page.viewportSize()!.width / 2,
   );
-  // The page, and the inspector's own handles and hover outline that listen on it, sit the drag out.
   await page.evaluate(() => {
     const pageEvents: string[] = [];
     for (const type of [
@@ -354,7 +346,6 @@ test("drags the panel to the other edge and remembers the side", async ({
       "mouseover",
       "mouseup",
     ]) {
-      // Only the drag's own events: a button held down, or the release that ends it.
       document.addEventListener(
         type,
         (event) => {
@@ -390,10 +381,8 @@ test("the hide shortcut and tool keys reach the inspector before the page's own 
 }) => {
   const page = await extension.context.newPage();
   await openInspector(extension, page, "/shortcuts");
-  // Stands in for a site's hotkeys, such as GitHub's, which listen on the document.
   await page.evaluate(() => {
     const pageKeys: string[] = [];
-    // A modifier pressed on its own is the page's, so only the keys a shortcut ends on are recorded.
     document.addEventListener("keydown", (event) => {
       if (!["Meta", "Control", "Shift", "Alt"].includes(event.key))
         pageKeys.push(event.code);
@@ -417,7 +406,6 @@ test("the hide shortcut and tool keys reach the inspector before the page's own 
   ).toHaveAttribute("data-active", "true");
   expect(await pageKeys()).toEqual([]);
 
-  // While the app is in use the page keeps its keys; the tool keys still work alongside.
   await page.locator('[data-test="canvas-tool-select"]').click();
   await page.keyboard.press("c");
   await expect(
@@ -439,7 +427,6 @@ test("sketch marks stay where they were drawn when the panel moves to the other 
     )
     .first();
   const drawn = (await editorStroke.boundingBox())!;
-  // The mark sits under the pointer that drew it, give or take the pen's width.
   expect(Math.abs(drawn.x - 400)).toBeLessThan(10);
   expect(Math.abs(drawn.y - 200)).toBeLessThan(10);
   await page.keyboard.press("Escape");
@@ -454,7 +441,6 @@ test("sketch marks stay where they were drawn when the panel moves to the other 
   expect(kept.y).toBeCloseTo(drawn.y, 0);
   expect(kept.width).toBeCloseTo(drawn.width, 0);
 
-  // Drawing beside the docked panel lands under the pointer too.
   await page.locator('[data-test="canvas-tool-sketch"]').click();
   await drawStroke(page, { x: 700, y: 300 }, { x: 760, y: 340 });
   const second = (await page
@@ -464,7 +450,6 @@ test("sketch marks stay where they were drawn when the panel moves to the other 
     .last()
     .boundingBox())!;
   expect(Math.abs(second.x - 700)).toBeLessThan(10);
-  // The sketch layer spans the window beneath the panel, so the panel still takes its own clicks.
   await page.locator(".panel__header-row").click({ trial: true });
 });
 
@@ -473,7 +458,6 @@ test("sketches render under a page policy that blocks blob images", async ({
 }) => {
   const page = await extension.context.newPage();
   await page.goto(extension.origin + "/sketch");
-  // The fixture's `img-src 'self' data:` refuses `<img src="blob:…">`.
   await page.evaluate(() => {
     const violations: string[] = [];
     document.addEventListener("securitypolicyviolation", (event) =>
@@ -543,7 +527,6 @@ test("takeover preserves notes saved after the locked tab opened", async ({
   );
 });
 
-// Framing restrictions no longer matter, because nothing is framed.
 for (const path of ["/meta", "/meta-external"]) {
   test(`inspects a page whose policy blocks frames on ${path}`, async ({
     extension,
@@ -584,7 +567,6 @@ test("inspects a service-worker page without reloading it", async ({
   ).toHaveCount(1);
 });
 
-/** Asks the bridge for the font list from a page script, which has no trusted gesture to offer. */
 function requestFontsFromPage(page: Page): Promise<string> {
   return page.evaluate(
     () =>

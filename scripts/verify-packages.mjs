@@ -121,7 +121,7 @@ function verifyPackage(packageRoot) {
     );
     assert(entries.includes("package/bin/nudge-ui.mjs"), "nudge-ui is missing its CLI entry point.");
     assert(entries.includes("package/dist/nudge-ui.mjs"), "nudge-ui is missing its bundled CLI.");
-    // The browser client is served over HTTP into pages that have no module resolution, so it must carry every dependency it needs.
+    // The browser client is served over HTTP to pages without module resolution, so it must bundle every dependency.
     const clientPath = "package/dist/client.mjs";
     assert(entries.includes(clientPath), "nudge-ui is missing its self-contained inspector client.");
     const externalSpecifiers = externalModuleSpecifiers(tarFile(tarball, clientPath));

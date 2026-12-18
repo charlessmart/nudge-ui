@@ -9,7 +9,6 @@ import { isInlineTextEditingActive } from "../inline-text/inlineTextEditor.ts";
 import { captureHtmlIteration } from "./capture.ts";
 import { artifactDocumentUrl, commitHtmlArtifact, readHtmlArtifactRevision } from "./client.ts";
 
-/** Owned transport; tests use a working in-memory artifact store. */
 export interface HtmlIterationStorage {
   readRevision(id: string): Promise<HtmlArtifactRevision>;
   commit(id: string, expected: HtmlArtifactRevision, html?: string): Promise<HtmlArtifactRevision>;
@@ -83,7 +82,6 @@ function loadedRevision(frame: CanvasFrame): string {
   return revision;
 }
 
-/** Materializes pending intent before the agent can start editing document.html. */
 export async function prepareHtmlIterationHandoff(cardId: string, artifactId: string, frame: CanvasFrame): Promise<DraftContents> {
   if (isInlineTextEditingActive()) throw new Error("Finish editing the text before saving this unlinked frame.");
   const contents = getDraftContentsForCard(cardId);

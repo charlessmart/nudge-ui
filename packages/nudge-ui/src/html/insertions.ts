@@ -6,7 +6,6 @@ export interface Insertion {
   readonly attributeCount: number;
 }
 
-/** Offset just inside the opening tag's `>`, or null if it is not a tag boundary. */
 export function insertionOffsetFor(source: string, startTag: StartTagLocation): number | null {
   const { startOffset, endOffset } = startTag;
   if (
@@ -18,11 +17,9 @@ export function insertionOffsetFor(source: string, startTag: StartTagLocation): 
     return null;
   }
 
-  // Insert before a self-closing slash: `<input data-cid="..." />`.
   return source[endOffset - 2] === "/" ? endOffset - 2 : endOffset - 1;
 }
 
-/** Leaves every other byte untouched. */
 export function applyInsertions(source: string, insertions: readonly Insertion[]): string {
   const byOffset = new Map<number, string[]>();
   for (const insertion of insertions) {
@@ -41,7 +38,7 @@ export function applyInsertions(source: string, insertions: readonly Insertion[]
   return result + source.slice(cursor);
 }
 
-/** One-based; computed from the original source because parse5 normalizes line endings. Columns count UTF-16 code units. */
+/** One-based positions computed from the original source because parse5 normalizes line endings; columns count UTF-16 code units. */
 export interface SourcePositionIndex {
   readonly lineStarts: readonly number[];
 }
@@ -51,7 +48,6 @@ export function createSourcePositionIndex(source: string): SourcePositionIndex {
   for (let offset = 0; offset < source.length; offset += 1) {
     const character = source[offset];
     if (character === "\r") {
-      // `\r\n` is one break, so skip its `\n`.
       const next = source[offset + 1];
       lineStarts.push(next === "\n" ? offset + 2 : offset + 1);
       if (next === "\n") offset += 1;

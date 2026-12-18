@@ -8,7 +8,6 @@ interface GsapGlobalTimeline {
   getChildren?(nested?: boolean, tweens?: boolean, timelines?: boolean): GsapChild[];
 }
 
-/** The inspector's own motion, in its mount and the shadow root behind it, is not the page's to replay. */
 function isInspectorNode(node: Node | null): boolean {
   let current = node;
   while (current) {
@@ -18,7 +17,6 @@ function isInspectorNode(node: Node | null): boolean {
   return false;
 }
 
-/** Scroll-driven animations follow the scroll position, so there is no start to return to. */
 function isScrollDriven(animation: Animation): boolean {
   const name = animation.timeline?.constructor.name;
   return name === "ScrollTimeline" || name === "ViewTimeline";
@@ -30,11 +28,7 @@ function animationTarget(animation: Animation): Element | null {
   return target instanceof Element ? target : null;
 }
 
-/**
- * Restarts every CSS animation on the page. One that has finished is no longer listed in `getAnimations()`, so it is
- * started again the way a stylesheet would: its `animation-name` is dropped for a style flush, then put back exactly as
- * the page had it.
- */
+/** Restarts CSS animations, including finished ones whose names are dropped and restored for a style flush. */
 function restartCssAnimations(document: Document): void {
   const win = document.defaultView;
   if (!win) return;
@@ -58,10 +52,8 @@ function restartCssAnimations(document: Document): void {
   }
 }
 
-/** Sends every other running or held animation, transitions and `element.animate()` included, back to its start. */
 function rewindAnimations(document: Document): void {
   for (const animation of document.getAnimations?.() ?? []) {
-    // A CSS animation was restarted above, from its stylesheet.
     if ("animationName" in animation) continue;
     if (isScrollDriven(animation) || isInspectorNode(animationTarget(animation))) continue;
     animation.currentTime = 0;
@@ -75,10 +67,7 @@ function restartGsap(win: Window): void {
   for (const child of timeline.getChildren(false, true, true)) child.restart?.();
 }
 
-/**
- * Plays every animation on the page again from its start, at whatever speed the Inspection tool has set. Motion
- * driven by hand from `requestAnimationFrame` has no start to return to, so it keeps running where it is.
- */
+/** Replays all page animations from their start at the Inspection tool's speed; rAF-driven motion keeps running where it is. */
 export function replayPageAnimations(document: Document = globalThis.document): void {
   const win = document.defaultView;
   if (!win) return;

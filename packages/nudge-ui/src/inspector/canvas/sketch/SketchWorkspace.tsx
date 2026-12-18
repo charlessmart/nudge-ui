@@ -28,13 +28,10 @@ export interface SketchWorkspaceProps {
   readonly hostElement: HTMLElement | null;
 }
 
-/** Matches the "Copied" toast. */
 const COPIED_TICK_MS = 3000;
 
-/** Leaves the open panel's reserved space uncovered; matches the canvas toolbar layer. */
 const PANEL_RESERVED_INSET = { left: "var(--panel-reserve-start)", right: "var(--panel-reserve-end)" } as const;
 
-/** The page surface has no card to hold its marks, so they cover the page from the inspector's own layer. */
 function PageSurfaceMarks(): ReactElement | null {
   useSyncExternalStore(subscribeFrameRegistry, getFrameRegistryVersion, getFrameRegistryVersion);
   const container = portalContainer();
@@ -63,7 +60,6 @@ export function SketchWorkspace({ hostElement }: SketchWorkspaceProps): ReactEle
   const [capturing, setCapturing] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // The tick on the screenshot button lasts as long as the "Copied" toast.
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), COPIED_TICK_MS);
@@ -78,7 +74,6 @@ export function SketchWorkspace({ hostElement }: SketchWorkspaceProps): ReactEle
 
   useMarkSelection();
 
-  // The surface draws the frame it is editing; every other frame keeps its marks in the passive layer.
   useEffect(() => {
     setSketchEditingKey(active ? marksKey : null);
   }, [active, marksKey]);
@@ -99,7 +94,6 @@ export function SketchWorkspace({ hostElement }: SketchWorkspaceProps): ReactEle
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [active, marks.redo, marks.undo]);
 
-  /** A press on any frame draws on that frame; its marks and history are its own. */
   function selectTarget(point: SketchPoint): HTMLElement | null {
     for (const [cardId, frame] of getRegisteredFrames()) {
       const target = canvasFrameHost(frame);

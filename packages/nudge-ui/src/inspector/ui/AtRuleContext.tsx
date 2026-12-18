@@ -13,7 +13,6 @@ export interface AtRuleContextProviderProps {
   children?: ReactNode;
 }
 
-/** Fields that only receive a property name read their conditional context here. */
 export function AtRuleContextProvider({ rows, children }: AtRuleContextProviderProps): ReactElement {
   const atRulesByProperty = useMemo(() => {
     const next = new Map<string, readonly AtRuleCandidate[]>();
@@ -58,7 +57,6 @@ export interface AtRuleIndicatorProps {
   className?: string;
 }
 
-/** A dot on the field's top-left corner marking that conditional rules apply. It is brand primary while one of them is the declaration currently winning the cascade. Hovering it lists the rules, base included. */
 export function AtRuleIndicator({ atRules = EMPTY_AT_RULES, className }: AtRuleIndicatorProps): ReactElement | null {
   if (atRules.length === 0) return null;
   const label = labelFor(atRules);

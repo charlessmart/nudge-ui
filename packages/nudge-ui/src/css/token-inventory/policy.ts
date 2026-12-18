@@ -1,7 +1,6 @@
 /** Custom properties directly under these at-rules are global; `@media`, `@supports` and `@container` deliberately are not. */
 export const GLOBAL_TOKEN_AT_RULES = new Set(["theme", "layer", "scope"]);
 
-/** At or above this many direct custom-property declarations a scoped rule is treated as a theme table. */
 export const MIN_THEME_TABLE_DECLARATIONS = 8;
 
 export interface ScopedThemeTablePolicy {

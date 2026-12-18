@@ -72,7 +72,6 @@ test("focus view shows one comment pin when the route has duplicate frames", asy
   await cards.first().getByRole("button", { name: "Duplicate", exact: true }).click();
   await expect(cards).toHaveCount(2);
   await waitForCanvasTransition(page);
-  // Selecting the heading can scroll the original frame. Keep its anchor in view.
   await app.locator("body").evaluate(() => window.scrollTo(0, 0));
   await expect(pins).toHaveCount(2);
 

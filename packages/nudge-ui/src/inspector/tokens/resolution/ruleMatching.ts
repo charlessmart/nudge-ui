@@ -14,13 +14,11 @@ import {
 
 export interface ElementMatch {
   rule: MatchedRule;
-  /** The selector actually used for matching (state-stripped for interaction states). */
   selectorText: string;
   branch: string;
   specificity: number;
 }
 
-/** Resolution vocabulary: interaction states strip matching pseudo-classes, `stable` drops transient rules, `live` keeps raw CSSOM rules. */
 type CascadeTransform = InteractionState | "live" | "stable";
 
 const TRANSIENT_PSEUDO_CLASSES = new Set([
@@ -34,7 +32,6 @@ const TRANSIENT_PSEUDO_CLASSES = new Set([
 ]);
 const INTERACTION_PSEUDO_CLASSES = new Set<string>(INTERACTION_STATES);
 
-/** Per-branch transform, so a stateful branch such as `.b:active` cannot drop a plain sibling branch. */
 function transformSelectorBranches(
   selector: string,
   transformBranch: (branch: string) => string | null,
@@ -78,7 +75,6 @@ export function branchForState(selector: string, state: InteractionState): strin
   return transformed;
 }
 
-/** Whether a rule wins in `state` through a branch that names that state itself, not through its stateless styling. */
 export function isStateBranch(selectorText: string, matchedBranch: string, state: InteractionState): boolean {
   if (state === "base") return false;
   return splitSelectorAtTopLevel(selectorText, ",").some((branch) => {
@@ -96,7 +92,6 @@ function specificityForBranch(rule: Pick<MatchedRule, "selectorText" | "specific
 
 const transformedRulesMemo = new WeakMap<MatchedRule[], Map<CascadeTransform, Array<{ rule: MatchedRule; selectorText: string }>>>();
 
-// Lists change per revision but selectors rarely do, so transformed selectors are cached by text.
 const TRANSFORMED_SELECTOR_CACHE_MAX = 32_768;
 const transformedSelectorMemo = new Map<CascadeTransform, Map<string, string | null>>();
 
@@ -137,10 +132,8 @@ function rulesForTransform(rules: MatchedRule[], transform: CascadeTransform): A
 
 type MatchEntry = { rule: MatchedRule; selectorText: string };
 
-/** Entries keyed by what their subject requires (a class, an id or a tag), as browsers do, because testing thousands of rules dominates latency. */
 interface SubjectIndex {
   byKey: Map<string, number[]>;
-  /** Entries with a branch whose subject requires none of those. */
   unindexed: number[];
   unindexedEntries: MatchEntry[];
 }
@@ -149,7 +142,6 @@ const subjectIndexMemo = new WeakMap<readonly MatchEntry[], SubjectIndex>();
 const SUBJECT_KEYS_CACHE_MAX = 32_768;
 const subjectKeysMemo = new Map<string, readonly string[] | null>();
 
-/** One required key per branch, or null when some branch requires none. */
 function subjectKeys(selectorText: string): readonly string[] | null {
   const cached = subjectKeysMemo.get(selectorText);
   if (cached !== undefined) return cached;
@@ -191,7 +183,6 @@ function subjectIndex(entries: readonly MatchEntry[]): SubjectIndex {
   return built;
 }
 
-/** Entries that can match `el`, in original order; only skips branches that need a class, id or tag the element lacks. */
 function candidateEntries(entries: readonly MatchEntry[], el: Element): readonly MatchEntry[] {
   const index = subjectIndex(entries);
   const buckets: number[][] = [];
@@ -262,7 +253,6 @@ export function sourceSiteMatchCacheSize(): number {
   return sourceSiteMatchCacheEntries;
 }
 
-/** Selector-relevant element and ancestor attributes, without serializing the whole document. */
 function sourceSiteContextKey(el: HTMLElement): string {
   const lineage: string[] = [];
   let current: HTMLElement | null = el;
@@ -298,7 +288,6 @@ export function matchRuleForElement(el: HTMLElement, entry: { rule: MatchedRule;
   };
 }
 
-/** Match key for selectors whose truth can change without a document revision. */
 function elementSensitiveMatchKey(
   el: HTMLElement,
   rules: MatchedRule[],
@@ -340,7 +329,6 @@ function sensitiveMatchesForElement(
   return matched;
 }
 
-/** Stable source-site identities reuse revision-keyed matches; unstable identities and relationship-sensitive selectors match per call. */
 function getCachedElementMatches(
   el: HTMLElement,
   rules: MatchedRule[],
@@ -422,7 +410,6 @@ function getCachedElementMatches(
   return elementMatches.length === 0 ? cachedMatches : [...cachedMatches, ...elementMatches];
 }
 
-/** Keeps inactive media alternatives for attribution; transient and `live` matches keep their freshness requirements. */
 function getAllElementMatches(
   el: HTMLElement,
   rules: MatchedRule[],
@@ -471,7 +458,6 @@ function getAllElementMatches(
   return sensitiveMatches.length === 0 ? cachedMatches : [...cachedMatches, ...sensitiveMatches];
 }
 
-// Branch splits repeat across sweeps over a finite selector set, so memoize them.
 const SELECTOR_SPLIT_CACHE_MAX = 32_768;
 const selectorSplitMemo = new Map<string, string[]>();
 
@@ -519,7 +505,7 @@ function matchingSelectorBranch(el: Element, selectorText: string): string | nul
         branch = trimmedCandidate;
         break;
       }
-    } catch { /* invalid/unsupported selector */ }
+    } catch {}
   }
   if (memoizable) {
     if (bySelector!.size >= ELEMENT_BRANCH_CACHE_MAX) bySelector!.clear();
@@ -532,7 +518,6 @@ function matchingSelectorBranch(el: Element, selectorText: string): string | nul
   return branch;
 }
 
-/** Element-relative conditions (container queries) stay the resolver's job; these describe selector matches and stylesheet activity. */
 export interface RuleMatcher {
   dynamicMatchKey(element: HTMLElement): string;
   matchesForElement(element: HTMLElement): { matched: ElementMatch[]; allMatched: ElementMatch[] };
@@ -542,9 +527,7 @@ type SensitiveMatchScope = WeakMap<MatchedRule[], Map<CascadeTransform, Map<HTML
 
 let sensitiveMatchScope: SensitiveMatchScope | null = null;
 
-/**
- * Element-sensitive selectors (`:has()`, sibling combinators, `:checked`) are re-evaluated per matcher so they stay fresh. One synchronous refresh builds several matchers over the same lineage (the container query prefetch, then the authored and stable cascades) and nothing can change between them, so within `run` they share their results.
- */
+/** Shares element-sensitive matches across matchers within one synchronous refresh. */
 export function withSharedSensitiveMatches<T>(run: () => T): T {
   if (sensitiveMatchScope) return run();
   sensitiveMatchScope = new WeakMap();
@@ -581,7 +564,6 @@ export function createRuleMatcher(rules: MatchedRule[], transform: CascadeTransf
   };
 }
 
-/** States whose pseudo-class appears in the snapshot, so absent states skip a full match sweep. */
 const statesWithPseudoInSnapshot = new WeakMap<MatchedRule[], Set<InteractionState>>();
 
 function statesWithPseudoInSelectors(rules: MatchedRule[]): Set<InteractionState> {
@@ -600,7 +582,6 @@ function statesWithPseudoInSelectors(rules: MatchedRule[]): Set<InteractionState
   return present;
 }
 
-/** Warms transforms, buckets, and class indexes so an idle frame pays their parsing cost. */
 export function prewarmRuleMatching(rules: MatchedRule[]): void {
   const transforms: CascadeTransform[] = ["base", "stable", "live", ...statesWithPseudoInSelectors(rules)];
   for (const transform of new Set(transforms)) {

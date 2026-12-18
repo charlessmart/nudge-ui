@@ -14,7 +14,6 @@ export function startDragPointerLock(
   let acquired = false;
   let cursor: ReturnType<typeof showLockedDragCursor> | undefined;
   let cursorOffset = 0;
-  /** The locked pointer cannot leave its point, so vertical travel moves only the virtual cursor. */
   let cursorDy = 0;
   const applyCursor = (): void => cursor?.setOffset(cursorOffset, cursorDy);
 

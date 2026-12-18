@@ -65,7 +65,6 @@ test("the extension toggle disables page interception and can restart the inspec
   }));
   await page.goto("/extension-toggle-fixture");
   await page.evaluate(() => {
-    // The service worker publishes this before each top-frame injection.
     Object.assign(window, { __NUDGE_UI_EXTENSION__: { storage: {} } });
   });
   await page.addScriptTag({ content: storageBridge });

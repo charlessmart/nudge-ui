@@ -9,7 +9,6 @@ import { createBrowserCssInspection } from "../inspection/browserCssInspection.t
 import { publishInspectionSnapshot } from "../inspection/inspectionSnapshot.ts";
 import { getActiveStyleState } from "../shell/styleState.ts";
 
-/** The CSS the active draft previews in a frame. */
 function getManagedSheetText(): string {
   return rulesToCssText(pendingRulesForSheetText());
 }
@@ -149,7 +148,6 @@ export function sheetText(): string {
   return getManagedSheetText();
 }
 
-/** Stands in for the inspection hook, which publishes before controls render. */
 export function publishInspection(el: HTMLElement): void {
   const session = createBrowserCssInspection({ document, tokenKnowledge: { definitions: [], generation: "test" } });
   publishInspectionSnapshot(el, session.inspect(el, { state: getActiveStyleState() }));
@@ -162,7 +160,6 @@ export function openLayoutOptions(): void {
   act(() => document.querySelector<HTMLButtonElement>('[data-test="layout-options"]')!.click());
 }
 
-/** Adds an optional Layout group (margin or inset) the way a person does: from the layout options menu, which closes. */
 export function addFromLayoutOptions(key: "margin" | "inset"): void {
   openLayoutOptions();
   act(() => document.body.querySelector<HTMLButtonElement>(`[data-test="add-${key}"]`)!.click());

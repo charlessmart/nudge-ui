@@ -46,7 +46,6 @@ describe("contract defaults", () => {
       ],
     };
     const rows = planSheetRows(many);
-    // 6 × 6 exceeds the cap, so only variant varies and size stays at its baseline.
     expect(rows.map((row) => row.props)).toEqual(["a", "b", "c", "d", "e", "f"].map((variant) => ({ variant, size: "s" })));
     expect(rows.map((row) => row.label)).toEqual(["a", "b", "c", "d", "e", "f"]);
   });

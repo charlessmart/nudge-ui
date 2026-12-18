@@ -48,7 +48,6 @@ function jsxTagReference(
 
 interface PackageBinding {
   readonly moduleSpecifier: string;
-  /** `null` for a namespace import, whose export is the member the tag reads. */
   readonly exportName: string | null;
 }
 
@@ -190,7 +189,6 @@ export function literalOptions(
   const values = members
     .map(literalValue)
     .filter((value): value is ComponentPropValue => value !== null);
-  // Conditional object forms keep their scalar alternatives valid without making the object itself editable.
   if (values.length < 2) return null;
   const primitive = typeof values[0];
   if (!values.every((value) => typeof value === primitive)) return null;
@@ -295,14 +293,12 @@ export function acceptsChildren(propsType: ts.Type, checker: ts.TypeChecker, loc
   return !inherited || !declaredByVoidElementAttributes(propsType, checker);
 }
 
-// Props a component forwards to something it renders: a component taking any of these draws a surface of its own.
 const STYLE_SURFACE_PROPS = ["className", "class", "style", "css", "sx"];
 const DOM_ATTRIBUTE_INTERFACE = /(?:HTML|SVG|DOM|Aria)Attributes$/;
 // With children, a variant axis and no styling surface, a name is the only evidence left: a ThemeProvider takes
 // `attribute: "class" | "data-theme"`, a Heading takes `level: 1 | 2 | 3`.
 const AMBIGUOUS_WRAPPER_NAME = /(?:Provider|Context|Boundary|Portal)$/;
 
-/** Whether the props reach an element: a styling prop, or a prop inherited from a DOM attribute interface. */
 function hasStyleSurface(propsType: ts.Type, checker: ts.TypeChecker): boolean {
   if (STYLE_SURFACE_PROPS.some((name) => checker.getPropertyOfType(propsType, name))) return true;
   return checker.getPropertiesOfType(propsType).some((symbol) =>
@@ -313,12 +309,6 @@ function hasStyleSurface(propsType: ts.Type, checker: ts.TypeChecker): boolean {
     }) ?? false));
 }
 
-/**
- * Whether a package export renders no UI of its own. React's `Provider` type says so outright. Otherwise a component
- * that takes `children` but no styling surface has no element to style: a Dialog root, a Tooltip, a context provider.
- * A component with variant axes is only a wrapper when its name says so, because showing a wrapper costs a click
- * and hiding a real component hides it from the library.
- */
 export function isWrapperExport(
   exportName: string,
   componentType: ts.Type,
@@ -400,7 +390,6 @@ function componentContract(
   const props = packageDeclaredSymbols(propsType, checker, packageRoot)
     .map((prop) => propContract(prop, checker, declaration))
     .filter((prop): prop is ComponentPropContract => prop !== null);
-  // `children` is declared by React's types, not the package, but a sheet needs it to show a label.
   if (props.length > 0 && !props.some((prop) => prop.name === "children") && acceptsChildren(propsType, checker, declaration)) {
     props.push({ name: "children", control: "text", options: [], optional: true });
   }
@@ -415,7 +404,6 @@ function componentContract(
   };
 }
 
-/** Follows TypeScript's resolved module graph (barrel re-exports, declaration aliases), not one file in isolation. */
 export function extractPackageComponentContracts(
   context: PackageContractContext,
 ): ComponentContract[] {
@@ -426,7 +414,6 @@ export function extractPackageComponentContracts(
   );
 }
 
-/** Resolves every module through one declaration-only program. */
 export function extractPackageComponentContractCatalog(
   context: PackageContractCatalogContext,
 ): ComponentContract[] {
@@ -439,7 +426,6 @@ export function extractPackageComponentContractCatalog(
   return extractContracts(context.hostFile, exportsByModule, context.compilerOptions);
 }
 
-/** `null` export names describe every export of that module. */
 function extractContracts(
   hostFile: string,
   exportsByModule: ReadonlyMap<string, ReadonlySet<string> | null>,

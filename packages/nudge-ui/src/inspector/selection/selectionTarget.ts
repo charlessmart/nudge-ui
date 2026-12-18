@@ -36,7 +36,6 @@ function isElementNode(target: EventTarget | null): target is Element {
   return (target as Node | null)?.nodeType === 1;
 }
 
-/** Node-type checks rather than `instanceof`, so elements of a Canvas frame's document qualify too. */
 export function trackedElementStack(target: EventTarget | null): HTMLElement[] {
   if (!isElementNode(target)) return [];
 

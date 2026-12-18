@@ -12,18 +12,14 @@ export interface InspectorSelectionProps {
   readonly identity?: { readonly cid: string; readonly src: string };
   readonly count: number;
   readonly name: ElementName | null;
-  /** The selection has editable component props, which links it like a shared source site does. */
   readonly isComponent?: boolean;
-  /** Component props, shown between the name and the link status. */
   readonly children?: ReactNode;
-  /** The section's closing action, after the variant and state rows. */
   readonly footer?: ReactNode;
   readonly editScope: "source-site" | "rendered-instance" | null;
   readonly sourceSiteMatchCount: number;
   readonly styleState: InteractionState;
   readonly availableInteractionStates: readonly InteractionState[];
   readonly onStyleStateChange: (state: InteractionState) => void;
-  /** A component sheet cell's variant scopes; the select shows when there is more than one. */
   readonly variantChoices?: readonly { readonly value: string; readonly label: string }[];
   readonly variantChoiceId?: string;
   readonly onVariantChange?: (id: string) => void;
@@ -31,7 +27,6 @@ export interface InspectorSelectionProps {
   readonly onUnlink: () => void;
 }
 
-/** Presents selection scope and interaction states without reading the DOM. */
 export function InspectorSelection({ identity, count, name, isComponent = false, children, footer, editScope, sourceSiteMatchCount, styleState, availableInteractionStates, onStyleStateChange, variantChoices = [], variantChoiceId, onVariantChange, onRelink, onUnlink }: InspectorSelectionProps): ReactElement {
   const showInteractionState = count === 1 && availableInteractionStates.length > 1;
   const showVariantScope = count === 1 && variantChoices.length > 1 && onVariantChange !== undefined;

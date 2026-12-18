@@ -14,14 +14,10 @@ export interface PopoverListboxItem {
   label: string;
   leading?: ReactNode;
   trailing?: ReactNode;
-  /** Marks the row as the current choice; the check sits at the trailing edge, as in `Select`. */
   selected?: boolean;
   "data-test"?: string;
-  /** Consecutive items in one group render under its label. */
   group?: string;
-  /** Runs `onSelect` without closing the list or filling the input. */
   keepOpen?: boolean;
-  /** Stays in the list, dimmed, and cannot be chosen. */
   disabled?: boolean;
 }
 
@@ -41,10 +37,8 @@ function itemSections(items: readonly PopoverListboxItem[]): ItemSection[] {
   return sections;
 }
 
-/** `wide` keeps the popup at least 260px for long labels; `fit` sizes it to its items, never narrower than the control. */
 export type PopupWidth = "fit" | "wide";
 
-/** The current row's check, matching the trailing indicator that `Select` puts after its item text. */
 function SelectedIndicator(): ReactElement {
   return (
     <span className="popover-listbox__indicator" data-test="popover-listbox-indicator">
@@ -75,19 +69,16 @@ export interface PopoverListboxProps {
   inputDataTest?: string;
   /** The input's accessible name; the placeholder is only an example and never names it. */
   inputAriaLabel?: string;
-  /** Extra detail a screen reader announces with the input, after its label. */
   inputAriaDescription?: string;
   inputOnFocus?: FocusEventHandler<HTMLInputElement>;
   inputOnBlur?: FocusEventHandler<HTMLInputElement>;
   inputOnKeyDown?: KeyboardEventHandler<HTMLInputElement>;
   disabled?: boolean;
   className?: string;
-  /** `wide` keeps the popup at least 260px for long labels; `fit` sizes it to its items, never narrower than the control. */
   popupWidth?: PopupWidth;
   onQueryChange: (query: string) => void;
   onOpenChange: (open: boolean) => void;
   onSelect: (value: string) => void;
-  /** The item under the pointer or arrow keys; automatic highlights report null. */
   onHighlight?: (value: string | null) => void;
 }
 
@@ -125,7 +116,6 @@ export function PopoverListbox({
   onHighlight,
 }: PopoverListboxProps): ReactElement {
   const wrapperRef = useRef<HTMLDivElement>(null);
-  // Outside a control surface, the input or trigger stays the anchor as before.
   const anchor = controlAnchor(wrapperRef, (wrapper) => wrapper.querySelector("input, button") ?? wrapper);
   const itemByValue = new Map(items.map((item) => [item.value, item]));
   const sections = itemSections(items);
@@ -175,7 +165,6 @@ export function PopoverListbox({
     );
   }
 
-  /** Static lists keep their own order; labelled sections become groups. */
   function renderSections(renderItem: (item: PopoverListboxItem) => ReactElement): ReactNode {
     return sections.map((section) => {
       const rendered = section.items.flatMap((value) => {
@@ -270,7 +259,6 @@ export function PopoverListbox({
           autoHighlight
           mode="none"
           openOnInputClick
-          // `onSelect` handles a chosen item; filling the input would expose its encoded value.
           onValueChange={(next, details) => {
             if (details.reason !== "item-press") onQueryChange(next);
           }}

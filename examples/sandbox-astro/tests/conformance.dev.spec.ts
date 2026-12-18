@@ -48,13 +48,11 @@ test("dev: static rendered text follows Astro source-annotation capability", asy
     expect(prompt).toMatch(/src\/pages\/index\.astro:\d+:\d+/);
     expect(prompt).not.toContain("data-cid");
   } else {
-    // Astro 7's Rust compiler emits no source annotations, so there is no authored location to project an edit to.
     await lede.dblclick();
     await expect(frame.locator('[data-inline-editor="true"]')).toHaveCount(0);
     await expect(lede).toHaveText("A portfolio-shaped fixture for the Nudge UI Astro host Adapter.");
   }
 
-  // Source files stay untouched; the projection lives in the change log.
   const source = await readFile(join(process.cwd(), "src", "pages", "index.astro"), "utf8");
   expect(source).toContain('class="lede">A portfolio-shaped fixture');
 });
@@ -73,7 +71,6 @@ test("dev: repeated component outputs remain independently selectable", async ({
   const cards = frame.locator("article.card");
   await expect(cards).toHaveCount(2);
 
-  // Without source annotations both outputs share the generated identity and must not invent a location.
   for (let index = 0; index < 2; index += 1) {
     await expect(cards.nth(index)).toHaveAttribute("data-cid", "astro:Article");
     const sourceIdentity = await cards.nth(index).getAttribute("data-src");

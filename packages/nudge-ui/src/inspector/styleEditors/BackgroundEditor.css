@@ -7,7 +7,6 @@
   min-width: 0;
 }
 
-/* The track ends where the reverse button starts, so the button fills the column the toolbar reserves at the end. */
 .background-editor__track-row {
   display: flex;
   align-items: center;
@@ -15,13 +14,9 @@
   margin-block: var(--space-8);
 }
 
-/* Shares the slider's shape, sized up to a large control's 32px: a rounded-square bar with a hairline edge, and stops
-   that sit fully inside it, inset 2px on every side, in the slider thumb's 3:4 shape. The gradient and hairline live on `::before`, so dragging a stop past
-   either end can pull the bar out like the slider's rail without moving the stops' own positions. */
 .background-editor__track {
   --stop-inset: 2px;
   --stop-width: 21px;
-  /* Where a stop's center sits at either end: the inset plus half the stop. */
   --stop-edge: calc(var(--stop-inset) + var(--stop-width) / 2);
   position: relative;
   flex: 1 1 auto;
@@ -39,7 +34,7 @@
   border-radius: inherit;
   background-image: var(--track-gradient);
   box-shadow: inset 0 0 0 0.5px var(--border-subtle);
-  /* The stretch is a scale anchored at the far end, set by sliderStretch.ts, so it stays on the compositor. */
+  /* Scale anchored at the far end keeps the stretch on the compositor. */
   transform-origin: var(--stretch-origin, center);
   scale: var(--stretch-scale, 1) 1;
   transition: scale var(--spring-duration) var(--spring-ease);
@@ -52,33 +47,27 @@
   width: var(--stop-width);
   height: calc(100% - var(--stop-inset) * 2);
   padding: 0;
-  /* Centered through `translate`, which applies outside `scale`, so a pressed stop grows around its own center. */
   translate: -50% -50%;
   border: 2px solid var(--surface-raised-2x);
   border-radius: var(--radius-6);
-  /* A checkerboard shows through translucent stop colors instead of the track. */
   background:
     linear-gradient(var(--stop-color), var(--stop-color)),
     repeating-conic-gradient(var(--border-strong) 0 25%, var(--surface-raised-2x) 0 50%) 50% / var(--space-8) var(--space-8);
   box-shadow: var(--shadow-thumb);
   cursor: grab;
   touch-action: none;
-  /* Releases settle on the shared spring. */
   transition: scale var(--spring-duration) var(--spring-ease), translate var(--spring-duration) var(--spring-ease);
 }
 
-/* Only the stop being dragged goes out with the pull; the others stay where they are. */
 .background-editor__stop[data-dragging] {
   translate: calc(-50% + var(--stretch-end, 0px) - var(--stretch-start, 0px)) -50%;
 }
 
-/* While pulled, the bar and stop follow the pointer exactly; letting go springs them back. */
 .background-editor__track[data-stretching]::before,
 .background-editor__track[data-stretching] .background-editor__stop[data-dragging] {
   transition: none;
 }
 
-/* A grab goes in fast, like a button press. */
 .background-editor__stop:active:not(:disabled) {
   scale: 1.08;
   cursor: grabbing;

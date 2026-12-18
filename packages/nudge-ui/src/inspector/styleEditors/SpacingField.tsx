@@ -34,7 +34,6 @@ import { isZeroCssValue } from "./stylePresence.ts";
 import { useFieldVisibility } from "./useFieldVisibility.ts";
 import { inlineBlockedBy } from "./inlineAuthored.ts";
 
-/** Values for one selection, projected from its computed styles or the shared selection model. */
 export function projectSpacing(
   element: HTMLElement,
   selection: StyleSelection | null | undefined,
@@ -47,20 +46,17 @@ export function projectSpacing(
 
 type SpacingProperty = "padding" | "margin" | "inset";
 
-/** Whether an optional spacing group is on screen; shared so the layout options menu can add it. */
 export interface SpacingVisibility {
   visible: boolean;
   show(): void;
   hide(): void;
 }
 
-/** Zero spacing is visually empty whatever its source, so it does not open the group on its own. */
 function sideHasValue(property: SpacingProperty, rawValue: string): boolean {
   const value = rawValue.trim();
   return value !== "" && !isZeroCssValue(value) && (property !== "inset" || value !== "auto");
 }
 
-/** Removing resets whatever is authored, including an inset of zero that the group hides until it is added. */
 function sideIsRemovable(property: SpacingProperty, rawValue: string): boolean {
   const value = rawValue.trim();
   return property === "inset" ? value !== "" && value !== "auto" : sideHasValue(property, value);
@@ -70,7 +66,6 @@ export function spacingHasValue(property: SpacingProperty, projection: Inspector
   return SIDE_NAMES.some((side) => sideHasValue(property, projection.fields[side].value));
 }
 
-/** Keeps a margin or inset group mounted once opened, even while its values are still empty. */
 export function useSpacingVisibility(
   property: SpacingProperty,
   projection: InspectorSpacingProjection,
@@ -89,7 +84,6 @@ export interface SpacingFieldProps {
   tokenRows: ResolvedProperty[];
   onAfterEdit?: () => void;
   showLabel?: boolean;
-  /** Margin and inset render only while visible; pass the state to let another control add them. */
   visibility?: SpacingVisibility;
   suggestions?: ReadonlyArray<string>;
 }
@@ -143,7 +137,6 @@ export function SpacingField({
   const removable = property !== "padding";
   const removeBlockedBy = inlineBlockedBy(selection?.domElements ?? [el], ...SIDE_NAMES.map((side) => sideProperty(property, side)));
 
-  /** Resets every side that has a value, then drops the whole group. */
   function removeValues(): void {
     const declarations = SIDE_NAMES
       .filter((side) => sideIsRemovable(property, spacingProjection.fields[side].value))
@@ -289,7 +282,6 @@ function SpacingAxisIndicator({
   );
 }
 
-/** The margin glyph the margin fields show, for the control that adds the margin group. */
 export function MarginFieldIcon(): ReactElement {
   return (
     <svg className="side-values__icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">

@@ -23,13 +23,11 @@ const HEAD_CHILD = `{__NudgeUiCreateElement(${HEAD_LOCAL_NAME})}`;
 // A layout without its own <head> gets one: the renderer capture must parse ahead of the application's scripts.
 const HEAD_ELEMENT = `{__NudgeUiCreateElement("head", null, __NudgeUiCreateElement(${HEAD_LOCAL_NAME}))}`;
 
-// Rendered through createElement rather than as a JSX element: a bare `{Component}` is not a valid React child, and a `<Cmp />` element would be visible to later identity passes.
+// createElement: a bare `{Component}` is not a valid React child, and `<Cmp />` would be seen by identity passes.
 const MOUNT_JSX = `\n    {__NudgeUiCreateElement(${MOUNT_LOCAL_NAME})}\n  `;
 
 export interface NextModuleTransformOptions {
-  /** Paths outside the project root fall back to the absolute path with its leading slash stripped (matches Vite). */
   root?: string;
-  /** Pages Router route root; modules under it are client components even without a `"use client"` directive. */
   pagesDir?: string;
   hostPolicy?: HostComponentPolicy;
   instrumentComponents?: boolean;
@@ -43,13 +41,13 @@ export interface NextModuleTransformResult {
   layoutInstrumented: boolean;
 }
 
-/** Returns `null` when nothing applies and the caller must serve the original bytes; `moduleId` is inspected as a path only, never as the filesystem. */
+/** Returns null when unchanged; `moduleId` is treated as a path only, never accessed on disk. */
 export function transformNextModuleSource(
   source: string,
   moduleId: string,
   options: NextModuleTransformOptions = {},
 ): NextModuleTransformResult | null {
-  // Defense-in-depth beneath the wrapper: Next sets NEXT_PHASE per invocation, so even a misconfigured production build refuses every transform here; absent phases still transform.
+  // Defense-in-depth: refuse transforms during `phase-production-build`; absent phases still transform.
   if (process.env.NEXT_PHASE === "phase-production-build") return null;
 
   const normalized = moduleId.split("\\").join("/");
@@ -70,7 +68,7 @@ export function transformNextModuleSource(
   let layoutInstrumented = false;
 
   if (identity && clientComponent) {
-    // The shared module prepends the runtime import, which SWC rejects ahead of a `"use client"` directive; relocate it past the directive prologue.
+    // SWC rejects the prepended runtime import before `"use client"`, so relocate it past the directive prologue.
     code = relocatePrependedRuntimePrelude(code, identity.prelude);
   }
 
@@ -85,7 +83,7 @@ export function transformNextModuleSource(
 
   if (!identity && !layoutInstrumented) return null;
 
-  // When both passes ran, the layout map is composed against the identity pass's output rather than the original source; the identity map prompts rely on stays against original bytes.
+  // When both passes run, the layout map composes over identity output while the identity map stays on original bytes.
   return { code, map, clientComponent, layoutInstrumented };
 }
 
@@ -96,7 +94,7 @@ function relocatePrependedRuntimePrelude(code: string, prelude: string | null): 
   return rest.slice(0, insertAt) + prelude + rest.slice(insertAt);
 }
 
-/** Only `pages/**` and `src/pages/**` count: an App Router route at `app/pages/Card.tsx` must not match, or wrapping it breaks the RSC graph. */
+/** Only `pages/**` and `src/pages/**` count; wrapping an App Router route like `app/pages/Card.tsx` breaks the RSC graph. */
 function isPagesRouterModule(
   normalizedId: string,
   options: { root?: string; pagesDir?: string },
@@ -104,7 +102,7 @@ function isPagesRouterModule(
   const pagesDir = (options.pagesDir ?? "pages").split("\\").join("/").replace(/^\/+|\/+$/g, "");
   if (pagesDir.length === 0) return false;
 
-  // Anchor against the project root when known; without a root, same-named directories cannot be ruled out, so fail closed.
+  // Anchor at the project root; without one, same-named directories cannot be ruled out, so fail closed.
   const root = options.root ? options.root.split("\\").join("/").replace(/\/+$/, "") : null;
   const relative = root
     ? normalizedId.startsWith(`${root}/`)
@@ -120,7 +118,6 @@ function isPagesRouterModule(
       && (relative.slice(4) === pagesDir || relative.slice(4).startsWith(`${pagesDir}/`)));
 }
 
-/** Any `app` ancestor segment counts because route groups nest (`app/(marketing)/layout.tsx`); the `<html>` guard decides whether a mount belongs. */
 function isAppRootLayoutPath(normalizedId: string): boolean {
   if (!JSX_SOURCE_EXT.test(normalizedId)) return false;
   const parsed = posix.parse(normalizedId);
@@ -183,11 +180,9 @@ export function hasUseClientDirective(source: string): boolean {
 
       if (literal === "use client") return true;
 
-      // Other directive prologues may still be followed by `"use client"`; anything else ends the scan.
       let after = cursor + 1;
       while (after < length && /\s/.test(source.charAt(after))) after += 1;
       if (source.charAt(after) === ";") after += 1;
-      // A directive must be its own statement — a string used as a value continues with other tokens.
       if (after < length && !/[\n\r;]/.test(source.charAt(after)) && source[after - 1] !== ";") {
         return false;
       }
@@ -209,7 +204,6 @@ interface HtmlNode {
   [key: string]: unknown;
 }
 
-/** Appends the mount as the last child of a literal `<body>` so the script ships in the initial document; a module that already carries the aliased import is left untouched. */
 export function instrumentRootLayout(source: string): { code: string; map: SourceMap } | null {
   if (source.includes(MOUNT_LOCAL_NAME)) return null;
 
@@ -243,7 +237,6 @@ export function instrumentRootLayout(source: string): { code: string; map: Sourc
   return { code: ms.toString(), map: ms.generateMap({ hires: true }) };
 }
 
-/** Offset just past the directive prologue — the only legal insertion point for new imports. */
 export function directivePrologueEnd(source: string): number {
   let index = 0;
   const length = source.length;

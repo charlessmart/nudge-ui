@@ -102,7 +102,6 @@ export function removeComment(id: string): void {
 
 export function getCommentClearRevision(): number { return clearRevision; }
 
-/** Clears saved notes, invalidates any open or saving comment draft and returns the notes it removed. */
 export function clearComments(target?: DraftTarget): readonly ElementComment[] {
   if (!canWriteWorkspace()) return [];
   const removed = target ? getCommentsForTarget(target) : getComments();
@@ -110,7 +109,6 @@ export function clearComments(target?: DraftTarget): readonly ElementComment[] {
   return removed;
 }
 
-/** Removes these notes and invalidates any open or saving comment draft. */
 export function removeComments(removed: readonly ElementComment[]): void {
   if (!canWriteWorkspace()) return;
   clearRevision += 1;

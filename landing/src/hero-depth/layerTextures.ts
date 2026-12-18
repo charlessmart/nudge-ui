@@ -1,7 +1,3 @@
-// Paints the two layers that sit under the live hero DOM: a design layer
-// (rulers, element outlines, padding) and a code layer (the hero's own
-// DOM serialised back into JSX). Both read the live DOM so they stay aligned
-// with whatever the page actually rendered.
 
 // The inspector's --accent (#0086e6, packages/nudge-ui/src/inspector/ui/Foundation.css), so the reveal reads as Nudge.
 const ACCENT = "0, 134, 230";
@@ -12,7 +8,6 @@ const SKIP_SUBTREE = ".landing-hero-demo-board-layer--wireframe, .landing-hero-d
 const SVG_CHILD = new Set(["path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "g"]);
 
 export type LayerFrame = {
-  /** The canvas's page box; every element rect is drawn relative to it. */
   origin: DOMRect;
   width: number;
   height: number;
@@ -43,7 +38,6 @@ function intersects(rect: DOMRect, frame: LayerFrame): boolean {
   return rect.width > 0.5 && rect.height > 0.5 && rect.right > 0 && rect.bottom > 0 && rect.left < frame.width && rect.top < frame.height;
 }
 
-// The landing page's own background, so the design layer reads as the page with its structure showing through.
 const PAGE_BACKGROUND = "#f7f7f7";
 
 function drawBackground(ctx: CanvasRenderingContext2D, frame: LayerFrame): void {
@@ -59,7 +53,6 @@ function drawGuides(ctx: CanvasRenderingContext2D, root: HTMLElement, frame: Lay
   if (!column) return;
   const rect = relativeRect(column.getBoundingClientRect(), frame.origin);
   ctx.save();
-  // The page's own construction guides (.lp's dashed lines): the same grey, width and 4px dash.
   ctx.strokeStyle = GUIDE_COLOR;
   ctx.setLineDash([4, 4]);
   ctx.lineWidth = 1;
@@ -82,10 +75,7 @@ function drawGuides(ctx: CanvasRenderingContext2D, root: HTMLElement, frame: Lay
 const RULER_SIZE = 20;
 const RULER_FONT = '500 9px system-ui, -apple-system, "Segoe UI", sans-serif';
 
-/**
- * Draws a ruler number with tabular figures. Canvas 2D cannot switch on the `tnum` feature, so each digit is centred
- * in a cell as wide as the widest digit, which is what tabular figures do.
- */
+/** Canvas 2D cannot enable tabular figures, so each digit is centred in a fixed-width cell. */
 function drawTabularNumber(ctx: CanvasRenderingContext2D, value: number, x: number, y: number): void {
   const cell = Math.max(...Array.from("0123456789", (digit) => ctx.measureText(digit).width));
   const text = String(value);
@@ -95,10 +85,7 @@ function drawTabularNumber(ctx: CanvasRenderingContext2D, value: number, x: numb
   }
 }
 
-/**
- * Rulers along the top and left edges, in page pixels: a short tick every 25, a longer one every 50, and a labelled
- * tick every 100.
- */
+/** Rulers in page pixels: ticks every 25, longer every 50, labelled every 100. */
 function drawRulers(ctx: CanvasRenderingContext2D, frame: LayerFrame): void {
   const size = RULER_SIZE;
   ctx.save();
@@ -157,12 +144,10 @@ function elementLabel(element: Element, rect: DOMRect): string {
   return `${tag}${id}${firstClass}  ${Math.round(rect.width)} × ${Math.round(rect.height)}`;
 }
 
-// Labels sit centred this far above their element, and keep this far inside the frame and clear of the rulers.
 const LABEL_GAP = 8;
 const LABEL_HEIGHT = 16;
 const LABEL_EDGE_MARGIN = 4;
 
-/** Centres the label above the element, where the hero's stacked blocks leave room for it, kept inside the layer. */
 function drawLabel(ctx: CanvasRenderingContext2D, text: string, rect: DOMRect, frame: LayerFrame): void {
   ctx.save();
   ctx.font = `500 10px ${MONO}`;
@@ -183,7 +168,6 @@ export function paintDesignLayer(root: HTMLElement, frame: LayerFrame): HTMLCanv
   const { canvas, ctx } = createLayerCanvas(frame);
   drawBackground(ctx, frame);
   drawGuides(ctx, root, frame);
-  // Padding reads as a soft accent fill, the same wash as the text runs below.
   const paddingFill = `rgba(${ACCENT}, 0.1)`;
   const labels: Array<{ text: string; rect: DOMRect }> = [];
 
@@ -228,7 +212,6 @@ export function paintDesignLayer(root: HTMLElement, frame: LayerFrame): HTMLCanv
     }
   }
 
-  // Text runs read as filled bars, like the inspector's text boxes.
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   ctx.fillStyle = `rgba(${ACCENT}, 0.1)`;
@@ -251,16 +234,11 @@ export function paintDesignLayer(root: HTMLElement, frame: LayerFrame): HTMLCanv
   return canvas;
 }
 
-// ---------------------------------------------------------------------------
-// Code layer
 
 type TokenKind = "punct" | "tag" | "component" | "attr" | "string" | "text" | "comment" | "keyword";
 type Token = { text: string; kind: TokenKind };
 type Line = { indent: number; tokens: Token[] };
 
-// A white, light-mode editor theme. The code sits behind the live hero text, so
-// the type stays small; the token hues are vivid so the reveal reads as real
-// syntax highlighting.
 const CODE_BACKGROUND = "#ffffff";
 const CODE_TEXT_ALPHA = 0.95;
 const TOKEN_COLORS: Record<TokenKind, string> = {
@@ -378,8 +356,7 @@ function drawColumn(ctx: CanvasRenderingContext2D, lines: Line[], x: number, wid
   ctx.textBaseline = "middle";
   ctx.globalAlpha = CODE_TEXT_ALPHA;
 
-  // Wrap the listing around so the column is always full, aligned so line
-  // zero sits at startY.
+  // Wrap the listing so the column is always full, with line zero at startY.
   const firstRow = Math.floor(-startY / LINE_HEIGHT) - 1;
   const lastRow = Math.ceil((frame.height - startY) / LINE_HEIGHT) + 1;
   for (let row = firstRow; row <= lastRow; row++) {
@@ -407,8 +384,6 @@ export function paintCodeLayer(root: HTMLElement, frame: LayerFrame): HTMLCanvas
   ctx.fillStyle = CODE_BACKGROUND;
   ctx.fillRect(0, 0, frame.width, frame.height);
 
-  // Centre column: the hero section itself, with the demo grid collapsed to
-  // its component so the heading's JSX sits under the heading.
   const content = root.querySelector(".lp-hero-content");
   const centreLines: Line[] = [...fileHeader("src/App.tsx", "Hero")];
   centreLines.push({ indent: 2, tokens: [{ text: "<", kind: "punct" }, { text: "section", kind: "tag" }, ...attributeTokens(root), { text: ">", kind: "punct" }] });
@@ -425,8 +400,6 @@ export function paintCodeLayer(root: HTMLElement, frame: LayerFrame): HTMLCanvas
     serialise(card, 2, cardLines);
     cardLines.push(...fileFooter());
   }
-  // With the demo cards switched off, the side columns show the hero section
-  // itself so the code layer is never blank.
   if (cardLines.length === 0) {
     cardLines.push(...fileHeader("src/App.tsx", "Hero"));
     serialise(root, 2, cardLines);
@@ -453,7 +426,6 @@ export function paintCodeLayer(root: HTMLElement, frame: LayerFrame): HTMLCanvas
     offset += 23;
   }
 
-  // Divider rules between the columns.
   ctx.strokeStyle = "rgba(0, 0, 0, 0.06)";
   ctx.beginPath();
   ctx.moveTo(Math.round(centreX - gap / 2) + 0.5, 0);

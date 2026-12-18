@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
 
-/** Provides an extension backend that survives page reloads and can be shared by tabs. */
 export async function installExtensionStorage(
   page: Page,
   stored = new Map<string, unknown>(),

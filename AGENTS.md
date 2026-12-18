@@ -36,8 +36,7 @@ directory and its package manifests for the current structure.
 
 ### Documentation and tooling
 
-Architecture decisions live under `docs/adr/`; repository tooling lives under
-`tools/`.
+Repository tooling lives under `tools/`.
 
 ## Commands and verification
 
@@ -52,10 +51,3 @@ risky or low-signal code patterns.
 Keep generated output out of changes. Build output (`dist/`, `build/`, and
 `.next/`), Playwright output (`test-results/`), coverage, dependency folders,
 and local tool configuration are ignored by the repository.
-
-
-## ADRs
-
-ADRs in `docs/adr/` are immutable once merged. To change a decision, write a
-new ADR that supersedes it and update `docs/adr/README.md`. Never edit an
-existing ADR.

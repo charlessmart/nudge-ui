@@ -26,7 +26,6 @@ test("prod: inspector mount point and shell absent in production build (ADR-0002
         }
       } else if (node.nodeType === Node.TEXT_NODE) {
         if (node.textContent?.includes("Inspector shell ready")) {
-          // Light-DOM stray match counts as a leak too.
           return true;
         }
       }

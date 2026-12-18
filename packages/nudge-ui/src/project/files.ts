@@ -1,4 +1,4 @@
-/** Node's recursive `fs.watch` is not available on every supported platform, so directories are watched individually. */
+/** Node's recursive `fs.watch` is unavailable on some platforms, so directories are watched individually. */
 import { watch, type FSWatcher, type Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { realpathSync, statSync } from "node:fs";
@@ -22,7 +22,6 @@ export interface ProjectFileWatcherOptions {
 }
 
 export interface ProjectFileWatcher {
-  /** Starts watching and resolves after the initial directory walk is ready. */
   start(): Promise<void>;
   close(): Promise<void>;
 }
@@ -158,7 +157,6 @@ export function createProjectFileWatcher(
       }
       pending.clear();
       for (const directory of [...watches.keys()]) closeDirectory(directory);
-      // Waiting on the serial queue keeps close() deterministic.
       await scanQueue;
     },
   };
@@ -226,7 +224,6 @@ function canonicalProjectPath(rootDirectory: string, path: string): string | nul
 
 function isExcludedDirectory(rootDirectory: string, path: string): boolean {
   const pathFromRoot = relative(rootDirectory, resolve(path)).split(sep);
-  // The browser polls flow files and restarts only the frames an edit affects, so they must not reload every document.
   if (pathFromRoot[0] === "nudge" && pathFromRoot[1] === "flows") return true;
   return pathFromRoot.some((segment) => isExcludedDirectoryName(segment));
 }

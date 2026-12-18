@@ -10,7 +10,6 @@ import { getElementComputedStyle } from "../runtime/domRealm.ts";
 import { getStateStyleValue } from "../shell/stateValue.ts";
 import { getActiveStyleState } from "../shell/styleState.ts";
 
-/** Layout roles whose controls are only safe when shared by every target. */
 export type StyleRole =
   | "flex-container"
   | "flex-child"
@@ -68,7 +67,6 @@ function supportsRole(element: HTMLElement, role: StyleRole): boolean {
   }
 }
 
-/** Computed CSS is the value source; snapshots add authored and token provenance where it exists. */
 export function createStyleSelection(
   elements: readonly SelectedElement[],
   snapshots: readonly InspectionSnapshot[],

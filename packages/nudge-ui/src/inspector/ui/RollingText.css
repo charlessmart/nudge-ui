@@ -1,14 +1,12 @@
 .rolling-text {
   --rolling-text-out-duration: 80ms;
   --rolling-text-in-duration: 130ms;
-  /* The new character waits this long, so the old one has all but gone before it starts to appear; the roll ends by 200ms. */
   --rolling-text-in-delay: 70ms;
   display: inline-flex;
   white-space: pre;
   font-variant-numeric: tabular-nums;
 }
 
-/* The new character sizes the slot; the old one is laid over it and leaves from the same spot. */
 .rolling-text__glyph {
   position: relative;
   display: inline-block;
@@ -33,8 +31,6 @@
   animation: rolling-text-in var(--rolling-text-in-duration) ease-out var(--rolling-text-in-delay) both;
 }
 
-/* A quarter of its own height each way, so the character shifts rather than travels, and the exit and entrance mirror
-   each other in distance and fade. */
 @keyframes rolling-text-out {
   to {
     translate: 0 -25%;
@@ -49,7 +45,6 @@
   }
 }
 
-/* Without the motion, the new character simply replaces the old one. */
 @media (prefers-reduced-motion: reduce) {
   .rolling-text__in[data-rolling] {
     animation: none;

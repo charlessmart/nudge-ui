@@ -11,12 +11,10 @@ describe("createVisibleDeadline", () => {
     page.hidden = true;
     now = 650;
     deadline.elapsed();
-    // A background tab sits for minutes; none of it counts.
     now = 120_000;
     expect(deadline.expired()).toBe(false);
     page.hidden = false;
     now = 120_100;
-    // The interval that ended the hidden stretch is not counted either.
     expect(deadline.elapsed()).toBe(600);
     now = 120_600;
     expect(deadline.expired()).toBe(true);

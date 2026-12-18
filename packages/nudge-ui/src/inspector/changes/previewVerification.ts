@@ -4,7 +4,6 @@ import { isPreviewableChange, type ChangeRecord, type PreviewableChangeRecord } 
 import { publishPreviewDiagnostic, type PreviewAttempt } from "./previewDiagnostics.ts";
 import type { PreviewResult } from "../projection/managedStylesheet.ts";
 
-/** The two effects the cycle performs; tests replace them to observe sequencing. */
 export interface PreviewVerificationEffects {
   verify(
     change: PreviewableChangeRecord,
@@ -20,19 +19,14 @@ const defaultEffects: PreviewVerificationEffects = {
 };
 
 export interface PreviewVerificationRequest {
-  /** The full surviving change set: cascade and specificity make earlier results depend on later rules. */
   readonly changes: readonly ChangeRecord[];
   readonly document: Document;
   readonly attempt: PreviewAttempt;
-  /** Resolves the element a change was committed against; null verifies against the document alone. */
   readonly targetFor: (change: PreviewableChangeRecord) => HTMLElement | null;
-  /** False when a newer revision replaced this attempt. */
   readonly isCurrent?: () => boolean;
-  /** Runs a follow-up check after the browser settles an animation; omitted to skip the retry. */
   readonly retryAnimation?: (run: () => void) => void;
 }
 
-/** Owns the verify-and-publish cycle for a frame: one preview attempt, every previewable change, one diagnostic per conflict. */
 export function verifyPreviewChanges(
   request: PreviewVerificationRequest,
   effects: PreviewVerificationEffects = defaultEffects,

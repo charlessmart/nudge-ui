@@ -8,7 +8,6 @@ import {
 } from "./ast.ts";
 import { componentIdentity, stripModuleExtension } from "./sourcePaths.ts";
 
-/** Whether replacing a JSX element type with the semantic boundary is safe. */
 export interface ComponentProtocol {
   readonly wrap: boolean;
   /** JSX-valued slots descendants may be instrumented through; undeclared slots stay opaque. */
@@ -32,7 +31,6 @@ export interface ComponentModuleAdapter {
   resolve(specifier: string, importer: string): Promise<string | null>;
   read(id: string): Promise<string | null>;
   isProjectSource(id: string): boolean;
-  /** Stable, machine-independent path used by component contracts and callsite identity. */
   sourcePath(id: string): string;
 }
 
@@ -59,7 +57,6 @@ export interface HostComponentPolicy {
 
 export interface ResolveHostComponentPolicyOptions {
   readonly moduleProtocols?: ComponentModuleProtocols;
-  /** Backwards-compatible shorthand: these exports may be wrapped but expose no rendered slots. */
   readonly compatibleComponentImports?: Readonly<Record<string, readonly string[]>>;
 }
 
@@ -134,7 +131,6 @@ function analyseModuleSource(code: string): ModuleAnalysis | null {
   return analysis;
 }
 
-/** The compiler owns syntax and re-export traversal; the host Adapter owns build-tool resolution and path decisions. */
 export async function resolveHostComponentPolicy(
   code: string,
   importer: string,
@@ -307,7 +303,6 @@ interface TraceState {
 interface TracedModule {
   readonly analysis: ModuleAnalysis;
   readonly moduleId: string;
-  /** Stable source path recorded in component ids, unlike the build-tool moduleId. */
   readonly canonicalSource: string;
 }
 
@@ -484,14 +479,12 @@ function projectProtocol(source: string, exportName: string): TraceResult {
 }
 
 export interface GroupedComponentPolicyDiagnostic {
-  /** Stable dedupe key for host-side "warn once" tracking. */
   readonly key: string;
   readonly source: string;
   readonly componentNames: readonly string[];
   readonly total: number;
 }
 
-/** Rolls per-component diagnostics up so a host warns once per package, not once per skipped export. */
 export function groupComponentPolicyDiagnostics(
   diagnostics: readonly ComponentPolicyDiagnostic[],
   maxNames = 5,

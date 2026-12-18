@@ -1,6 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
 
-/** Leaves Focus for the Canvas by unticking View in focus in the toolbar's zoom menu. */
 async function showCanvas(inspectorHost: Locator): Promise<void> {
   await inspectorHost.locator('[data-test="canvas-zoom-menu"]').click();
   await inspectorHost.locator('[data-test="canvas-zoom-focus"]').click();
@@ -58,7 +57,6 @@ test("keeps design explorations out of the index", async ({ page }) => {
 });
 
 test("loads the inspector only when a visitor opens Nudge", async ({ page }) => {
-  // The dev server injects the inspector into every document, so only the production build defers it.
   test.skip(process.env.NUDGE_UI_LANDING_TARGET === "dev", "The dev server always loads the inspector.");
   const inspectorRequests: string[] = [];
   page.on("request", (request) => {
@@ -110,7 +108,6 @@ test("opens the restricted demo in the shared iframe editor from Try it here", a
   await expect(workspace).toHaveAttribute("data-presentation", "canvas");
   await expect(versionOneFrame).toBeVisible();
   await expect(versionTwoFrame).toBeVisible();
-  // Iterations write filesystem artifacts, so the landing config enables them for the dev server only.
   if (process.env.NUDGE_UI_LANDING_TARGET !== "dev") {
     await expect(inspectorHost.locator('[data-test^="canvas-card-create-iteration-"]')).toHaveCount(0);
   }
@@ -132,11 +129,9 @@ test("opens the restricted demo in the shared iframe editor from Try it here", a
   await page.mouse.down();
   await page.mouse.move(sketchBounds.x + sketchBounds.width / 2 + 40, sketchBounds.y + sketchBounds.height / 2 + 30, { steps: 5 });
   await page.mouse.up();
-  // Marks stay on the frame once the sketch tool closes.
   await page.keyboard.press("Escape");
   await expect(inspectorHost.locator('[data-test="sketch-marks"]')).toBeVisible();
 
-  // The public demo must leave nothing behind in visitors' browsers, including anything flushed when the page unloads.
   await page.evaluate(() => window.dispatchEvent(new Event("beforeunload")));
   const demoStorage = await page.evaluate(async () => ({
     local: Object.keys(localStorage),
@@ -183,7 +178,6 @@ test("keeps the final landing card after refreshing a focused historical version
   await showCanvas(inspectorHost);
   await inspectorHost.getByRole("button", { name: "Select", exact: true }).click();
 
-  // The open panel can cover a frame's hover chrome, so the frame's focus action is triggered directly.
   const versionOneCard = inspectorHost.getByRole("group", { name: "Frame: V1", exact: true });
   await versionOneCard.locator('[data-test^="canvas-card-focus-"]').dispatchEvent("click");
   await expect(workspace).toHaveAttribute("data-presentation", "focus");

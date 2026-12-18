@@ -4,11 +4,9 @@ import { FRAME_HANDLE_SIZE_PX, frameGeometry, strokeFrame } from "./selectionFra
 
 export interface SketchSelectionFrameProps {
   readonly stroke: Pick<SketchStroke, "points" | "width" | "rotation">;
-  /** Drawing units per screen pixel, so borders and handles keep a constant on-screen size. */
   readonly unit: number;
 }
 
-/** Border, corner squares, and a rotation line with its own square; hit-testing lives in `selectionFrame.ts`. */
 export function SketchSelectionFrame({ stroke, unit }: SketchSelectionFrameProps): ReactElement {
   const frame = strokeFrame(stroke);
   const { halfWidth, halfHeight, rotateY } = frameGeometry(frame, unit);

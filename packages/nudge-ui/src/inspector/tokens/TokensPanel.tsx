@@ -44,7 +44,6 @@ export function TokensPanel({ rows }: { rows: readonly TokenCatalogRow[] }): Rea
     ? null
     : stylesheets.find((candidate) => candidate.file === chosenStylesheet)?.file ?? stylesheets[0]!.file;
   const modes = useMemo(() => file === null ? [] : tokenModes(rows, file), [rows, file]);
-  // Nothing to choose between with one stylesheet, or with one context in it; otherwise tokens are listed for one at a time.
   const mode = modes.length > 1 ? modes.find((candidate) => candidate.key === chosenMode)?.key ?? modes[0]!.key : null;
   const scopedRows = useMemo(
     () => file === null || (stylesheets.length <= 1 && mode === null) ? rows : scopeRowsToStylesheet(rows, file, mode),
@@ -116,7 +115,6 @@ export function TokensPanel({ rows }: { rows: readonly TokenCatalogRow[] }): Rea
       })}
 
       {internalRows.length > 0 ? (
-        // Per-element defaults such as Tailwind's `--tw-*` are plumbing, kept out of the way but opened by a search that finds them.
         <Disclosure
           key={query.trim() === "" ? "browsing" : "searching"}
           className="token-group token-group--internal"

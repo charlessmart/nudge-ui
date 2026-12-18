@@ -78,7 +78,6 @@ describe("library roles", () => {
   const wrapper = { ...contract("src/theme#ThemeProvider", "ThemeProvider", "src/theme.tsx"), role: "wrapper" as const };
   const contracts = [
     wrapper,
-    // Read from the package's types, a provider carries a structural role; a manifest has only its name to go on.
     { ...contract("@liveblocks/react#RoomProvider", "RoomProvider", "@liveblocks/react"), role: "wrapper" as const },
     contract("src/ui/Card#Card", "Card", "src/ui/Card.tsx"),
     contract("app/(shop)/cart/page#CartPage", "CartPage", "app/(shop)/cart/page.tsx"),
@@ -122,7 +121,6 @@ describe("library visibility", () => {
     groupLibraryComponents(all, options).flatMap((group) => group.components.map((component) => component.name)).sort();
 
   it("trusts a contract's own role, and a name only where no types were read", () => {
-    // A typed contract without a role was judged a real component, so its name is not held against it.
     expect(names()).toEqual(["Card", "ErrorBoundary"]);
     expect(hiddenLibraryComponents(all).map((component) => component.name)).toEqual(["RoomProvider", "SettingsProvider"]);
   });

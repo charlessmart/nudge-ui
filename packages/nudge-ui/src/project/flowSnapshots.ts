@@ -36,7 +36,6 @@ async function snapshotsDirectory(root: string, create: boolean): Promise<string
   return actual;
 }
 
-/** Metadata of every stored snapshot whose flow and state still exist. */
 export async function readFlowSnapshots(root: string, flows: readonly FlowDefinition[]): Promise<FlowSnapshotMetadata[]> {
   let directory: string;
   try { directory = await snapshotsDirectory(root, false); } catch { return []; }
@@ -52,7 +51,6 @@ export async function readFlowSnapshots(root: string, flows: readonly FlowDefini
         const metadata = parseFlowSnapshotMetadata(JSON.parse(await readFile(join(directory, flow.id, name), "utf8")));
         if (metadata && metadata.flowId === flow.id && metadata.stateId === stateId) result.push(metadata);
       } catch {
-        // A snapshot mid-write or damaged is captured again.
       }
     }));
   }));
@@ -64,7 +62,6 @@ interface SnapshotUpload {
   readonly fields: Readonly<Record<string, string | number | boolean | object | null>>;
 }
 
-/** Reads a capture upload: a JSON object whose `html` is the document and whose other fields are its metadata. */
 async function readUpload(request: IncomingMessage): Promise<SnapshotUpload | null> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -99,10 +96,6 @@ async function writeAtomically(file: string, content: string): Promise<void> {
   }
 }
 
-/**
- * Serves `GET <snapshots>/<flowId>/<stateId>` as an inspectable document and stores `PUT` captures from the browser.
- * A false return lets the host continue.
- */
 export async function handleFlowSnapshotRequest(
   request: IncomingMessage,
   response: ServerResponse,
@@ -125,7 +118,7 @@ export async function handleFlowSnapshotRequest(
       const document = transformHtml ? await transformHtml(guarded) : guarded;
       response.writeHead(200, {
         "content-type": "text/html; charset=utf-8",
-        // The Canvas asks for each capture by its time, so a cached copy is never shown for a newer one.
+        /** Canvas asks for each capture by its time, so cached copies must never be stale. */
         "cache-control": "no-cache",
         "x-content-type-options": "nosniff",
       });

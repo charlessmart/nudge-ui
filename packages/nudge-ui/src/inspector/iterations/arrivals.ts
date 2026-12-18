@@ -7,12 +7,7 @@ import { listHtmlArtifacts, wasCreatedInThisTab } from "./client.ts";
 
 const POLL_MS = 2000;
 
-/**
- * Artifact IDs this Canvas has already seen in `.nudge/artifacts`, saved with the session. An artifact outside the
- * set is new and is placed; one inside it stays where the person left it, including off the Canvas after they
- * removed its frame. `null` until the first listing of a session without a saved set, which is taken as already
- * seen so opening the editor never floods the Canvas.
- */
+/** Artifact IDs this Canvas has already seen; new ones are placed, seen ones stay, `null` starts unknown until first listing. */
 let known: Set<string> | null = null;
 const listeners = new Set<() => void>();
 
@@ -30,7 +25,6 @@ export function getKnownArtifactIds(): readonly string[] | null {
   return known ? [...known] : null;
 }
 
-/** Called on session hydration; a session saved without the set starts unknown. */
 export function hydrateKnownArtifactIds(ids: readonly string[] | null): void {
   known = ids ? new Set(ids) : null;
 }
@@ -41,7 +35,6 @@ export function markArtifactKnown(id: string): void {
   publish(new Set([...known, id]));
 }
 
-/** Reads the folder once and places anything new. Exported for tests; the hook polls it. */
 export async function checkForArrivedArtifacts(): Promise<void> {
   if (!canWriteWorkspace() || !frameLifecycle().canEdit()) return;
   const listed = await listHtmlArtifacts();
@@ -57,7 +50,6 @@ export async function checkForArrivedArtifacts(): Promise<void> {
     .filter((artifact) => !seen.has(artifact.id) && !wasCreatedInThisTab(artifact.id) && !findCardByArtifactId(artifact.id))
     .sort((left, right) => left.capturedAt - right.capturedAt);
   if (arrived.length > 0) announce(placeArrivedArtifacts(arrived));
-  // Deleted artifacts leave the set, so it stays as small as the folder.
   if (ids.size !== seen.size || [...ids].some((id) => !seen.has(id))) publish(ids);
 }
 
@@ -69,7 +61,6 @@ function announce(placed: readonly CanvasCard[]): void {
   showToast({ tone: "info", title, description: "Found in .nudge/artifacts" });
 }
 
-/** Watches `.nudge/artifacts` while the Canvas is shown, so frames an agent writes appear without being added by hand. */
 export function useArtifactArrivals(enabled: boolean): void {
   useEffect(() => {
     if (!enabled) return;
@@ -78,7 +69,6 @@ export function useArtifactArrivals(enabled: boolean): void {
     const tick = (): void => {
       timer = null;
       const run = document.visibilityState === "visible" ? checkForArrivedArtifacts() : Promise.resolve();
-      // A dev server restart or an older host without the listing route is retried on the next tick.
       void run.catch(() => undefined).finally(() => {
         if (!stopped) timer = window.setTimeout(tick, POLL_MS);
       });
@@ -91,7 +81,6 @@ export function useArtifactArrivals(enabled: boolean): void {
   }, [enabled]);
 }
 
-/** Test reset. */
 export function resetArtifactArrivals(): void {
   known = null;
   listeners.clear();

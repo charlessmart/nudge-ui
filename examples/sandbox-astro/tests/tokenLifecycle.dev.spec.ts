@@ -105,7 +105,6 @@ test("dev: editing project CSS refreshes tokens once through exactly one reload"
 
   const originalCss = await readFile(CSS_PATH, "utf8");
   const accentValue = "#de446e";
-  // A new :root table row proves the reloaded document got a fresh snapshot, not a stale cached module.
   const probeRule = `\n:root {\n  --stage4-reload-probe: 7px;\n}\n`;
   const updatedCss = originalCss
     .replace("--color-accent: #0f62fe;", `--color-accent: ${accentValue};`)
@@ -116,7 +115,6 @@ test("dev: editing project CSS refreshes tokens once through exactly one reload"
   try {
     await writeFile(CSS_PATH, updatedCss);
 
-    // Exactly one reload must carry the new document, with token knowledge already refreshed.
     await expect.poll(() => navigations, { timeout: 20_000 }).toBe(1);
     frame = await waitForInspector(page);
 
@@ -159,7 +157,6 @@ test("dev: malformed CSS publishes a diagnostic and keeps raw CSS inspection ali
   try {
     await writeFile(CSS_PATH, ":root {\n  --color-accent: #0f62fe;\n  --broken {{{;\n");
 
-    // The inventory keeps serving the catalog and reports the broken artifact instead of going dark.
     await expect.poll(async () => {
       const module = await readVirtualTokenModule(page.request);
       return module.diagnostics.some((diagnostic) =>
@@ -167,7 +164,6 @@ test("dev: malformed CSS publishes a diagnostic and keeps raw CSS inspection ali
         && (diagnostic.module ?? "").includes("src/styles/global.css"));
     }, { timeout: 20_000 }).toBe(true);
 
-    // The navigation can abort while the broken module chain settles, so retry until it completes with a response.
     await expect.poll(async () => {
       try {
         const response = await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -192,7 +188,6 @@ test("dev: scoped-style tokens resolve per-element with author-vocabulary prompt
   await page.goto("/");
   const frame = await waitForInspector(page);
 
-  // Scoped tokens do not apply to :root, so the Tokens panel omits them and they surface only through per-element inspection.
   await expect.poll(async () => {
     const catalog = await bridgeCatalog(frame, "article.card");
     const cardBg = findEntry(catalog, "--card-bg");
@@ -203,7 +198,6 @@ test("dev: scoped-style tokens resolve per-element with author-vocabulary prompt
     ].join("|");
   }, { timeout: 20_000 }).toMatch(/^present\|\S+\|src\/components\/Card\.astro:\d+$/);
 
-  // The raw scoped selector stays on the declaration so managed-rule resolution keeps matching the rendered DOM.
   const rawSelector = await frame.evaluate(() => {
     const catalog = (
       window as unknown as { __nudgeUi?: { inspect(selector: string): { catalog: CatalogEntry[] } | null } }
@@ -214,7 +208,6 @@ test("dev: scoped-style tokens resolve per-element with author-vocabulary prompt
   expect(rawSelector).toContain("[data-astro-cid-");
   expect(rawSelector).toContain(".card");
 
-  // The prompt must name the scoped token without leaking Astro's scoping structure.
   const card = frame.locator("article.card").first();
   await expect(card).toHaveAttribute("data-cid", /astro:/);
   await card.click();

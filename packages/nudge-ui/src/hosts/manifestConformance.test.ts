@@ -14,7 +14,6 @@ interface HostCase {
   readonly build: () => NudgeUiClientManifest;
 }
 
-// Every host that builds a manifest without a running development server is listed here. The table is the conformance contract: a new host adds one row.
 const HOSTS: readonly HostCase[] = [
   {
     name: "static-html",

@@ -29,7 +29,6 @@ async function waitForInspector(page: Page): Promise<Frame> {
   return frame;
 }
 
-/** Hydration must have attached React fibers before selection can resolve semantic targets. */
 async function waitForHydratedIsland(frame: Frame): Promise<void> {
   await expect.poll(() =>
     frame.evaluate(() => {
@@ -55,7 +54,6 @@ async function selectIslandBadge(page: Page): Promise<{ frame: Frame; severeErro
 
 async function copyPrompt(page: Page): Promise<string> {
   await page.locator('[data-test="copy-prompt"]').click();
-  // The clipboard write lands asynchronously; the button flips data-copied when it does.
   await expect(page.locator('[data-test="copy-prompt"]')).toHaveAttribute(
     "data-copied",
     "true",
@@ -83,7 +81,6 @@ test("dev: page-level .astro elements expose no component-semantics controls", a
   const frame = await waitForInspector(page);
   await waitForHydratedIsland(frame);
 
-  // .site-title is rendered by Header.astro: no runtime to rerender, so no semantic controls.
   await frame.locator(".site-header .site-title").click();
   await expect(page.locator('[data-test="style-editors"]')).toBeVisible();
   await expect(page.locator('[data-test="component-props-section"]')).toHaveCount(0);
@@ -109,11 +106,9 @@ test("dev: flipping typed props rerenders the real island component without mana
   await expect(frame.locator(".counter-label").first()).toHaveText("Island (off)");
   await expect(frame.locator(".counter-button")).toBeDisabled();
 
-  // A semantic override must contribute zero CSS rules, so the class/text assertions can only pass from a real rerender.
   await expect.poll(async () => {
     return frame.evaluate(() => {
       const sheet = document.getElementById("nudge-ui-styles") as HTMLStyleElement | null;
-      // The sheet may be created lazily by unrelated preview machinery; what matters is that an override contributes no rules.
       return sheet?.sheet ? sheet.sheet.cssRules.length : 0;
     });
   }).toBe(0);
@@ -131,7 +126,6 @@ test("dev: the generated prompt carries the island component record without iden
   const prompt = await copyPrompt(page);
   expect(prompt).toContain("Every IslandCounter component rendered from src/components/Counter.tsx:");
   expect(prompt).toContain('- Change the variant prop from "primary" to "ghost"');
-  // Injected runtime selectors are not source guidance.
   expect(prompt).not.toContain("data-cid");
   expect(prompt).not.toContain("data-cprops");
 
@@ -141,7 +135,6 @@ test("dev: the generated prompt carries the island component record without iden
 test("dev: the astro-island host keeps Astro-derived identity across hydration", async ({ page }) => {
   const severeErrors = trackSevereErrors(page);
 
-  // Installed before any page script runs, so nothing can slip past it; attribute-only mutations (Astro's toolbar stripping its own annotations) are ignored.
   await page.addInitScript(() => {
     const removedTracked: string[] = [];
     (window as unknown as { __dtRemovedTracked?: string[] }).__dtRemovedTracked = removedTracked;
@@ -162,14 +155,12 @@ test("dev: the astro-island host keeps Astro-derived identity across hydration",
   const frame = await waitForInspector(page);
   await waitForHydratedIsland(frame);
 
-  // The shared plugin transforms island JSX for SSR too, so the server HTML already carries these cids.
   const rawHtml = await (await page.request.get("/")).text();
   expect(rawHtml).toContain('data-cid="IslandCounter"');
   expect(rawHtml).toMatch(/<astro-island[^>]*data-cid="astro:Island"/);
 
   const islandHost = frame.locator("astro-island");
   await expect(islandHost).toHaveAttribute("data-cid", "astro:Island");
-  // Astro does not annotate its hydration host, so it degrades to a generated label; if that ever changes, only exact coordinates are acceptable.
   const hostSrc = await islandHost.getAttribute("data-src");
   if (hostSrc !== null) expect(hostSrc).toMatch(/\.astro:\d+:\d+$/);
   await expect(frame.locator(".counter-label")).toHaveAttribute("data-cid", "IslandCounter");
@@ -189,7 +180,6 @@ test("dev: the astro-island host keeps Astro-derived identity across hydration",
 test("dev: a slow react-refresh runtime does not break the page", async ({ page }) => {
   const severeErrors = trackSevereErrors(page);
 
-  // Traps every `$RefreshReg$` read; the invariant is checked in-page because CDP serialization erases functions.
   await page.addInitScript(() => {
     const reads: unknown[] = [];
     let value: unknown;
@@ -206,7 +196,6 @@ test("dev: a slow react-refresh runtime does not break the page", async ({ page 
     (window as unknown as { __dtRefreshRegReads?: unknown[] }).__dtRefreshRegReads = reads;
   });
 
-  // Transformed module graphs statically import the refresh runtime, so delaying it delays everything.
   await page.route("**/@react-refresh", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.continue();

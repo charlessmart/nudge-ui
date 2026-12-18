@@ -50,7 +50,6 @@ interface TokenEntriesCacheEntry {
 
 const tokenEntriesCache = new WeakMap<HTMLElement, TokenEntriesCacheEntry>();
 
-/** Element edits may use only custom properties resolved in this element's cascade; cached until the element or stylesheet revision changes. */
 export function getAvailableTokenEntriesForElement(
   el: HTMLElement,
   definitions: readonly TokenDefinition[] = getNudgeUiRuntimeConfig().tokenCatalog,
@@ -86,7 +85,6 @@ export function getAvailableTokenEntriesForElement(
   return entries;
 }
 
-/** Replaces build-time declaration hints with declarations serialized from the attached stylesheets. */
 function hydrateTokenCatalogFromCssom(
   definitions: readonly TokenDefinition[],
   doc: Document = document,
@@ -176,7 +174,6 @@ function isLoadedCssSource(source: string, loadedSources: string[]): boolean {
     || normalizedFile.endsWith(`/${loaded}`));
 }
 
-/** Identities only for a complete authored-source mapping; a mapped subset cannot stand in for opaque compiled URLs. */
 function confidentlyLoadedStylesheetSources(
   definitions: readonly TokenDefinition[],
   loadedSources: readonly LoadedStylesheetSource[],
@@ -198,7 +195,6 @@ function confidentlyLoadedStylesheetSources(
   return [...known];
 }
 
-/** Page catalog for the global Tokens section; declarations from unloaded CSS files are dropped when source identities are mappable. */
 export function getAvailableTokenCatalog(
   root: HTMLElement = document.documentElement,
   definitions: readonly TokenDefinition[] = getNudgeUiRuntimeConfig().tokenCatalog,

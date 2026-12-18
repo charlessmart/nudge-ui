@@ -1,16 +1,9 @@
 import { isAppInUse } from "./viewStore.ts";
 
-/**
- * `select` leaves the application interactive; `design` turns clicks into
- * inspector selection; `debug` is the Inspection tool, which slows the page's animations down, can show Outline view
- * and Explode view on top, and keeps the app interactive. Each is its own tool, so only one is active.
- */
 export type CanvasInteractionTool = "select" | "design" | "comment" | "sketch" | "debug";
 
-/** Physical key used to temporarily interact with the app in the canvas. */
 export const APP_INTERACTION_KEY = "KeyA";
 
-/** The Inspection tool's views, each switched on and off on its own. */
 export type InspectionView = "outlines" | "explode";
 
 /** D picks the Inspection tool; O and X switch its views. X, not E, for Explode: E picks the eraser while sketching. */
@@ -26,7 +19,6 @@ export function inspectionViewForCode(code: string): InspectionView | null {
   return null;
 }
 
-/** ⌘+ and ⌘− (Ctrl elsewhere) step the Canvas zoom instead of the browser's. */
 export function canvasZoomStepForEvent(event: Pick<KeyboardEvent, "code" | "metaKey" | "ctrlKey" | "altKey">): -1 | 1 | null {
   if (!(event.metaKey || event.ctrlKey) || event.altKey) return null;
   if (event.code === "Equal" || event.code === "NumpadAdd") return 1;
@@ -47,11 +39,7 @@ export function canvasToolForEvent(event: KeyboardEvent): CanvasInteractionTool 
   return canvasToolForCode(event.code);
 }
 
-/**
- * Marks a key the inspector acted on as handled, and keeps it from the page's own shortcuts (GitHub's `c`, say) unless
- * the user is working the app itself. `always` is for the chords that show and hide the inspector, which win in every
- * mode. Handlers run on the window's capture phase, ahead of a page's own key listeners.
- */
+/** Marks a consumed key as handled on the window capture phase, ahead of page shortcuts, unless the user is working the app; `always` chords win in every mode. */
 export function claimShortcutKey(event: KeyboardEvent, options: { readonly always?: boolean } = {}): void {
   event.preventDefault();
   if (options.always || !isAppInUse()) event.stopPropagation();

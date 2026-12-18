@@ -5,7 +5,6 @@ export interface InlineTextFeedback {
   readonly message: string;
 }
 
-/** Each message says why the edit was refused, then what to do instead. */
 const FEEDBACK_BY_REASON = {
   "no-text": {
     message: "Can't edit: no text here. Double-click the words instead.",

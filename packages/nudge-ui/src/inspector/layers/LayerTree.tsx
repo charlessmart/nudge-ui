@@ -5,8 +5,8 @@ import { tagRuntimeChildren } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import { resolveSelectionFromElement } from "../selection/resolveSelection.ts";
 import { getElementWindow } from "../runtime/domRealm.ts";
 import { LAYER_INDENT, LayerRow } from "./LayerRow.tsx";
+import { clearHoveredLayer, setHoveredLayer } from "./layerHoverStore.ts";
 
-/** Re-renders when the document's element tree changes, at most once a frame. */
 function useTreeRevision(doc: Document | null): void {
   const [, setRevision] = useState(0);
   useEffect(() => {
@@ -29,7 +29,6 @@ function useTreeRevision(doc: Document | null): void {
   }, [doc]);
 }
 
-/** Whether the row is fully visible in the nearest ancestor that scrolls vertically. */
 function isRowInView(row: Element): boolean {
   let parent: Element | null = row.parentElement;
   while (parent) {
@@ -44,7 +43,6 @@ function isRowInView(row: Element): boolean {
   return false;
 }
 
-/** Every tracked element in a page, with the path to the selection open. */
 export function LayerTree({ doc }: { readonly doc: Document | null }): ReactElement {
   const selected = useSelectedElement();
   const selectedElements = useSelectedElements();
@@ -53,8 +51,10 @@ export function LayerTree({ doc }: { readonly doc: Document | null }): ReactElem
   const listRef = useRef<HTMLDivElement>(null);
   useTreeRevision(doc);
 
+  // The outline must not outlive the tree when the panel closes or another page becomes active.
+  useEffect(() => () => setHoveredLayer(null), [doc]);
+
   useEffect(() => {
-    // Selecting on the page reveals the selection here, without closing anything the person opened.
     if (hierarchy.length < 2) return;
     const ancestors = hierarchy.slice(1);
     // A live page tags lazily, so open ancestors with their children identified; this shows the selection's siblings.
@@ -65,8 +65,7 @@ export function LayerTree({ doc }: { readonly doc: Document | null }): ReactElem
     });
   }, [hierarchy]);
 
-  // The tree scrolls to a row only for a new selection. Opening the Pages view or a layer keeps the
-  // person's scroll position, so the selection the tree mounts with counts as already revealed.
+  // The tree scrolls to a row only for a new selection; the selection it mounts with counts as already revealed.
   const revealedRef = useRef<HTMLElement | null>(selected?.domElement ?? null);
   useLayoutEffect(() => {
     const element = selected?.domElement ?? null;
@@ -112,19 +111,21 @@ export function LayerTree({ doc }: { readonly doc: Document | null }): ReactElem
           expanded={expandable ? open : undefined}
           selected={selectedDomElements.has(element)}
           onToggle={() => toggle(element)}
+          onHover={(hovered) => {
+            if (hovered) setHoveredLayer(hovered);
+            else clearHoveredLayer(element);
+          }}
           testPrefix="layer-tree"
           onSelect={(event) => {
             const resolved = resolveSelectionFromElement(element);
             if (event.shiftKey) {
               if (!resolved) return;
-              // Shift extends the selection within one page, as a Shift-click on the page does.
               const sameDocument = selectedElements.length > 0
                 && selectedElements.every((candidate) => candidate.domElement.ownerDocument === element.ownerDocument);
               if (sameDocument) toggleSelectedElement(resolved);
               else setSelectedElement(resolved);
               return;
             }
-            // The whole row opens a layer; clicking the selected, open layer again closes it.
             if (expandable && (!open || selectedDomElements.has(element))) toggle(element);
             if (resolved) setSelectedElement(resolved);
           }}

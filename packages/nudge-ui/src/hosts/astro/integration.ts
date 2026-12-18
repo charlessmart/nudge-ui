@@ -25,13 +25,13 @@ const BOOTSTRAP_ENTRY_CONTENT = [
   "  document.head.append(script);",
   "}",
 ].join("\n");
-// Astro loads this URL directly from the installed package: the .ts sibling serves workspace dev, while the compiled .js sibling ships in the published package.
+// Astro loads this URL directly: the .ts sibling serves workspace dev, the compiled .js ships in the package.
 const MIDDLEWARE_ENTRYPOINT = new URL(
   import.meta.url.endsWith(".ts") ? "./middleware.ts" : "./middleware.js",
   import.meta.url,
 );
 
-/** Dev-only by contract: outside `command === "dev"` with Nudge UI enabled, nothing is registered, so `astro build` output is byte-identical to a project without the integration. */
+/** Dev-only: outside dev with Nudge UI enabled nothing is registered, so `astro build` output is unchanged. */
 export function nudgeUiAstro(options: NudgeUiAstroOptions = {}): AstroIntegration {
   const enabled = isNudgeUiEnabled(options.enabled);
   const sharedOptions: NudgeUiOptions = { ...options };
@@ -57,7 +57,7 @@ export function nudgeUiAstro(options: NudgeUiAstroOptions = {}): AstroIntegratio
           },
         });
 
-        // Inline in every page's `<head>`, ahead of the page's own scripts, so animation libraries read the clock the Inspection tool can slow.
+        // Inline in every page's `<head>`, ahead of page scripts, so animation libraries see the slowed clock.
         injectScript("head-inline", DOCUMENT_HEAD_SCRIPT);
         injectScript("page", BOOTSTRAP_ENTRY_CONTENT);
 
@@ -67,7 +67,6 @@ export function nudgeUiAstro(options: NudgeUiAstroOptions = {}): AstroIntegratio
   };
 }
 
-/** Treats the configuration as a value, so shorthand, variable, spread and computed integration lists all work. */
 export function withNudgeUi(
   config: AstroUserConfig,
   options: NudgeUiAstroOptions = {},

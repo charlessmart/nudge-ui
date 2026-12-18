@@ -18,11 +18,10 @@ export function loadCustomInstructions(projectId: string): string {
 }
 
 export function saveCustomInstructions(projectId: string, instructions: string): void {
-  if (isDemoRuntime()) return; // demo runtimes never persist
+  if (isDemoRuntime()) return;
   try {
     inspectorStorage()?.setItem(storageKey(projectId), instructions);
   } catch {
-    // Storage can be disabled or full; the in-memory UI state still applies.
   }
 }
 

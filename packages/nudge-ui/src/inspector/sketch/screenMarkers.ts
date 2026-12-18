@@ -1,21 +1,12 @@
-/**
- * Corner markers that locate the page inside a screen or window capture. Safari and Firefox can share only a window or
- * a screen, so the page's place in the picture is unknown until these four squares are found in it.
- */
+/** Corner markers locate the page inside screen/window captures; Safari and Firefox share only a window or screen. */
 
-/** Each marker's size in CSS pixels: big enough to survive scaling, small enough to flash by unnoticed. */
 export const SCREEN_MARKER_SIZE = 12;
 
-/** The markers' colour as red, green and blue, 0 to 255. */
 export type MarkerColor = readonly [number, number, number];
 
-/**
- * Magenta, which Nudge UI never uses. The shared picture includes the panel beside the page, so a colour the panel
- * uses (such as the accent) would be found there and break the corner search.
- */
+/** Magenta is unused by the panel, so panel content cannot be mistaken for a marker. */
 export const SCREEN_MARKER_COLOR: MarkerColor = [255, 0, 255];
 
-/** The raw pixels of one captured frame, as `getImageData` returns them. */
 export interface PixelImage {
   readonly width: number;
   readonly height: number;
@@ -29,14 +20,10 @@ export interface PixelRect {
   readonly height: number;
 }
 
-/** How far the two axes may disagree about the page's scale before the match is rejected. */
 const SCALE_TOLERANCE = 0.02;
-/** A marker drawn into the picture covers at least this much of its square once anti-aliased edges are allowed for. */
 const MARKER_COVERAGE = 0.6;
-/** A marker that has been removed covers less than this, so the frame is known to be newer than the markers. */
 const CLEARED_COVERAGE = 0.2;
 
-/** Per channel: loose enough for colour management, which shifts a saturated colour on wide-gamut displays. */
 const COLOR_TOLERANCE = 64;
 
 function isMarkerPixel(data: Uint8ClampedArray, offset: number, color: MarkerColor): boolean {
@@ -60,7 +47,6 @@ function coverage(image: PixelImage, rect: PixelRect, color: MarkerColor): numbe
   return hits / ((right - left) * (bottom - top));
 }
 
-/** The four marker squares inside `rect`, inset by a pixel so anti-aliased edges do not count against them. */
 function cornerSquares(rect: PixelRect, scale: number): PixelRect[] {
   const size = Math.max(1, SCREEN_MARKER_SIZE * scale - 2);
   const right = rect.x + rect.width - 1 - size;
@@ -79,11 +65,6 @@ interface Extreme {
   y: number;
 }
 
-/**
- * Finds the page area, `area` CSS pixels in size, whose corners carry markers in `color`. The outermost marker pixels in
- * each diagonal direction are the area's corners, so marker-coloured content inside the page cannot move them; the
- * result must also have the page's shape and solid markers in all four corners, or nothing is returned.
- */
 export function findScreenMarkers(
   image: PixelImage,
   area: { readonly width: number; readonly height: number },
@@ -118,7 +99,6 @@ export function findScreenMarkers(
   return rect;
 }
 
-/** Whether a frame was taken after the markers were removed from `rect`. */
 export function screenMarkersCleared(image: PixelImage, rect: PixelRect, scale: number, color: MarkerColor): boolean {
   return cornerSquares(rect, scale).every((square) => coverage(image, square, color) < CLEARED_COVERAGE);
 }

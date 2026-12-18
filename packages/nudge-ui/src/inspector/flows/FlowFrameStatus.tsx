@@ -13,10 +13,6 @@ interface FlowFrameStatusProps {
   readonly source: FlowFrameSource;
 }
 
-/**
- * Says what a flow frame shows: a snapshot, how current it is, or the live application, with the actions that switch
- * between them. A failure is said on the frame itself, because the page below it would look plausible anyway.
- */
 export function FlowFrameStatus({ cardId, binding, source }: FlowFrameStatusProps): ReactElement | null {
   const flows = useFlows();
   useFlowCapture();

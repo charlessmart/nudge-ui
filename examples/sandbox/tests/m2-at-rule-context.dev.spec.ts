@@ -26,7 +26,6 @@ test("dev: a winning media-query declaration has a compact context indicator", a
   const indicator = await waitForAtRuleIndicator(page, "font-size");
   await expect(indicator).toHaveAttribute("data-active", "true");
   await indicator.hover();
-  // The base declaration and the three nested rules.
   await expect(page.locator('[data-test="at-rule-tooltip"] [data-active]')).toHaveCount(4);
   await expect(page.locator(".at-rule-tooltip-positioner")).toHaveCSS("z-index", "3");
   const activeRule = page.locator('[data-test="at-rule-tooltip"] [data-active="true"]');

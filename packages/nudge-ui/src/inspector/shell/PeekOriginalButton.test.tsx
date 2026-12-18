@@ -6,7 +6,6 @@ import { appendChange, clearActiveDraft } from "../drafts/store.ts";
 import { acquireLease, releaseLease } from "../canvas/workspaceLease.ts";
 import { isOriginalPreviewActive, setOriginalPreviewActive } from "./originalPreview.ts";
 
-// Signal to React that the surrounding test environment supports act().
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function makeRecord(property: string, rawValue: string) {
@@ -41,7 +40,6 @@ describe("PeekOriginalButton", () => {
     act(() => {
       unmountInspector();
     });
-    // Reset any keyboard-held peek flag in the global shortcut handler.
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "\\", code: "Backslash", bubbles: true }));
     setOriginalPreviewActive(false);
     clearActiveDraft();
@@ -129,7 +127,6 @@ describe("PeekOriginalButton", () => {
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keyup", { key: "\\", code: "Backslash", metaKey: true, bubbles: true, cancelable: true }));
     });
-    // The keyboard never started this peek, so its keyup must not end it.
     expect(isOriginalPreviewActive()).toBe(true);
     expect(sheetText()).toBe("");
 

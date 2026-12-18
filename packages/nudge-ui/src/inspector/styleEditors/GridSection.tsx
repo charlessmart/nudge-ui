@@ -43,7 +43,6 @@ export interface GridContainerControlsProps extends GridControlProps {
   tokenRows: ResolvedProperty[];
 }
 
-/** Content and item alignment first, then the track and auto-flow fields. */
 export function GridAdvancedFields({
   domElement,
   editTarget,
@@ -74,7 +73,6 @@ export function GridAdvancedFields({
   );
 }
 
-/** The cell picker beside the row and column gap fields. */
 export function GridContainerControls({
   domElement,
   editTarget,

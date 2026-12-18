@@ -11,29 +11,23 @@ import {
 } from "./model.ts";
 import { measureSketchText, sketchTextPadding } from "./text.ts";
 
-/** A text layer being typed: where its box starts, how it is turned, and what it looked like before. */
 export interface SketchTextEdit {
   readonly id: string;
-  /** Top-left corner of the unrotated box, in drawing coordinates. */
   readonly corner: SketchPoint;
   readonly rotation: number;
   readonly fontSize: number;
   readonly color: SketchStrokeColor;
   readonly initialText: string;
-  /** True when changing an existing layer rather than adding one. */
   readonly replacing: boolean;
 }
 
 export interface SketchTextEditorProps {
   readonly edit: SketchTextEdit;
   readonly viewport: SketchViewport;
-  /** Drawing units per screen pixel. */
   readonly unit: number;
-  /** An empty note is dropped by the caller. */
   readonly onCommit: (text: string) => void;
 }
 
-/** Room for the caret after the last glyph, in drawing units. */
 const CARET_ROOM_EM = 0.1;
 
 export function SketchTextEditor({ edit, viewport, unit, onCommit }: SketchTextEditorProps): ReactElement {
@@ -42,7 +36,6 @@ export function SketchTextEditor({ edit, viewport, unit, onCommit }: SketchTextE
   // Blur follows Enter and Escape, so only the first way out of the editor counts.
   const finished = useRef(false);
   const metrics = measureSketchText(text, edit.fontSize);
-  // The note reaches past the words, which still start at the layer's corner.
   const padding = sketchTextPadding(edit.fontSize);
 
   useLayoutEffect(() => {

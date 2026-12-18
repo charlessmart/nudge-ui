@@ -3,22 +3,12 @@ import { HTML_ARTIFACT_REVISION_ATTRIBUTE } from "../../transport/artifacts.ts";
 import { FRAME_SCROLLBAR_STYLE_ID } from "../canvas/frameScrollbarStyles.ts";
 
 export interface HtmlCaptureOptions {
-  /**
-   * Embeds images, fonts and other `url()` assets as data URLs so the copy stands alone. Flow snapshots are only ever
-   * shown by the same dev server, so they keep absolute URLs instead: smaller files, and assets the browser has cached.
-   */
+  /** Embeds `url()` assets as data URLs; flow snapshots keep absolute URLs for smaller files and cached assets. */
   readonly inlineAssets?: boolean;
-  /**
-   * Keeps Nudge's managed preview stylesheet as plain CSS, which makes pending edits part of an unlinked frame's base.
-   * A flow snapshot drops it instead: the edits stay pending and are projected onto the snapshot like any frame.
-   */
+  /** Keeps the managed preview stylesheet as plain CSS so pending edits join an unlinked frame's base; flow snapshots drop it. */
   readonly keepManagedStyles?: boolean;
 }
 
-/**
- * Copies a rendered document as static HTML: no scripts, inert links and forms, live CSSOM written out in cascade order.
- * Identity attributes such as `data-cid` and `data-src` are kept, which is what lets a copy be inspected and previewed.
- */
 export async function captureHtmlIteration(frame: CanvasFrame, options: HtmlCaptureOptions = {}): Promise<string> {
   const inline = options.inlineAssets !== false;
   const keepManaged = options.keepManagedStyles !== false;
@@ -58,9 +48,8 @@ export async function captureHtmlIteration(frame: CanvasFrame, options: HtmlCapt
         for (const attribute of [...copied.attributes]) image.setAttribute(attribute.name, attribute.value);
         copied.replaceWith(image);
         captured = image;
-      } catch { /* Tainted canvases remain empty. */ }
+      } catch {}
     }
-    // Keep authored inline values (percentages, variables, calc) instead of computed dimensions.
     const authored = captured.getAttribute("style");
     if (authored) {
       inlineStyles.set(captured, resolveCssUrls(authored, source.baseURI, assets, inline).then((resolved) => {
@@ -95,7 +84,6 @@ export async function captureHtmlIteration(frame: CanvasFrame, options: HtmlCapt
   return `<!doctype html>\n${copy.outerHTML}`;
 }
 
-/** Copies live CSSOM rules in place so stylesheet order and media stay intact. */
 async function captureStylesheets(
   document: Document,
   copy: HTMLElement,
@@ -106,7 +94,6 @@ async function captureStylesheets(
   inline: boolean,
   keepManaged: boolean,
 ): Promise<void> {
-  // Each sheet replaces only its own node, so the sheets are fetched and resolved concurrently.
   const owned = [...document.styleSheets].map(async (sheet) => {
     const owner = sheet.ownerNode;
     // Some DOM implementations do not expose ownerNode.
@@ -115,7 +102,6 @@ async function captureStylesheets(
     const copiedNode = index >= 0 ? copiedElements[index] : undefined;
     if (!copiedNode?.parentNode) return;
     // Without managed styles, every stylesheet the inspector owns goes: its previews are projected again on load.
-    // SAFETY: an element node is checked before it is read as one.
     if (sheet.disabled || (!keepManaged && copiedNode.nodeType === 1 && (copiedNode as Element).hasAttribute("data-nudge-ui"))) {
       copiedNode.remove();
       return;

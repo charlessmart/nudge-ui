@@ -83,7 +83,6 @@ describe("useBrowserCssInspection", () => {
 
     expect(host.textContent).toBe("hover");
     expect(subscribe).toHaveBeenCalledTimes(1);
-    // A fresh normalized selection array would grow this count through a render loop.
     expect(inspect).toHaveBeenCalledTimes(3);
 
     act(() => root.unmount());
@@ -102,7 +101,6 @@ describe("useBrowserCssInspection", () => {
       confidence: "exact",
       evidence: { selector: ".card", reason: "page rule" },
     };
-    // The page keeps reporting the token, as it does while a handoff check lifts the preview.
     const session: BrowserCssInspection = {
       inspect: (_element, options = {}) => ({
         ...snapshot(options.state ?? "base", options.cascade ?? "authored"),

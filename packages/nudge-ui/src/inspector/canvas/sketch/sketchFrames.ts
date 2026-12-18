@@ -8,7 +8,6 @@ interface NavigationEvents {
   removeEventListener(type: "currententrychange", listener: () => void): void;
 }
 
-/** The card a sketch host renders: a card's iframe, or the page root on the page surface. */
 export function sketchCardId(host: HTMLElement): string | null {
   for (const [cardId, frame] of getRegisteredFrames()) {
     if (canvasFrameHost(frame) === host) return cardId;
@@ -21,7 +20,6 @@ function hostWindow(host: HTMLElement): Window | null {
   return host.ownerDocument.defaultView;
 }
 
-/** The page a frame shows, without its hash: scrolling to an anchor stays on the same page. */
 export function sketchFrameUrl(host: HTMLElement): string {
   try {
     const location = hostWindow(host)?.location;
@@ -32,7 +30,6 @@ export function sketchFrameUrl(host: HTMLElement): string {
   return host.getAttribute("src") ?? "";
 }
 
-/** Re-renders when the frame moves to another page, by navigation or by the app's own routing. */
 function useFrameNavigation(host: HTMLElement | null): void {
   const [, rerender] = useReducer((count: number) => count + 1, 0);
   const [load, reload] = useReducer((count: number) => count + 1, 0);
@@ -64,7 +61,6 @@ function useFrameNavigation(host: HTMLElement | null): void {
   }, [host, load]);
 }
 
-/** The marks key for whatever page `host` shows now, or `null` when it is not a registered frame. */
 export function useSketchMarksKey(host: HTMLElement | null, cardId = host ? sketchCardId(host) : null): string | null {
   useFrameNavigation(host);
   if (!host || !cardId) return null;

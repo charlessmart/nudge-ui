@@ -1,4 +1,3 @@
-/* Shared chrome for style-editor sections. */
 .layout,
 .typography,
 .border,
@@ -52,7 +51,6 @@
 
 .border-radius-editor--embedded > .border-radius-editor__main {
   grid-column: 2;
-  /* Embedded, the heading is a field label rather than a section title. */
   gap: var(--field-label-gap);
 }
 

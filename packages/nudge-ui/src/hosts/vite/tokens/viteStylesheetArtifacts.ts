@@ -13,7 +13,6 @@ import { detectTailwindV4 } from "../../../css/dialects/index.ts";
 import type { CssImportGraph } from "./activeStylesheets.ts";
 import { stripCssQuery } from "./activeStylesheets.ts";
 
-/** Vite's resolved root is always included; generated roots are excluded even when nested in a source root. */
 export interface ViteSourceScopeOptions {
   readonly sourceRoots?: readonly string[];
   readonly generatedRoots?: readonly string[];
@@ -53,7 +52,6 @@ export function isHostApplicationSource(
   const sourceRoot = roots.find((candidate) => isInsideRoot(absoluteFile, candidate));
   if (!sourceRoot) return false;
 
-  // A declared source root keeps a name-based guard against nested generated directories; the primary root does not, since a directory named `build` may be authored source there.
   if (sourceRoot !== primaryRoot) {
     const pathSegments = relative(sourceRoot, absoluteFile).split(sep).filter(Boolean);
     if (pathSegments.some((segment) => GENERATED_DIRECTORY_NAMES.has(segment))) {
@@ -98,7 +96,6 @@ export interface ViteStylesheetArtifactInput {
   readonly failed?: boolean;
   readonly order?: number;
   readonly discoveryOrder?: number;
-  /** Explicit graph-level v4 detection avoids mistaking Tailwind v3 --tw helpers for v4. */
   readonly tailwindV4?: boolean;
 }
 
@@ -106,7 +103,6 @@ export function createViteStylesheetArtifact(
   input: ViteStylesheetArtifactInput,
 ): StylesheetArtifact {
   const fileId = stripCssQuery(input.id);
-  // The artifact input already carries the scope fields, so it is the scope.
   const sourceScope: ViteSourceScopeOptions = input;
   return {
     buildTool: "vite",
@@ -142,7 +138,7 @@ export interface OrderedViteStylesheet {
   readonly discoveryOrder?: number;
 }
 
-/** A single active root proves nested CSS import order; multiple roots have no cross-root cascade order, so their rank stays discovery evidence. */
+/** One active root proves nested CSS order; multiple roots have no cross-root order, so rank stays discovery evidence. */
 export function orderViteStylesheetGraph(
   graph: CssImportGraph,
   activeRootCount: number,

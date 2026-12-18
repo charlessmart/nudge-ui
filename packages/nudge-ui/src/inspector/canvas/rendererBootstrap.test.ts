@@ -5,7 +5,6 @@ import { bootstrapRenderer, type RendererBootstrapHandle, type RendererBootstrap
 import { setNudgeUiHostDevFlag } from "../runtime/devFlag.ts";
 import { configureNudgeUiRuntime, getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
 
-// The element selector and diagnostics own real DOM listeners; browser tests supply inert resources.
 function bootstrapRendererForTest(resources: RendererBootstrapResources = {}): RendererBootstrapHandle | undefined {
   return bootstrapRenderer({
     installElementSelector: () => () => undefined,
@@ -155,7 +154,6 @@ describe("bootstrapRenderer teardown", () => {
     window.dispatchEvent(focus);
     expect(focus.defaultPrevented).toBe(false);
 
-    // Focus keeps the board's zoom alone, so a zoom out can leave for the Canvas.
     window.dispatchEvent(new MessageEvent("message", {
       origin: window.location.origin, source: window.parent,
       data: { type: "board-gesture-state", protocolVersion: PROTOCOL_VERSION, enabled: false, panScroll: false, zoom: true, ...identity },
@@ -411,7 +409,6 @@ describe("bootstrapRenderer app interaction", () => {
     document.body.append(link);
     let reachedApp = false;
     let defaultPreventedBeforeApp = false;
-    // jsdom cannot navigate, so the stand-in app handler records then cancels it.
     link.addEventListener("click", (event) => {
       reachedApp = true;
       defaultPreventedBeforeApp = event.defaultPrevented;

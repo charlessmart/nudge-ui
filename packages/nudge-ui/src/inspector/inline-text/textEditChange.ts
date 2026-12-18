@@ -148,7 +148,6 @@ function choiceForCommit(candidate: TextBindingCandidate, selectedChoice: TextBi
   };
 }
 
-/** Builds a canonical record without changing the DOM, appending history, or ending a draft. */
 export function prepareTextEditChange(
   candidate: TextBindingCandidate,
   decision: TextEditDecision,

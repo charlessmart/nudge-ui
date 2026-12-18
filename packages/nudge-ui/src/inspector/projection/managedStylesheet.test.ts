@@ -12,7 +12,6 @@ function applyRules(rules: StyleRule[]): void {
 
 function getManagedSheetText(): string {
   const sheet = (document.getElementById("nudge-ui-styles") as HTMLStyleElement | null)?.sheet;
-  // jsdom serializes rules without the spaces `rulesToCssText` writes.
   return sheet ? Array.from(sheet.cssRules, (rule) => rule.cssText.replace(/\{/g, "{ ").replace(/\}/g, " }")).join("\n") : "";
 }
 
@@ -309,7 +308,6 @@ describe("verifyPreview", () => {
     });
     try {
       expect(verifyPreview(target, "min-height", "auto").status).toBe("applied");
-      // Only `auto` gets this allowance; any other mismatch is still a conflict.
       expect(verifyPreview(target, "min-height", "10px").status).toBe("conflict");
     } finally {
       spy.mockRestore();

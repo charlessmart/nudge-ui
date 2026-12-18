@@ -1,17 +1,7 @@
 import { FULLSCREEN_VERTEX, FluidSim, compileProgram, type Program } from "./fluidSim";
 import { paintCodeLayer, paintDesignLayer, type LayerFrame } from "./layerTextures";
 
-// Composites the two under-layers behind the live DOM. Reveal depth comes from
-// the fluid dye (the swirling trail) screened with a soft cursor lens; depth
-// past the first threshold shows the design layer and past the second shows
-// the code layer.
-//
-// The boundary is not painted with a gradient. It reuses the same three-tap
-// refraction as the layer contents: the layers are bent along the contour and
-// the red, green and blue channels sample at different offsets, so the edge
-// disperses only the detail that is actually there, like light through glass.
-// The reveal mask itself is snapped to a 22px block grid for the pixel-dither
-// edge, while the refraction stays smooth and per-pixel.
+// Reveal depth comes from fluid dye screened with a cursor lens; thresholds reveal design then code, with refraction at the contour.
 const COMPOSITE = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -156,12 +146,10 @@ void main() {
 }`;
 
 export type DepthRevealOptions = {
-  /** The hero section the canvas covers and whose DOM the layers describe. */
   root: HTMLElement;
   canvas: HTMLCanvasElement;
 };
 
-// Side of one reveal block in CSS pixels.
 const BLOCK_SIZE = 22;
 
 type Layers = { design: WebGLTexture; code: WebGLTexture };
@@ -175,9 +163,7 @@ export function startDepthReveal({ root, canvas }: DepthRevealOptions): () => vo
   let composite: Program;
   try {
     fluid = new FluidSim(gl, {
-      // A calmer solver: the reveal should track the cursor like a lens, not
-      // trail and swirl like liquid. Less curl and quicker velocity decay kill
-      // the vortices; the dye life stays long enough to keep the splash open.
+      // Calmer solver: the reveal tracks the cursor like a lens rather than swirling like liquid.
       curl: 4,
       velocityDissipation: 0.91,
       dyeDissipation: 0.95,
@@ -216,9 +202,7 @@ export function startDepthReveal({ root, canvas }: DepthRevealOptions): () => vo
     moved: false,
   };
 
-  // The lens behaves like water being pulled open: its depth and size follow
-  // how far the cursor has travelled in the last moment, and a slightly
-  // underdamped spring lets it swell, then wobble shut once the cursor stops.
+  // Lens depth and size follow recent cursor travel; an underdamped spring lets it swell, then wobble shut.
   const LENS_WINDOW_MS = 160;
   const lens = { energy: 0, radius: 0, velocity: 0, frameX: 0, frameY: 0, trail: [] as Array<{ time: number; distance: number }> };
   const maxLensRadius = () => Math.min(170, Math.max(110, cssWidth * 0.1));
@@ -345,14 +329,11 @@ export function startDepthReveal({ root, canvas }: DepthRevealOptions): () => vo
     while (lens.trail.length > 0 && now - (lens.trail[0]?.time ?? now) > LENS_WINDOW_MS) lens.trail.shift();
     if (!pointer.inside) lens.trail.length = 0;
 
-    // Path length over the window: a small nudge opens a small, shallow lens;
-    // a long sweep opens a big one that cuts through to the code.
+    // Path length over the window: a nudge opens a shallow lens; a long sweep cuts through to the code.
     const recentTravel = lens.trail.reduce((sum, sample) => sum + sample.distance, 0);
     lens.energy = 1 - Math.exp(-recentTravel / 200);
 
     const target = Math.min(maxLensRadius(), recentTravel * 0.75);
-    // Nearly critical damping: the lens opens and closes smoothly instead of
-    // wobbling like a water surface.
     const stiffness = 140;
     const damping = 22;
     lens.velocity += ((target - lens.radius) * stiffness - lens.velocity * damping) * step;
@@ -390,8 +371,6 @@ export function startDepthReveal({ root, canvas }: DepthRevealOptions): () => vo
     const simHeight = Math.max(16, Math.round(cssHeight * fluid.config.simScale));
     gl!.uniform2f(program.uniforms.uSimTexel ?? null, 1 / simWidth, 1 / simHeight);
     gl!.uniform2f(program.uniforms.uPointer ?? null, pointer.smoothX / cssWidth, 1 - pointer.smoothY / cssHeight);
-    // Depth tracks energy too: a slow drift only parts the surface to the
-    // design layer; a fast pull cuts through to the code.
     gl!.uniform1f(program.uniforms.uPresence ?? null, Math.min(1, lens.energy * 1.25));
     gl!.uniform1f(program.uniforms.uLensRadius ?? null, Math.max(lens.radius, 1));
     gl!.uniform1f(program.uniforms.uRipple ?? null, Math.min(1, Math.abs(lens.velocity) / 450));
@@ -408,8 +387,7 @@ export function startDepthReveal({ root, canvas }: DepthRevealOptions): () => vo
     fluid.draw(null, canvas.width, canvas.height);
   }
 
-  // Wait for the hero cards to land and the web fonts to arrive before taking
-  // the DOM snapshot, otherwise outlines and code are measured mid-animation.
+  // Wait for hero card animations and web fonts before snapshotting the DOM so measurements are final.
   const cardAnimations = root.getAnimations({ subtree: true }).filter((animation) => (
     animation instanceof CSSAnimation && animation.animationName.startsWith("landing-hero-demo-card")
   ));
@@ -418,8 +396,7 @@ export function startDepthReveal({ root, canvas }: DepthRevealOptions): () => vo
     paintLayers();
   });
 
-  // The canvas spans the viewport while the hero stops at its max-width, so either can change size without the
-  // other: a wide frame resizing changes only the canvas, a reflow inside the hero changes only the root.
+  // Canvas and root resize independently, so both are observed.
   const resizeObserver = new ResizeObserver(() => {
     if (!layers) return;
     const box = canvas.getBoundingClientRect();

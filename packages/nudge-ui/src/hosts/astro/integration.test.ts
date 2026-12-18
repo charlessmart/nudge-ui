@@ -47,7 +47,6 @@ describe("nudgeUiAstro", () => {
     const plugins = (
       updateConfig.mock.calls[0]?.[0] as { vite: { plugins: unknown[] } }
     ).vite.plugins;
-    // Client transport + shared plugin + transformed-CSS observer + context.
     expect(plugins).toHaveLength(4);
     expect((plugins[0] as { name?: string }).name).toBe("nudge-ui-astro-client-transport");
 

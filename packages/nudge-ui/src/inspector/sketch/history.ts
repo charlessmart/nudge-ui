@@ -2,7 +2,6 @@ import type { SketchStroke } from "./model.ts";
 
 interface ErasedStroke {
   readonly stroke: SketchStroke;
-  /** Position in the stroke list at the moment it was erased. */
   readonly index: number;
 }
 
@@ -42,7 +41,6 @@ function removeStrokes(strokes: readonly SketchStroke[], ids: ReadonlySet<string
   return { strokes: remaining, erased };
 }
 
-/** Strokes erased by the same `gesture` share one undo entry, so an eraser drag undoes in one step. */
 export function eraseSketchStrokes(
   history: SketchHistory,
   ids: readonly string[],
@@ -61,7 +59,6 @@ function replaceStroke(strokes: readonly SketchStroke[], stroke: SketchStroke): 
   return strokes.map((existing) => existing.id === stroke.id ? stroke : existing);
 }
 
-/** Moving, resizing or rotating a stroke; updates from the same `gesture` collapse into one undo step. */
 export function transformSketchStroke(
   history: SketchHistory,
   next: SketchStroke,

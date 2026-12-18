@@ -2,24 +2,18 @@ import { parse } from "@babel/parser";
 import { isAbsolute, relative, sep } from "node:path";
 import { createReactNativeComponentFramework } from "../componentFramework/reactNative.ts";
 
-/** What `withNudgeUi` hands the Metro transform workers, through the environment because Metro serialises no custom transformer options. */
 export interface ExpoTransformSettings {
-  /** Canonical project root; identity paths are relative to it. */
   readonly root: string;
-  /** Authored directories outside the root that are instrumented too. */
   readonly sourceRoots: readonly string[];
   /** Nudge UI's own package, which must never instrument itself when linked from a workspace. */
   readonly packageRoot: string;
   readonly primitiveModules: readonly string[];
-  /** Absolute path of the generated web bootstrap, imported by every instrumented module so Metro keeps it in the graph. */
   readonly bootstrap?: string | null;
 }
 
-/** The slice of Metro's Babel transformer options this host reads. */
 export interface ExpoTransformTarget {
   readonly dev: boolean;
   readonly platform: string | null | undefined;
-  /** `customTransformOptions.environment`: `node` for static rendering, `react-server` for server components. */
   readonly environment?: string | undefined;
 }
 
@@ -56,7 +50,6 @@ function isInside(directory: string, file: string): boolean {
   return path === "" || (!path.startsWith(`..${sep}`) && path !== ".." && !isAbsolute(path));
 }
 
-/** Project-owned JSX: inside the root or a declared source root, outside dependencies and Nudge UI itself. */
 export function isExpoProjectSource(file: string, settings: ExpoTransformSettings): boolean {
   if (!JSX_SOURCE.test(file)) return false;
   const normalized = file.split("\\").join("/");
@@ -65,11 +58,7 @@ export function isExpoProjectSource(file: string, settings: ExpoTransformSetting
   return isInside(settings.root, file) || settings.sourceRoots.some((root) => isInside(root, file));
 }
 
-/**
- * Instruments one module for the web development bundle; null leaves the source untouched.
- * Native platforms and production bundles are never instrumented (ADR-0002). Server renders get identity only, so the
- * HTML they produce matches what the browser hydrates without pulling the browser runtime into Node.
- */
+/** Web dev bundles only (never native/production); server renders get identity only, without the browser runtime. */
 export function transformExpoModuleSource(
   source: string,
   file: string,

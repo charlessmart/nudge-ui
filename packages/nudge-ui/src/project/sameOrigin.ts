@@ -5,11 +5,7 @@ function firstValue(value: string | string[] | undefined): string | undefined {
   return raw?.split(",")[0]?.trim() || undefined;
 }
 
-/**
- * Whether a write came from the page this server serves. A request with no `Origin` is not from a browser page.
- * Next.js reaches its sidecar through a rewrite that replaces `Host`, so the page's host is also accepted from
- * `X-Forwarded-Host`; a cross-site page cannot set that header without a preflight the sidecar never answers.
- */
+/** Same-origin write check; trusts `X-Forwarded-Host` for Next.js rewrites, which cross-site pages cannot set without a preflight. */
 export function isSameOriginRequest(request: IncomingMessage): boolean {
   const origin = request.headers.origin;
   if (!origin) return true;

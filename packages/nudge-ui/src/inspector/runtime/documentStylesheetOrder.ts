@@ -7,11 +7,9 @@ import type { NudgeUiRuntimeConfig } from "./runtimeConfig.ts";
 
 export interface DocumentStylesheetOrderEvidence {
   readonly projectPaths: readonly string[];
-  /** False when a sheet is cross-origin, inline, unloaded, or duplicated. */
   readonly complete: boolean;
 }
 
-/** Reads same-origin stylesheet order without making directory order authoritative. */
 export function collectDocumentStylesheetOrder(
   document: Document,
 ): DocumentStylesheetOrderEvidence {
@@ -42,7 +40,6 @@ export interface DocumentTokenCatalogReconciliation {
   readonly diagnostics: readonly TokenCatalogDiagnostic[];
 }
 
-/** Reorders duplicate declarations only when browser order evidence is complete. */
 export function reconcileDocumentTokenCatalog(
   catalog: readonly TokenDefinition[],
   evidence: DocumentStylesheetOrderEvidence,
@@ -78,7 +75,6 @@ export function reconcileDocumentTokenCatalog(
   return { catalog: changed ? resolved : catalog, diagnostics };
 }
 
-/** Applies browser stylesheet evidence to a host runtime before bootstrap. */
 export function reconcileRuntimeWithDocumentStylesheets(
   runtime: NudgeUiRuntimeConfig,
   document: Document,

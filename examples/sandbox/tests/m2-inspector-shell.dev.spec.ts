@@ -32,7 +32,6 @@ test("dev: inspector shell mounts in Shadow DOM and toggles from the keyboard", 
 });
 
 test("dev: inspector controls respond while the iframe element selector is active", async ({ page }) => {
-  // Regression guard: composed clicks from inside the shadow root must still reach the inspector's own controls.
   await openEditor(page, "/playground");
 
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible();

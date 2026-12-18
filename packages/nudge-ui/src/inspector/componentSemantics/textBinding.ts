@@ -17,7 +17,6 @@ import {
 } from "../projection/textProjection.ts";
 import type { TextBindingEvidence, TextProjectionScope, TextProjectionTarget } from "../changes/editModel.ts";
 
-/** The order used when more than one visible prop has the same value. */
 export const VISIBLE_TEXT_PROP_PRIORITY = [
   "children",
   "label",
@@ -104,7 +103,6 @@ export interface TextBindingCandidate {
   mountedCount?: number;
   renderedTarget?: TextProjectionTarget;
   renderedSource?: TextBindingRenderedSource;
-  /** Existing inspector affordance hidden while its empty node is edited. */
   emptyProjectionMarker?: HTMLElement;
 }
 
@@ -428,7 +426,6 @@ function hasUniqueInvocationEvidence(element: HTMLElement, callsiteId: string): 
   return roots === 1;
 }
 
-/** Text nodes and the temporary editor host are not identity; the returned callsite is the durable one. */
 export function resolveTextBinding(
   element: HTMLElement,
   point?: { x: number; y: number },

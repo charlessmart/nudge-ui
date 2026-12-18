@@ -1,4 +1,3 @@
-/** Requires an already-running dev server (SMOKE_BASE_URL overrides the default). */
 import { chromium } from "@playwright/test";
 
 const BASE_URL = process.env.SMOKE_BASE_URL ?? "http://localhost:4322";
@@ -15,7 +14,6 @@ function assert(condition, name, detail) {
 const browser = await chromium.launch({ channel: "chrome", chromiumSandbox: true });
 try {
   const page = await browser.newPage();
-  // Automated browsers get the plain app unless the URL turns the editor on.
   await page.goto(`${BASE_URL}/?nudge-ui=on`, { waitUntil: "domcontentloaded" });
 
   await page.waitForSelector("#nudge-ui-root", { timeout: 30_000 });

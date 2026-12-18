@@ -2,7 +2,6 @@ import { createContext, useContext, useMemo } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { DocumentSession, InspectorSession, Workspace } from "./sessionFactory.ts";
 
-/** Handles delivered to editors through React without carrying domain state. */
 export interface SessionContextValue {
   readonly workspace: Workspace;
   readonly inspector: InspectorSession;

@@ -7,14 +7,18 @@ import { Workbench } from "./Workbench.tsx";
 import "virtual:workbench-styles";
 import "./workbench.css";
 
-// Source imports own fixture state; the normal bundled client owns the editing session.
 const storage = new Map<string, string>();
 configureInspectorStorage({
   getItem: (key) => storage.get(key) ?? null,
   setItem: (key, value) => { storage.set(key, value); },
   removeItem: (key) => { storage.delete(key); },
 });
-configureNudgeUiRuntime({ ...getNudgeUiRuntimeConfig(), projectId: "inspector-workbench-fixtures", componentContracts });
+configureNudgeUiRuntime({
+  ...getNudgeUiRuntimeConfig(),
+  projectId: "inspector-workbench-fixtures",
+  componentContracts,
+  componentSheet: true,
+});
 installFixtureDraftPreview();
 
 const root = document.getElementById("root");

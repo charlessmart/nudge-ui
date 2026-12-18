@@ -10,14 +10,12 @@ export interface DropGuideRect {
   height: number;
 }
 
-/** A document-local guide. Visual adapters are responsible for projecting it. */
 export interface DropGuide {
   owner: DropGuideOwner;
   document: Document;
   orientation: DropLocation["orientation"];
   line: DropGuideRect;
   target: DropGuideRect;
-  /** The box the dropped element would fill, when a drag preview reflows the page around it; the line then runs across it. */
   slot?: DropGuideRect;
 }
 
@@ -46,10 +44,6 @@ function sameRect(left: DropGuideRect, right: DropGuideRect): boolean {
 
 const LINE_THICKNESS = 4;
 
-/**
- * The insertion line drawn in the gap a drag preview opens: centred along the flow and spanning the gap across it, so
- * it marks where the element slots in. A slot with no extent across the flow keeps the drop's own span.
- */
 function lineAcrossSlot(drop: DropLocation, slot: DropGuideRect): DropGuideRect {
   if (drop.orientation === "vertical") {
     const [top, height] = slot.height > 0 ? [slot.top, slot.height] : [drop.top, drop.height];

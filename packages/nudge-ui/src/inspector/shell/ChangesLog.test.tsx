@@ -21,7 +21,6 @@ import {
 
 const TEST_FRAME = { logicalDocument: "test-frame", sessionId: "test-session" };
 
-/** A started preview document, standing in for a frame. */
 function testFrameDocument(): typeof TEST_FRAME {
   startPreviewDocumentSession(TEST_FRAME);
   return TEST_FRAME;
@@ -33,7 +32,6 @@ describe("ChangesMenu", () => {
   let container: HTMLDivElement;
   let root: Root;
 
-  /** The list is a popover, portalled to the body outside the inspector. */
   function openChanges(): void {
     act(() => (container.querySelector('[data-test="changes-toggle"]') as HTMLButtonElement).click());
   }
@@ -74,7 +72,6 @@ describe("ChangesMenu", () => {
     });
 
     expect(toggle.textContent).toBe("1 change");
-    // Mounted but closed until the count is clicked.
     expect(document.querySelector('[data-test="changes-log"]')?.hasAttribute("data-open")).toBe(false);
     openChanges();
     expect(document.querySelector('[data-test="changes-log"]')?.hasAttribute("data-open")).toBe(true);

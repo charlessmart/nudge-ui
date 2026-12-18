@@ -4,7 +4,6 @@ import { getElementComputedStyle } from "../runtime/domRealm.ts";
 import { readInspectionSnapshot } from "../inspection/inspectionSnapshot.ts";
 import { INITIAL_LAYOUT_VALUES } from "./cssValue.ts";
 
-/** Known layout properties never fall back to the browser's used pixel value. */
 export function meaningfulLayoutValue(el: HTMLElement, property: string): string {
   const authored = readAuthoredStyleValue(el, property);
   if (authored) return authored;

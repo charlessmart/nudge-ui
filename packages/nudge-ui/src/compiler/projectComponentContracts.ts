@@ -10,11 +10,8 @@ import { acceptsChildren, propContract, propsTypeFromComponent } from "./package
 
 export interface ProjectContractContext {
   root: string;
-  /** Absolute component sources; they become the program's root names. */
   files: readonly string[];
-  /** Reuses unchanged source files and the old type graph on a rebuild. */
   oldProgram?: ts.Program;
-  /** Project-relative path recorded in contracts; defaults to the posix path relative to `root`. */
   catalogPath?: (file: string) => string;
 }
 
@@ -107,7 +104,6 @@ interface CachedSource {
   file: ts.SourceFile;
 }
 
-/** Parsed files survive between runs, so a rebuild re-parses only what changed on disk. */
 const sourceCache = new Map<string, CachedSource>();
 
 function cachingHost(options: ts.CompilerOptions): ts.CompilerHost {
@@ -208,7 +204,6 @@ function literalDefault(node: ts.Expression): ComponentPropValue | undefined {
   return undefined;
 }
 
-/** Literal defaults of a destructured props parameter, which the syntactic parser misses when the props type is imported. */
 function destructuredDefaults(declaration: ts.Node): Map<string, ComponentPropValue> {
   const defaults = new Map<string, ComponentPropValue>();
   const pattern = componentFunction(declaration)?.parameters[0]?.name;
@@ -235,7 +230,6 @@ interface TopLevelComponent {
   declaration: ts.Node;
 }
 
-/** Same scope as the syntactic extractor: every capitalized top-level function or variable, exported or not. */
 function topLevelComponents(source: ts.SourceFile, checker: ts.TypeChecker): TopLevelComponent[] {
   const found: TopLevelComponent[] = [];
   const add = (nameNode: ts.Identifier | undefined, declaration: ts.Node): void => {
@@ -308,7 +302,6 @@ function validDefault(prop: ComponentPropContract, value: ComponentPropValue | u
   return typeof value === "string";
 }
 
-/** Checker controls and options win; authored defaults and syntactic-only props are kept. */
 export function mergeComponentContract(
   syntactic: ComponentContract | undefined,
   checked: ComponentContract | undefined,
@@ -328,7 +321,6 @@ export function mergeComponentContract(
   return { ...syntactic, props, provenance: "typescript" };
 }
 
-/** Contracts keyed by componentId: the checker refines syntactic ones and may add components the parser cannot see. */
 export function mergeComponentContracts(
   syntactic: readonly ComponentContract[],
   checked: ReadonlyMap<string, ComponentContract>,

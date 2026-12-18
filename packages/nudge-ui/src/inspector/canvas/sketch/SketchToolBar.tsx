@@ -5,17 +5,14 @@ import { IconButton } from "../../ui/IconButton.tsx";
 import { Tooltip } from "../../ui/Tooltip.tsx";
 import { SKETCH_TOOL_SHORTCUTS, sketchToolForEvent } from "./sketchShortcuts.ts";
 import { isSketchShapeTool, type SketchDrawingTool, type SketchShapeTool } from "../../sketch/drawingTools.ts";
-import { SKETCH_PEN_COLORS, type SketchPenColor } from "../../sketch/model.ts";
+import { SKETCH_PEN_COLORS, SKETCH_RECTANGLE_FILL_OPACITY, type SketchPenColor } from "../../sketch/model.ts";
+import { parseHex } from "../../ui/colorModel.ts";
 
-/**
- * Closes a popover on an outside press or Escape, without letting that Escape also close the sketch. Pressing inside a
- * frame of the canvas never reaches this window, but it takes focus away from it, so that closes the popover too.
- */
+/** Closes a popover on an outside press, Escape, or focus loss; a press inside a frame never reaches this window. */
 function useDismissablePopover(
   open: boolean,
   rootRef: { readonly current: HTMLElement | null },
   close: () => void,
-  /** A part of the popover that lives elsewhere in the page, where a press is also inside it. */
   extraRef?: { readonly current: HTMLElement | null },
 ): void {
   const closeRef = useRef(close);
@@ -166,7 +163,6 @@ function EraserIllustration(): ReactElement {
   );
 }
 
-/** The sticky note the Text tool types onto, with its "T" in the chosen color. */
 function NoteIllustration({ color }: { readonly color: SketchPenColor }): ReactElement {
   const id = useId();
   return (
@@ -197,25 +193,29 @@ function NoteIllustration({ color }: { readonly color: SketchPenColor }): ReactE
   );
 }
 
-/**
- * A grey ball, an arrow and a square in the chosen color in front, standing for the circle, arrow and rectangle. The
- * square peeks up from the toolbar's bottom edge like the pen's barrel, and alone casts the artwork's shadow.
- */
+function solidFill(hex: string): string {
+  const rgb = parseHex(hex);
+  if (!rgb) return "#ffe9e6";
+  const channel = (value: number): string => Math.round(value * SKETCH_RECTANGLE_FILL_OPACITY + 255 * (1 - SKETCH_RECTANGLE_FILL_OPACITY))
+    .toString(16)
+    .padStart(2, "0");
+  return `#${channel(rgb.r)}${channel(rgb.g)}${channel(rgb.b)}`;
+}
+
 function ShapesIllustration({ color }: { readonly color: SketchPenColor }): ReactElement {
   const id = useId();
   return (
     <svg className="sketch-options__illustration sketch-options__illustration--shapes" viewBox="0 0 40 44" width={40} height={44} fill="none" aria-hidden="true">
       <circle cx={13} cy={15} r={10} fill={`url(#${id}-ball)`} stroke="black" strokeOpacity={0.16} strokeWidth={0.5} />
-      {/* The shaft stops at the head's base, so the two never overlap; the head points along the shaft's last stretch. */}
       <path d="M25 21C25.5 14 28 9.5 32.3 7.4" stroke="var(--text-primary)" strokeWidth={2.5} strokeLinecap="round" />
       <path d="M36.43 5.38L33.62 10.1L30.98 4.7Z" fill="var(--text-primary)" stroke="var(--text-primary)" strokeWidth={1.2} strokeLinejoin="round" />
       <g transform="rotate(-10 24 28)" filter={`url(#${id}-shadow)`}>
-        <rect x={13} y={17} width={22} height={22} rx={4} fill={color.value} />
+        <rect x={13} y={17} width={22} height={22} rx={4} fill={solidFill(color.value)} stroke={color.value} strokeWidth={2} />
       </g>
       <defs>
-        <linearGradient id={`${id}-ball`} x1="19" y1="21" x2="7" y2="8" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#F5F5F5" />
-          <stop offset="1" stopColor="#DFDBD8" />
+        <linearGradient id={`${id}-ball`} x1="0.85" y1="0.9" x2="0.15" y2="0.1">
+          <stop stopColor="#FFFFFF" />
+          <stop offset="1" stopColor="#EFEBE8" />
         </linearGradient>
         <filter id={`${id}-shadow`} x={8} y={10} width={32} height={36} filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
           <feDropShadow dx={0} dy={1} stdDeviation={0.5} floodColor="black" floodOpacity={0.12} />
@@ -229,13 +229,11 @@ interface ShapeOption {
   readonly tool: SketchShapeTool;
   readonly label: string;
   readonly shortcut: string;
-  /** A plain outline icon, like the rest of the toolbar's. */
   readonly icon: ReactElement;
 }
 
 const MENU_ICON_PROPS = { size: "var(--icon-size-large)", stroke: "var(--icon-stroke-width)", "aria-hidden": true } as const;
 
-/** In the order the menu lists them; the first is what the bar starts on. */
 const SHAPE_OPTIONS: readonly ShapeOption[] = [
   { tool: "rectangle", label: "Rectangle", shortcut: SKETCH_TOOL_SHORTCUTS.rectangle, icon: <IconSquare {...MENU_ICON_PROPS} /> },
   { tool: "ellipse", label: "Circle", shortcut: SKETCH_TOOL_SHORTCUTS.ellipse, icon: <IconCircle {...MENU_ICON_PROPS} /> },
@@ -275,13 +273,8 @@ function IllustratedToolButton({
   );
 }
 
-/**
- * The shape tool: the shapes artwork. A press takes up the last shape, so the tool before it lets go, and opens a row of
- * the shapes above the bar; choosing one closes the row and draws with it. The shortcuts choose a shape directly.
- */
 function ShapePicker({ tool, lastShape, color, onToolChange }: {
   readonly tool: SketchDrawingTool;
-  /** The shape the menu marks while another tool is active. */
   readonly lastShape: SketchShapeTool;
   readonly color: SketchPenColor;
   readonly onToolChange: (tool: SketchDrawingTool) => void;
@@ -367,7 +360,6 @@ function paletteSwatchOffset(index: number, count: number): CSSProperties {
 
 type PalettePhase = "closed" | "open" | "closing";
 
-/** Matches the longest swatch collapse in SketchToolBar.css (duration plus stagger). */
 const PALETTE_CLOSE_MS = 150 + (SKETCH_PEN_COLORS.length - 1) * PALETTE_STAGGER_MS;
 
 function ColorPicker({ color, hidden, initiallyOpen, onColorChange }: {
@@ -381,7 +373,6 @@ function ColorPicker({ color, hidden, initiallyOpen, onColorChange }: {
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const open = phase === "open";
 
-  // Collapse the swatches back into the trigger before unmounting them.
   function closePalette(): void {
     clearTimeout(closeTimer.current);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -462,7 +453,6 @@ function ColorPicker({ color, hidden, initiallyOpen, onColorChange }: {
   );
 }
 
-/** These match `sketch-options-item-in` and the per-item delay in SketchToolBar.css. */
 const ITEM_COUNT = 8;
 const ITEM_BASE_DELAY_MS = 10;
 const ITEM_STAGGER_MS = 3;
@@ -485,25 +475,18 @@ export interface SketchToolBarProps {
   readonly open: boolean;
   readonly tool: SketchDrawingTool;
   readonly color: SketchPenColor;
-  /** True while a screenshot is being taken. */
   readonly capturing: boolean;
-  /** True for a moment after a screenshot reached the clipboard; the camera turns into a tick. */
   readonly copied?: boolean;
-  /** Whether any frame has marks to clear. */
   readonly hasMarks: boolean;
   readonly onToolChange: (tool: SketchDrawingTool) => void;
   readonly onColorChange: (color: SketchPenColor) => void;
   readonly onScreenshot: () => void;
   readonly onClear: () => void;
-  /** Shows the bar in its settled state at once, with no intro and no keyboard shortcuts, for fixtures that hold one state. */
   readonly still?: boolean;
-  /** Plays the bar's entrance. Off when the sketch was opened from its shortcut, so a keyboard user gets the bar at once. */
   readonly intro?: boolean;
-  /** Starts with the colour palette fanned out. */
   readonly paletteOpen?: boolean;
 }
 
-/** The sketch bar with its state passed in, so a page can show it in any state. The canvas wiring lives in `SketchWorkspace`. */
 export function SketchToolBar({
   open,
   tool,
@@ -521,7 +504,6 @@ export function SketchToolBar({
 }: SketchToolBarProps): ReactElement | null {
   const playsIntro = intro && !still;
   const [settled, setSettled] = useState(!playsIntro);
-  // Kept here, not in the picker, so the bar remembers its shape while it is closed.
   const [lastShape, setLastShape] = useState<SketchShapeTool>("rectangle");
 
   useEffect(() => {
@@ -531,7 +513,6 @@ export function SketchToolBar({
   useEffect(() => {
     if (still) return;
     if (!open) {
-      // The bar leaves at once; the next time it opens it plays its intro again.
       setSettled(false);
       return;
     }
@@ -540,7 +521,6 @@ export function SketchToolBar({
     return () => clearTimeout(timer);
   }, [open, settled, still]);
 
-  // Only while the sketch is open, and never while typing in a text field, so the letters still type.
   useEffect(() => {
     if (!open || still) return;
     function onKeyDown(event: KeyboardEvent): void {
@@ -584,7 +564,6 @@ export function SketchToolBar({
         <BarItem index={3}>
           <ShapePicker tool={drawing.tool} lastShape={lastShape} color={drawing.color} onToolChange={onToolChange} />
         </BarItem>
-        {/* Sets the drawing tools apart from the color and the actions, as the canvas toolbar sets its preview tools apart. */}
         <BarItem index={4}>
           <div className="canvas-toolbar__divider" aria-hidden="true" />
         </BarItem>

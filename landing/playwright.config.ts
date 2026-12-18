@@ -1,6 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Defaults to the built site; NUDGE_UI_LANDING_TARGET=dev targets the dev server.
 const target = process.env.NUDGE_UI_LANDING_TARGET ?? "prod";
 const port =
   process.env.NUDGE_UI_LANDING_PORT ?? (target === "prod" ? "4180" : "5180");
@@ -28,7 +27,6 @@ export default defineConfig({
   webServer: {
     command: serverCommand,
     url: baseURL,
-    // A reused preview server could be serving a stale build.
     reuseExistingServer: target === "dev" && !process.env.CI,
     timeout: 120_000,
   },

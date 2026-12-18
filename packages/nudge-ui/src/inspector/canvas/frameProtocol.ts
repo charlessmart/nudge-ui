@@ -17,7 +17,6 @@ export interface FrameMessage {
   protocolVersion: number;
 }
 
-/** Pre-identity solicitation from a renderer that missed parent-ready; carries no FrameIdentity. */
 export interface RendererHelloMessage extends FrameMessage {
   type: "renderer-hello";
 }
@@ -67,13 +66,10 @@ export interface ReplaceStylesMessage extends FrameMessage {
   cardId: string;
   css: string;
   revision: number;
-  /** Controller-owned durable targets; the renderer derives local markers. */
   instanceOverrides: RenderedInstanceOverride[];
-  /** Controller-owned structural intent; renderers never own this change log. */
   structuralChanges: import("../projection/structuralProjection.ts").StructuralChange[];
   textContentChanges: import("../changes/types.ts").TextContentChangeRecord[];
   componentOverrides: ComponentOverride[];
-  /** Generated identities the edits refer to; omitted while edits are hidden. */
   runtimeIdentities?: import("../runtime/runtimeIdentityClaims.ts").RuntimeIdentityClaim[];
 }
 
@@ -82,7 +78,6 @@ export interface ProjectionAppliedMessage extends RendererMessage {
   revision: number;
 }
 
-/** Diagnostics only: accepting these never changes controller-owned structural intent. */
 export interface StructuralProjectionReportMessage extends RendererMessage {
   type: "structural-projection-report";
   revision: number;
@@ -106,12 +101,10 @@ export interface NavigationIntentMessage extends RendererMessage {
   url: string;
 }
 
-/** The link under the pointer, or a clear when the pointer leaves it. */
 export interface LinkPreviewMessage extends RendererMessage {
   type: "link-preview";
   url: string | null;
   rect: { left: number; top: number; width: number; height: number } | null;
-  /** Last pointer position, in renderer viewport coordinates. */
   point?: { x: number; y: number } | null;
 }
 
@@ -129,15 +122,11 @@ export interface ElementHoverMessage extends RendererMessage {
   rect: { left: number; top: number; width: number; height: number } | null;
   margins: { top: number; right: number; bottom: number; left: number } | null;
   borders: { top: number; right: number; bottom: number; left: number } | null;
-  /** Last pointer position in the renderer viewport, used for spacing guides. */
   point?: { x: number; y: number } | null;
-  /** The spacing handle under the pointer; only present inside the handle hit area. */
   spacing?: SpacingDescriptor | null;
-  /** The padding bar or layout gap area under the pointer, regardless of the handle. */
   hoverSpacing?: SpacingDescriptor | null;
 }
 
-/** The parent never infers modifier state: focus lives in the iframe. */
 export interface ElementMeasureStateMessage extends RendererMessage {
   type: "element-measure-state";
   altKey: boolean;
@@ -153,7 +142,6 @@ export interface ElementClickMessage extends RendererMessage {
   file: string;
   line: number;
   component: string;
-  /** True for a Shift-click that toggles this target in the selection group. */
   additive?: boolean;
 }
 
@@ -178,13 +166,9 @@ export interface ElementDragStartMessage extends RendererMessage {
   src: string;
   elementId: string;
   point: { x: number; y: number };
-  /** Original pointer position; the current point may already be outside the affordance. */
   startPoint?: { x: number; y: number };
-  /** Spacing affordance captured at pointer-down, if this is a spacing drag. */
   spacing?: SpacingDescriptor | null;
-  /** True while Shift is held; spacing drags use this to snap by 8px steps. */
   shiftKey?: boolean;
-  /** The selected element's resize handle captured at pointer-down, if this is a resize drag. */
   resize?: ResizeHandle | null;
 }
 
@@ -198,7 +182,6 @@ export interface ElementDragEndMessage extends RendererMessage {
   type: "element-drag-end";
   point: { x: number; y: number };
   shiftKey?: boolean;
-  /** True when the renderer lost the gesture before the pointer was released. */
   cancelled?: boolean;
 }
 
@@ -217,13 +200,11 @@ export interface ElementNudgeMessage extends RendererMessage {
   key: "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
 }
 
-/** A renderer may request history navigation; only the parent changes history. */
 export interface HistoryRequestMessage extends RendererMessage {
   type: "history-request";
   action: "undo" | "redo";
 }
 
-/** Asks the parent to wrap its current selection; the parent owns the selection and the draft (ADR-0058). */
 export interface WrapRequestMessage extends RendererMessage {
   type: "wrap-request";
 }
@@ -232,7 +213,6 @@ export interface InspectorToggleRequestMessage extends RendererMessage {
   type: "inspector-toggle-request";
 }
 
-/** Requests that the parent-owned inspector be open without toggling it closed. */
 export interface InspectorOpenRequestMessage extends RendererMessage {
   type: "inspector-open-request";
 }
@@ -260,36 +240,27 @@ export interface PanEndMessage extends RendererMessage {
   type: "pan-end";
 }
 
-/** Keeps iframe pointer handling in sync when Space is held in the controller. */
 export interface PanModifierMessage extends RendererMessage {
   type: "pan-modifier";
   spaceHeld: boolean;
 }
 
-/** Names the single selected element, whose resize handles the renderer hit-tests; null when none can be resized. */
 export interface ResizeTargetMessage extends RendererMessage {
   type: "resize-target";
-  /** Resolved like any other renderer element reference, so a stale or ambiguous id names nothing. */
   target: { elementId: string; cid: string; src: string } | null;
-  /** The drawn handle's side in the frame's CSS px, which follows the card zoom so hits match what is on screen. */
   handleSize?: number;
 }
 
-/** Keeps iframe measurement state synchronized when focus is in the parent. */
 export interface MeasureModifierMessage extends RendererMessage {
   type: "measure-modifier";
   altKey: boolean;
 }
 
-/** Enables board-only pan and zoom interception inside a mounted preview. */
 export interface BoardGestureStateMessage extends RendererMessage {
   type: "board-gesture-state";
   enabled: boolean;
-  /** Ordinary wheel gestures pan the board instead of scrolling the app. */
   panScroll?: boolean;
-  /** Holding Space turns a drag into a board pan while the app keeps native wheel input. */
   spacePan?: boolean;
-  /** Cmd/Ctrl-wheel zooms the board; defaults to `enabled`. Focus enables it alone, so a zoom out leaves for the Canvas. */
   zoom?: boolean;
 }
 
@@ -299,7 +270,6 @@ export interface ZoomMessage extends RendererMessage {
   point: { x: number; y: number };
 }
 
-/** A zoom in or out shortcut pressed while the frame has keyboard focus. */
 export interface ZoomStepMessage extends RendererMessage {
   type: "zoom-step";
   direction: -1 | 1;
@@ -311,7 +281,6 @@ export interface WheelPanMessage extends RendererMessage {
   deltaY: number;
 }
 
-/** Keeps the A key state synchronized when keyboard focus moves into an iframe. */
 export interface AppInteractionModifierMessage extends RendererMessage {
   type: "app-interaction-modifier";
   held: boolean;
@@ -322,25 +291,20 @@ export interface InspectorInteractionStateMessage extends RendererMessage {
   open: boolean;
   interactionsEnabled: boolean;
   cursor: RendererCursor;
-  /** CSS cursor for the Comment tool; the controller renders it. */
   commentCursor?: string;
 }
 
-/** Applies the Inspection tool (outlines, explode view, animation speed) inside a renderer. */
 export interface DebugViewStateMessage extends RendererMessage {
   type: "debug-view-state";
   state: DebugViewState;
 }
 
-/** Plays every animation on the page again from its start. */
 export interface AnimationReplayMessage extends RendererMessage {
   type: "animation-replay";
 }
 
-/** Explode view pulled a subtree apart in this renderer. The controller hides its own element chrome meanwhile, since a flat overlay cannot follow the exploded layers. */
 export interface DebugViewPhaseMessage extends RendererMessage {
   type: "debug-view-phase";
-  /** True from the moment a subtree explodes until it has finished collapsing. */
   exploded: boolean;
 }
 
@@ -393,9 +357,7 @@ export type ControllerToRendererMessage =
   | DebugViewStateMessage
   | AnimationReplayMessage;
 
-/** One message's payload rule: the keys it may carry beyond the shared envelope, and how to check them. */
 interface MessageSchema {
-  /** Extra keys this message may carry; `null` while its reader still narrows by hand. */
   readonly fields: readonly string[] | null;
   readonly validate?: (value: ProtocolObject) => boolean;
 }
@@ -412,10 +374,7 @@ function isReportList(value: ProtocolObject, check: (candidate: unknown) => bool
   return Array.isArray(reports) && reports.every(check);
 }
 
-/**
- * One entry per renderer message. The union above is the type; this table is the runtime contract. Adding a message
- * means adding a type and one entry here, and the `satisfies` clause fails until both exist.
- */
+/** One entry per renderer message; adding a message requires a type and an entry here, enforced by `satisfies`. */
 const RENDERER_SCHEMAS = {
   "renderer-hello": { fields: null },
   "frame-ready": { fields: null },
@@ -679,7 +638,6 @@ export function isComponentOverrideList(value: unknown): value is ComponentOverr
   });
 }
 
-/** Raw JSON object at the renderer postMessage boundary: unvalidated until a schema accepts it. */
 type ProtocolObject = Readonly<Record<string, unknown>>;
 
 function isProtocolObject(value: unknown): value is ProtocolObject {

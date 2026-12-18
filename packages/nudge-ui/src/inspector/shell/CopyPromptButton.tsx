@@ -89,7 +89,6 @@ export function CopyPromptButton({
   const changeCount = countPromptChanges(changes, structuralChanges) + comments.length;
   const badgeCount = changeCount;
   const nothingToCopy = !hasChanges;
-  // Nothing to copy reads as a primary action that is not available yet, not as a quieter secondary one.
   const disabled = preparing || nothingToCopy;
 
   const label = preparing

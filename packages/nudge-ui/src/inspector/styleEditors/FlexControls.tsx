@@ -22,10 +22,8 @@ const FLEX_ALIGNMENT_OPTIONS = ["flex-start", "center", "flex-end"];
 const FLEX_DISTRIBUTION_OPTIONS = ["space-between", "space-around", "space-evenly"];
 const ALIGNMENT_ROW_NAMES = ["top", "center", "bottom"];
 const ALIGNMENT_COLUMN_NAMES = ["left", "center", "right"];
-/** Bar lengths in px along the cross axis: shortest first, the longest in the middle, a medium one last. */
 const ALIGNMENT_GLYPH_BARS = [8, 16, 12];
 
-/** The tooltip for a cell of the physical 3x3 grid, e.g. "Align top left" or just "Align center". */
 function alignmentLabel(row: number, column: number): string {
   return row === 1 && column === 1 ? "Align center" : `Align ${ALIGNMENT_ROW_NAMES[row]} ${ALIGNMENT_COLUMN_NAMES[column]}`;
 }
@@ -134,7 +132,6 @@ const DISTRIBUTION_ITEMS = [
   { value: "space-evenly", label: "Spread evenly" },
 ];
 
-/** The main-axis gap. Spreading the items (`justify-content: space-*`) replaces the fixed gap, so the field reads Auto, keeps the gap as a faint value, and typing `auto` spreads between. */
 export function FlexMainGapField({ property, domElement, editTarget, selection, entries, tokenRows, revision = 0, onAfterEdit }: FlexGapFieldProps & { revision?: number }): ReactElement {
   const GapIcon = property === "column-gap" ? IconSpacingHorizontal : IconSpacingVertical;
   const [computedJustify] = useComputedLayoutValue(domElement, "justify-content", "flex-start", revision);
@@ -190,7 +187,6 @@ export function FlexMainGapField({ property, domElement, editTarget, selection, 
         selected: (distributed ? justify : "packed") === item.value,
         "data-test": `layout-flex-distribution-${item.value}`,
       }))}
-      // The distribution lives in the small gap control, so the menu hugs its labels instead of the default wide menu.
       popupWidth="fit"
       onQueryChange={() => undefined}
       onOpenChange={setOpen}
@@ -268,7 +264,6 @@ export function FlexAlignmentGrid({ domElement, editTarget, selection, revision 
     onAfterEdit?.();
   }
 
-  // The glyph sits in the active cell, or runs the whole main axis when items are spread, at the cross-axis alignment.
   const crossValues = isColumn ? columnValues : rowValues;
   const crossIndex = crossValues.indexOf(align);
   const activeRow = rowValues.indexOf(isColumn ? justify : align);
@@ -292,7 +287,6 @@ export function FlexAlignmentGrid({ domElement, editTarget, selection, revision 
           const justifyValue = isColumn ? rowValue : columnValue;
           const alignValue = isColumn ? columnValue : rowValue;
           const active = justify === justifyValue && align === alignValue;
-          // The glyph replaces the dots it covers.
           const covered = glyphPlacement !== null && distributed && (isColumn ? columnIndex : rowIndex) === crossIndex;
           return (
             <Tooltip key={`${alignValue}-${justifyValue}`}>

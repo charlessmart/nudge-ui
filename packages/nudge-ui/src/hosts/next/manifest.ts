@@ -9,7 +9,6 @@ import { NUDGE_UI_RELOAD_PATH } from "../../transport/index.ts";
 
 export interface NudgeUiManifestInput {
   root: string;
-  /** True when the wrapper wrote the component sheet route. */
   componentSheet?: boolean;
 }
 
@@ -31,7 +30,6 @@ export interface NudgeUiManifest extends Omit<NudgeUiClientManifest, "runtime"> 
   readonly runtime: MutableRuntime;
 }
 
-/** Shape-compatible with the standalone adapter's snapshot so the shared scanner feeds both hosts. */
 export interface NudgeUiTokenSnapshot {
   tokenCatalog: NudgeUiRuntimeConfig["tokenCatalog"];
   tokens: NudgeUiRuntimeConfig["tokens"];
@@ -51,7 +49,6 @@ export function buildManifest(input: NudgeUiManifestInput): NudgeUiManifest {
     framework: "React",
     stylingSystem: stylingSystemLabel([]),
     stylingDialects: [],
-    // Canvas shares the Vite host's controller/renderer runtime (ADR-0006).
     capabilities: { componentSemantics: true },
     tokenCatalog: [],
     tokens: [],

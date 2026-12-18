@@ -39,7 +39,6 @@ export function supportsDragNudge(property: string): boolean {
   return DRAG_NUDGE_PROPERTY.test(property);
 }
 
-/** With `snapToLargeStep`, an off-grid start snaps once to the next large-step boundary in the drag direction. */
 export function nudgeCssValueByDrag(
   property: string,
   rawValue: string,
@@ -67,7 +66,6 @@ export function nudgeCssValueByDrag(
   return next;
 }
 
-/** True when a drag step in `direction` cannot change `rawValue` because it sits at a limit, such as 0 padding or 100% opacity. */
 export function isAtNudgeLimit(
   property: string,
   rawValue: string,
@@ -182,7 +180,6 @@ function snapOpacityValueToLargeStep(rawValue: string, direction: NudgeDirection
   return `${formatCssNumber(next)}%`;
 }
 
-/** Writes equal values the same way, so `1` and `100%` opacity compare as equal. */
 function canonicalNudgeValue(property: string, rawValue: string): string {
   if (property === "opacity") {
     const percent = parseOpacityPercent(rawValue);

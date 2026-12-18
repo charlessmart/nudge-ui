@@ -57,11 +57,10 @@ export interface ProjectTokenSnapshotOptions {
   readonly rootDirectory: string;
   readonly additionalRootDirectories?: readonly string[];
   readonly readFile?: ProjectCssFileReader;
-  /** Prefixed to the digest so two hosts scanning one project publish distinct generations. */
   readonly generationLabel: string;
 }
 
-/** Sorted by project-relative POSIX path; symlinks only within root; read failures become diagnostics, never rejections. */
+/** Sorted POSIX paths; symlinks stay within root; read failures become diagnostics, never rejections. */
 export async function createProjectTokenSnapshot(
   options: ProjectTokenSnapshotOptions,
 ): Promise<ProjectTokenSnapshot> {
@@ -83,7 +82,6 @@ export async function createProjectTokenSnapshot(
       const canonicalPath = canonicalPaths[index]?.[artifactIndex] ?? artifact.absolutePath;
       if (seenFiles.has(canonicalPath)) continue;
       seenFiles.add(canonicalPath);
-      // Additional roots are expressed relative to the primary so one inventory keeps provenance.
       artifacts.push({
         ...artifact,
         projectPath: index === 0
@@ -106,7 +104,6 @@ export async function createProjectTokenSnapshot(
       provenance: "project",
       discoveryOrder,
       ...(artifact.content !== undefined ? { content: artifact.content } : {}),
-      // Labelled as the Vite host labels it, so the relabelling below reaches the same rows.
       ...(dialects.includes("tailwind-v4") ? { adapter: "tailwind-v4" } : {}),
       ...(artifact.readError ? {
         diagnostics: [{
@@ -119,7 +116,6 @@ export async function createProjectTokenSnapshot(
     inventory.apply(inventoryArtifact);
   }
 
-  // Without a module graph only stylesheet evidence is available: no Tailwind v3 config or vanilla-extract contract.
   const interpretation = interpretDialects({
     tailwindV3Css: detected.has("tailwind-v3"),
     tailwindV4Css: detected.has("tailwind-v4"),
@@ -151,7 +147,6 @@ export async function createProjectTokenSnapshot(
   };
 }
 
-/** Exported for tests: provenance and symlink confinement without PostCSS. */
 export async function discoverProjectCssArtifacts(
   rootDirectory: string,
   readFile: ProjectCssFileReader = (absolutePath) => readUtf8File(absolutePath, "utf8"),
@@ -280,7 +275,6 @@ async function canonicalWithinRoot(
       return canonical;
     }
   } catch {
-    // A disappearing file is absent from this scan; read failures are handled above.
   }
   return null;
 }

@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { getSketchViewport, type SketchViewport } from "./viewport.ts";
 
-/** Tracks the captured frame's placement and scroll; a card or panel resize re-measures it too. */
 export function useSketchViewport(
   hostElement: HTMLElement,
   open: boolean,
@@ -31,8 +30,7 @@ export function useSketchViewport(
     };
   }, [hostElement, open]);
 
-  // Panning or zooming the board moves the frame without resizing it, so no listener above sees it. Measured before
-  // paint, so the surface moves with the board instead of a frame behind it.
+  // Board pan/zoom moves the frame without resize events; measure before paint so the surface stays in sync.
   useLayoutEffect(() => {
     if (open) setViewport(getSketchViewport(hostElement));
   }, [hostElement, layoutKey, open]);

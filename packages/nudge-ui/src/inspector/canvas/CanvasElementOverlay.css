@@ -11,7 +11,6 @@
   outline-color: var(--linked);
 }
 
-/* Spacing handles and their value badge draw above the element outlines. */
 .canvas-spacing-guide {
   position: fixed;
   z-index: 3;
@@ -22,7 +21,6 @@
   pointer-events: none;
 }
 
-/* Each 8px snap remounts the handle, which swells and settles on the shared spring. */
 .canvas-spacing-guide[data-snap] {
   animation: spacing-snap var(--spring-duration) var(--spring-ease);
 }
@@ -60,7 +58,6 @@
   top: 0;
   left: 0;
   z-index: 3;
-  /* Placed with `translate` rather than left/top, so gliding between snaps stays off layout. */
   translate: var(--badge-x, 0) var(--badge-y, 0);
   transform: translate(-50%, calc(-100% - var(--space-8)));
   padding: var(--space-4) var(--space-8);
@@ -77,7 +74,6 @@
   pointer-events: none;
 }
 
-/* While snapping, the badge rides the snapped handle and glides between steps instead of tracking the raw pointer. */
 .canvas-spacing-value-badge[data-snapping] {
   transition: translate var(--spring-duration) var(--spring-ease);
 }
@@ -104,10 +100,7 @@
   outline-color: var(--linked);
 }
 
-/*
- * The right, bottom and bottom-right handles: the edges a size change moves. Their size is set inline from
- * RESIZE_HANDLE_SIZE, which the renderer's hit test shares, so the drawn square and the grabbable one stay together.
- */
+/* Right, bottom, and bottom-right handles; size comes from RESIZE_HANDLE_SIZE, shared with the renderer's hit test. */
 .selection-resize-handle {
   position: absolute;
   box-sizing: border-box;
@@ -141,10 +134,7 @@
   box-shadow: 0 0 0 1px var(--always-white), 0 1px 5px var(--guide-drop-glow);
 }
 
-/*
- * The slot a dragged element would fill. The page has already reflowed around it, so this box paints nothing: the
- * drop line drawn across it marks the insertion point. It stays mounted so the slot itself remains measurable.
- */
+/* Slot a dragged element would fill; stays mounted so it remains measurable, while the drop line marks the insertion point. */
 .canvas-dom-drop-slot {
   pointer-events: none;
 }
@@ -157,7 +147,6 @@
   background: var(--guide-drop-target-fill);
 }
 
-/* The tag and size label sits just below the selection, over its bottom margin band, under the spacing handles. */
 .selection-label {
   position: fixed;
   z-index: 2;

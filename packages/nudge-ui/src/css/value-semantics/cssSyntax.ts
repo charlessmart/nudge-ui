@@ -3,7 +3,6 @@ export interface VarReference {
   readonly fallback?: string;
 }
 
-/** Parses a value that is exactly one `var()` reference. The fallback may contain nested parentheses; trailing text is rejected rather than swallowed. */
 export function parseSingleVarReference(value: string): VarReference | null {
   const trimmed = value.trim();
   if (!/^var\(/i.test(trimmed)) return null;
@@ -38,7 +37,6 @@ export function isCalcExpression(value: string): boolean {
   return /\bcalc\s*\(/i.test(value);
 }
 
-/** Scans balanced `var()` calls; the first top-level comma separates the fallback. */
 export function extractVarCalls(value: string): Array<{ name: string; fallback?: string }> {
   const calls: Array<{ name: string; fallback?: string }> = [];
   let i = 0;

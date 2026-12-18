@@ -1,8 +1,6 @@
 type StyleRoot = Document | ShadowRoot;
 
-/** Transient visual state projection, excluded from authored CSS inspection. */
 export const STATE_PREVIEW_SHEET_ID = "nudge-ui-state-preview";
-/** A value the user is considering in a field's list, excluded from authored CSS inspection. */
 export const VALUE_PREVIEW_SHEET_ID = "nudge-ui-value-preview";
 
 const styleElementSupport = new WeakMap<Document, boolean>();
@@ -33,7 +31,6 @@ function ownerDocumentOf(root: StyleRoot): Document {
   return root.nodeType === Node.DOCUMENT_NODE ? root as Document : (root as ShadowRoot).ownerDocument;
 }
 
-/** Creates or replaces the adopted sheet stored under `key`, after the root's own stylesheets. */
 export function adoptStylesheet(root: StyleRoot, key: string, cssText: string): CSSStyleSheet | null {
   const view = ownerDocumentOf(root).defaultView;
   if (!view) return null;
@@ -52,7 +49,6 @@ export function adoptStylesheet(root: StyleRoot, key: string, cssText: string): 
   return sheet;
 }
 
-/** The key a sheet was adopted under, or null for sheets the page adopted itself. */
 export function adoptedStylesheetKey(root: StyleRoot, sheet: CSSStyleSheet): string | null {
   for (const [key, candidate] of adoptedSheets.get(root) ?? []) {
     if (candidate === sheet) return key;
@@ -71,11 +67,6 @@ export function releaseAdoptedStylesheet(root: StyleRoot, key: string): void {
   root.adoptedStyleSheets = root.adoptedStyleSheets.filter((candidate) => candidate !== sheet);
 }
 
-/**
- * Installs the inspector's own `cssText` under `key`: a `<style id="key">` where the page allows one, or an adopted
- * sheet under a strict `style-src`. A style element already in the document under that id is left alone, and so is
- * not removed by the returned cleanup.
- */
 export function installOwnedStylesheet(doc: Document, key: string, cssText: string): () => void {
   if (!allowsStyleElements(doc)) {
     adoptStylesheet(doc, key, cssText);

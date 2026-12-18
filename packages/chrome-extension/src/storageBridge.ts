@@ -17,10 +17,8 @@ import {
 } from "./protocol.ts";
 
 const BRIDGE_FLAG = "__nudgeUiStorageBridge";
-/** nudge-ui's "Show system fonts" row. */
 const SYSTEM_FONTS_REQUEST_SELECTOR = '[data-test="system-fonts-request"]';
 const GESTURE_EVENTS = ["pointerdown", "mousedown", "mouseup", "click", "keydown"];
-/** A screenshot waits for Nudge UI to hide itself first, so a click in Nudge UI stays good for this long. */
 const CAPTURE_GESTURE_WINDOW_MS = 10_000;
 
 interface InspectorGesture {
@@ -35,7 +33,6 @@ function inspectorGesture(event: Event): InspectorGesture | null {
   if (!(event instanceof KeyboardEvent)) {
     return { asksForFonts: elements.some((element) => element.matches(SYSTEM_FONTS_REQUEST_SELECTOR)) };
   }
-  // Enter chooses the highlighted row while focus stays in the field.
   const root = elements[0]?.getRootNode();
   const row = root instanceof ShadowRoot || root instanceof Document
     ? root.querySelector(`${SYSTEM_FONTS_REQUEST_SELECTOR}[data-highlighted]`)
@@ -76,7 +73,7 @@ if (!scope[BRIDGE_FLAG]) {
       .catch((error: unknown) => console.warn("[nudge-ui] Could not save the panel side.", error));
   });
 
-  // The inspector asks for fonts while handling the user's event, including its effects and microtasks; the gesture lasts until that task ends.
+  // The fonts request runs in the user's event task, including its microtasks; the gesture lasts until that task ends.
   let gesture: InspectorGesture | null = null;
   for (const type of GESTURE_EVENTS) {
     window.addEventListener(type, (event) => {
@@ -88,8 +85,7 @@ if (!scope[BRIDGE_FLAG]) {
       });
     }, true);
   }
-  // A screenshot shows cross-origin frames the page cannot read, so the page alone cannot ask for one: each click or key
-  // press in Nudge UI allows one capture.
+  // A screenshot exposes cross-origin frames, so each trusted click or key press in Nudge UI allows one capture.
   let captureGestureAt: number | null = null;
   for (const type of GESTURE_EVENTS) {
     window.addEventListener(type, (event) => {

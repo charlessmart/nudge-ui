@@ -25,7 +25,6 @@ import {
 
 const TEST_FRAME = { logicalDocument: "test-frame", sessionId: "test-session" };
 
-/** A started preview document, standing in for a frame. */
 function testFrameDocument(): typeof TEST_FRAME {
   startPreviewDocumentSession(TEST_FRAME);
   return TEST_FRAME;
@@ -182,7 +181,6 @@ describe("staleChangeDetector", () => {
 
       const updated = getPreviewableChanges();
       const key = changeKey(updated[0]!);
-      // A Canvas-only match is verified, not a host conflict.
       expect(getAnyPreviewDiagnostic(key)).toBeUndefined();
       expect(getPreviewDiagnostic(key, getCanvasPreviewDocument(card.id).logicalDocument)).toBeUndefined();
 

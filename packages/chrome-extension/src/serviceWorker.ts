@@ -19,11 +19,10 @@ const STORAGE_BRIDGE = "storage-bridge.js";
 
 interface InspectorProbe {
   href: string;
-  /** Whether an inspector was already running, in which case the probe toggled it. */
   hadInspector: boolean;
 }
 
-// `executeScript` serializes these functions into the page's main world, so they cannot close over module values; names arrive as arguments.
+// executeScript serializes these functions into the page; they cannot close over module values.
 function toggleLoadedInspector(handleName: string): InspectorProbe {
   const handle = (window as unknown as Record<string, { toggle(): void } | undefined>)[handleName];
   handle?.toggle();
@@ -34,13 +33,12 @@ function publishGlobals(globals: Record<string, unknown>): void {
   Object.assign(window, globals);
 }
 
-// `getURL` returns the per-session `use_dynamic_url` ID only for paths that match a web-accessible entry, so resolve a file rather than the directory.
+// getURL returns the per-session dynamic ID only for web-accessible files, so resolve a file, not the directory.
 function cursorImageBase(): string {
   const file = "design-select.svg";
   return chrome.runtime.getURL(`${CURSOR_IMAGE_DIRECTORY}${file}`).slice(0, -file.length);
 }
 
-/** Reads the origin's inspector state, font consent, and panel side in one storage round trip after listing keys. */
 async function readBoot(origin: string): Promise<ExtensionBoot> {
   const prefix = siteKeyPrefix(origin);
   const fontsKey = systemFontsKey(origin);
@@ -80,9 +78,8 @@ function originOf(href: string | undefined): string | undefined {
   }
 }
 
-/** Runs the inspector inside the page itself, so opening it never reloads the tab or loses page state. */
 async function toggleInspector(tab: chrome.tabs.Tab & { id: number }): Promise<void> {
-  // `activeTab` exposes the URL with the click, so storage is read while the page is probed.
+  // activeTab exposes the URL on click, so storage is read while the page is probed.
   const tabOrigin = originOf(tab.url);
   const prefetched = tabOrigin ? readBoot(tabOrigin) : undefined;
   prefetched?.catch(() => undefined);
@@ -97,7 +94,6 @@ async function toggleInspector(tab: chrome.tabs.Tab & { id: number }): Promise<v
   try {
     await injectInspector({ tabId: tab.id, documentIds: [probe.documentId] }, boot);
   } catch (error) {
-    // The tab navigated after the probe; the new page has no inspector to report on.
     if (await currentDocumentId(tab.id) !== probe.documentId) return;
     throw error;
   }
@@ -121,7 +117,6 @@ async function clearUnavailable(tabId: number): Promise<void> {
 
 const tabTasks = new Map<number, Promise<void>>();
 
-/** Serializes clicks on one tab, so a quick second click toggles the instance the first one injected. */
 function queueTabTask(tabId: number, task: () => Promise<void>): Promise<void> {
   const pending = (tabTasks.get(tabId) ?? Promise.resolve()).catch(() => undefined).then(task);
   tabTasks.set(tabId, pending);
@@ -138,7 +133,6 @@ chrome.action.onClicked.addListener((tab) => {
   void queueTabTask(tabId, async () => {
     try {
       await toggleInspector({ ...tab, id: tabId });
-      // Clear any failure left by an earlier attempt on this tab.
       await clearUnavailable(tabId);
     } catch (error) {
       await reportUnavailable(tabId, error);
@@ -146,7 +140,6 @@ chrome.action.onClicked.addListener((tab) => {
   });
 });
 
-// A failure describes the page it happened on, so it is cleared when the tab navigates.
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status !== "loading") return;
   void chrome.action.getBadgeText({ tabId }).then((text) => {
@@ -154,7 +147,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   }).catch(() => undefined);
 });
 
-/** Releases the list on an origin only once the user has asked for it there; `fontId` is the family name CSS matches. */
+/** Releases the list for an origin only after the user asks there; `fontId` is the CSS family name. */
 async function readFontList(origin: string | undefined, asked: boolean): Promise<FontListResult> {
   if (!origin) return { error: "The requesting page has no origin." };
   const key = systemFontsKey(origin);
@@ -167,10 +160,7 @@ async function readFontList(origin: string | undefined, asked: boolean): Promise
   }
 }
 
-/**
- * Captures the sender's tab while it is the one on screen. `activeTab` covers this: the inspector exists only after the
- * user invoked the extension on the tab, and a full navigation removes both.
- */
+/** Captures the sender's tab only while it is on screen; activeTab access exists only after the user invokes the extension there. */
 async function captureSenderTab(tab: chrome.tabs.Tab): Promise<TabCaptureResult> {
   try {
     const [active] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
@@ -190,6 +180,5 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
   const fontList = parseFontListMessage(message);
   if (!fontList) return;
   void readFontList(sender.origin, fontList.asked).then(sendResponse);
-  // Keeps the channel open for the asynchronous reply.
   return true;
 });

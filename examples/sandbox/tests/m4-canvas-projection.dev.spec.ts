@@ -101,7 +101,6 @@ test("dev: repeated Canvas flex gap nudges survive projection acknowledgement an
   await expect.poll(() => frame.locator('[data-test="flex-container"]')
     .evaluate((element) => getComputedStyle(element).columnGap)).toBe("14px");
 
-  // Blurring by selecting another element must not let a late projection message win.
   await frame.locator('[data-test="flex-child-a"]').click();
   await expect.poll(() => frame.locator('[data-test="flex-container"]')
     .evaluate((element) => getComputedStyle(element).columnGap)).toBe("14px");

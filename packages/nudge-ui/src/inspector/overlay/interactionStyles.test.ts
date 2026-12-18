@@ -28,7 +28,6 @@ describe("interaction styles", () => {
     const { installInteractionStyles } = await import("./interactionStyles.ts");
     const remove = installInteractionStyles(document);
 
-    // A selector keyed on a lazily written attribute restyles a subtree for every element the pointer reaches.
     expect(installedCss()).toContain("html, html *");
     expect(installedCss()).not.toContain("[data-cid]");
     expect(installedCss()).toContain("--nudge-ui-spacing-cursor");

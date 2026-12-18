@@ -5,26 +5,19 @@ import { stretchSlider } from "./sliderStretch.ts";
 
 export interface SliderProps {
   label: string;
-  /** Where the thumb sits, 0 at the start of the rail and 1 at its end. */
   position: number;
   valueMin: number;
   valueMax: number;
   valueNow: number;
   valueText?: string;
-  /** Shown just above the thumb, rolling up to each new value; leave out for no label. */
   valueLabel?: string;
   className?: string;
   dataTest?: string;
-  /** Fills the rail from its start up to the thumb. */
   filled?: boolean;
   disabled?: boolean;
-  /** Custom properties the caller's own styles read, such as the rail and thumb colors. */
   style?: CSSProperties;
-  /** A press, drag or Home/End, as a rail position from 0 to 1. */
   onChange(position: number): void;
-  /** An arrow key; `large` while Shift is held. */
   onStep(direction: 1 | -1, large: boolean): void;
-  /** Brackets a drag so the caller can group its changes. */
   onDragStateChange?(dragging: boolean): void;
 }
 
@@ -32,7 +25,6 @@ function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-/** A thick pill rail with a round thumb; dragging past an end stretches the rail elastically and springs back on release. */
 export function Slider({
   label,
   position,
@@ -53,7 +45,6 @@ export function Slider({
   const dragging = useRef(false);
 
   function move(slider: HTMLElement, clientX: number): void {
-    // Measured on the slider itself, which is the rail inset by half a thumb, so the thumb's center reaches each end.
     const rect = slider.getBoundingClientRect();
     onChange(clamp01(rect.width ? (clientX - rect.left) / rect.width : 0));
     stretchSlider(slider, clientX);
@@ -68,7 +59,6 @@ export function Slider({
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>): void {
     if (disabled || event.button !== 0) return;
-    // The press focuses the slider natively, so it reads as a pointer focus and shows no keyboard ring.
     const slider = event.currentTarget;
     slider.setPointerCapture(event.pointerId);
     dragging.current = true;
@@ -101,7 +91,6 @@ export function Slider({
       aria-valuenow={valueNow}
       aria-valuetext={valueText}
       aria-disabled={disabled || undefined}
-      // SAFETY: React CSSProperties permits custom properties through index signatures; only --slider-position is added.
       style={{ ...style, "--slider-position": clamp01(position) } as CSSProperties}
       onPointerDown={handlePointerDown}
       onPointerMove={(event) => {

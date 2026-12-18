@@ -37,11 +37,9 @@ export interface SketchSurfaceProps {
   readonly color: SketchStrokeColor;
   readonly inspectorOpen: boolean;
   readonly temporaryAppInteraction: boolean;
-  /** Changes when the board pans or zooms under the surface, so the frame is measured again. */
   readonly layoutKey?: string;
 }
 
-/** The drawing surface over the live frame. The session, toolbar and copy action live in `SketchWorkspace`. */
 export function SketchSurface({
   open,
   hostElement,
@@ -85,7 +83,6 @@ export function SketchSurface({
   viewportRef.current = viewport;
   const scrollGroup = useRef<SVGGElement>(null);
   const applyScroll = useScrollTransform(open ? hostElement : null, scrollGroup);
-  // The layer being retyped is drawn by the editor instead.
   const editingId = textEdit?.id;
   const visibleStrokes = useMemo(
     () => editingId ? history.strokes.filter((stroke) => stroke.id !== editingId) : history.strokes,
@@ -99,7 +96,6 @@ export function SketchSurface({
   useEffect(() => {
     if (!popup) return;
     function onWheel(event: WheelEvent): void {
-      // Pinch and ctrl-wheel zoom belong to the browser.
       if (event.ctrlKey || event.metaKey) return;
       event.preventDefault();
       forwardSketchWheel(hostElement, viewportRef.current, event);

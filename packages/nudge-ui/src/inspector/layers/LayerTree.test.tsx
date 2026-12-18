@@ -7,6 +7,7 @@ import { getSelectedElements, setSelectedElement } from "../selection/selectionS
 import { resolveSelectionFromElement } from "../selection/resolveSelection.ts";
 import { installLazyRuntimeIdentity } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import { LayerTree } from "./LayerTree.tsx";
+import { getHoveredLayer, setHoveredLayer } from "./layerHoverStore.ts";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -21,7 +22,6 @@ describe("LayerTree", () => {
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
-    // The page lives in its own document, as a Canvas frame does, so the tree never lists its own rows.
     frame = document.createElement("iframe");
     document.body.appendChild(frame);
     page = frame.contentDocument!;
@@ -36,6 +36,7 @@ describe("LayerTree", () => {
 
   afterEach(() => {
     act(() => setSelectedElement(null));
+    act(() => setHoveredLayer(null));
     act(() => root.unmount());
     host.remove();
     frame.remove();
@@ -65,7 +66,6 @@ describe("LayerTree", () => {
     expect(current?.textContent).toContain("button#second");
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(scrollIntoView.mock.instances[0]).toBe(current);
-    // An off-screen row lands mid-panel rather than at its bottom edge.
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "center", inline: "nearest" });
 
     const expander = (): HTMLButtonElement => host.querySelector<HTMLButtonElement>('[data-test="layer-tree-expander"]')!;
@@ -91,7 +91,6 @@ describe("LayerTree", () => {
       act(() => expanders()[0]!.click());
       expect(host.textContent).toContain("div.copy");
 
-      // The new row earns its own control, even though its child still has no identity.
       expect(expanders()).toHaveLength(2);
       act(() => expanders()[1]!.click());
       expect(host.textContent).toContain("h3");
@@ -132,9 +131,35 @@ describe("LayerTree", () => {
     expect(getSelectedElements().map((element) => element.cid)).toEqual(["First"]);
     expect(item("button#second").getAttribute("data-selected")).toBeNull();
 
-    // Shift-clicking an open section adds it to the selection without collapsing it.
     shiftClick("section");
     expect(host.querySelector('[data-test="layer-tree-expander"]')?.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("reflects the hovered layer for the page outline and clears it on leave or unmount", () => {
+    const extraHost = document.createElement("div");
+    document.body.appendChild(extraHost);
+    const extraRoot = createRoot(extraHost);
+    act(() => extraRoot.render(createElement(LayerTree, { doc: page })));
+    const section = page.querySelector("section")!;
+    const item = extraHost.querySelector<HTMLButtonElement>('[data-test="layer-tree-item"]')!;
+
+    act(() => {
+      item.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    });
+    expect(getHoveredLayer()).toBe(section);
+
+    act(() => {
+      item.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: extraHost }));
+    });
+    expect(getHoveredLayer()).toBeNull();
+
+    act(() => {
+      item.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    });
+    expect(getHoveredLayer()).toBe(section);
+    act(() => extraRoot.unmount());
+    expect(getHoveredLayer()).toBeNull();
+    extraHost.remove();
   });
 
   it("offers no control for children a build-time identified page never tagged", () => {

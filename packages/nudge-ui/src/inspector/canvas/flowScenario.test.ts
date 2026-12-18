@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flowScenarioName, type FlowScenario } from "../../transport/flows.ts";
 import { FLOW_SCENARIO_SCRIPT, installFlowScenario, type InstalledFlowScenario } from "./flowScenario.ts";
 
-/** A window stand-in, since a scenario replaces properties a test must not leave changed on the real one. */
 function fakeWindow(scenario: FlowScenario | string | null, stored: Record<string, string> = {}) {
   const realFetch = vi.fn(async () => new Response("server"));
   const store = new Map(Object.entries(stored));

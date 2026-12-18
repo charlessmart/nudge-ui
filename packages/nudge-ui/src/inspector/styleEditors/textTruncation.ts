@@ -1,10 +1,8 @@
 import type { StyleDeclaration } from "../tokens/editActions.ts";
 import { keepsOneLine, type StyleReader } from "./textWrap.ts";
 
-/** How text is cut short: `none`, or the number of lines it keeps (one line ends in an ellipsis, more are a line clamp). */
 export type TextTruncation = "none" | `${number}`;
 
-/** The choices offered; a page's own clamp of another length is listed beside them. */
 export const TEXT_TRUNCATIONS: readonly TextTruncation[] = ["none", "1", "2", "3"];
 
 export function truncationLabel(truncation: TextTruncation): string {
@@ -23,11 +21,7 @@ export function readTextTruncation(read: StyleReader): TextTruncation {
   return "none";
 }
 
-/**
- * The declarations that move text from one truncation to another. One line keeps the element's own display and cuts with
- * `text-overflow`; more lines need the `-webkit-box` line clamp. Leaving a form undoes only what that form set, so a
- * clamp gives way to `display: block`, the display the clamp most often replaced.
- */
+/** Leaving a truncation form undoes only what that form set; a clamp gives way to `display: block`. */
 export function truncationDeclarations(current: TextTruncation, next: TextTruncation): StyleDeclaration[] {
   if (current === next) return [];
   const declarations: StyleDeclaration[] = [];

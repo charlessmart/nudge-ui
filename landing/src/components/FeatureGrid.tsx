@@ -12,9 +12,7 @@ import {
 import { useRevealOnce } from "./FeatureBento";
 import "./FeatureGrid.css";
 
-// Each illustration is a slice of Nudge's own interface drawn in HTML: page surfaces in white, the inspector's
-// controls in its greys, Nudge's selection blue for what is selected and its brand red for the one action in play.
-// They are real elements rather than images, so the editor demo can select and edit them like the rest of the page.
+// Real HTML slices of Nudge's interface so the editor demo can select and edit them like the rest of the page.
 
 function PointerGlyph({ className }: { className: string }): ReactNode {
   return (
@@ -32,7 +30,6 @@ function Lines({ widths }: { widths: readonly string[] }): ReactNode {
   );
 }
 
-/** The element's tag and size, centred below it as Nudge labels a selection. */
 function SizeLabel({ children }: { children: ReactNode }): ReactNode {
   return <span className="fg-size-label" aria-hidden="true">{children}</span>;
 }
@@ -91,7 +88,6 @@ function SpacingArt(): ReactNode {
     <div className="fg-art fg-art--spacing" aria-hidden="true">
       <div className="fg-page fg-spacing-page">
         <div className="fg-spacing-card">
-          {/* The padding band the cursor drags: Nudge fills spacing with a soft wash of its selection blue. */}
           <span className="fg-spacing-band" />
           <div className="fg-spacing-row">
             <span className="fg-avatar" />
@@ -114,7 +110,6 @@ function SpacingArt(): ReactNode {
 
 const commentNote = "Split into two columns";
 const commentTypingStepMs = 45;
-// Starts once the grid has faded in and the bubble has opened.
 const commentTypingDelayMs = 1500;
 
 function useTypedText(text: string, isActive: boolean): string {

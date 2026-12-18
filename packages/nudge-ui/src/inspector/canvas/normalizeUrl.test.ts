@@ -86,7 +86,6 @@ describe("normalizedUrlKey", () => {
   });
 
   it("produces the same key for a directory URL and its index file", () => {
-    // The standalone server maps / to index.html; users open either form.
     const root = normalizeUrl("http://localhost:4177/");
     const indexFile = normalizeUrl("http://localhost:4177/index.html");
     expect(root).not.toBeNull();

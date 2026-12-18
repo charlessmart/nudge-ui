@@ -60,7 +60,6 @@ export {
   isStructuralWrap,
 } from "./structuralProjectionBoundary.ts";
 
-/** Canonical intent carries no DOM node, placeholder, or renderer-local identity; each document keeps its own preview artefacts. */
 export type {
   StructuralChange,
   StructuralDelete,
@@ -122,7 +121,6 @@ export function getStructuralMoveLegality(
       || !destination.before.isConnected) {
       return { valid: false, reason: "anchor" };
     }
-    // SAFETY: nodeType === 1 was checked above, so this is an HTMLElement in the destination document.
     before = destination.before as HTMLElement;
     if (before.parentElement !== destination.parent) return { valid: false, reason: "anchor" };
   }
@@ -149,7 +147,6 @@ export function getStructuralMoveLegality(
   };
 }
 
-/** Why a set of elements cannot be wrapped, finer than the projection reason so a gesture can explain it. */
 export type StructuralWrapProblem = "empty" | "not-siblings" | "not-adjacent" | "text-between" | "illegal-parent";
 
 export type StructuralWrapLegality =
@@ -160,11 +157,6 @@ function illegalWrap(problem: StructuralWrapProblem, reason: StructuralProjectio
   return { valid: false, problem, reason };
 }
 
-/**
- * Only element siblings that sit next to each other can share one wrapper, and only where a `div` may go. Text
- * between them would end up after the wrapper, so it is refused rather than reordered.
- * Returned elements are in document order and document-local; they never enter canonical intent.
- */
 export function getStructuralWrapLegality(elements: readonly HTMLElement[]): StructuralWrapLegality {
   const unique = [...new Set(elements)];
   const first = unique[0];
@@ -191,7 +183,6 @@ export function getStructuralWrapLegality(elements: readonly HTMLElement[]): Str
   return { valid: true, parent, elements: ordered };
 }
 
-/** Why an element can't be taken away with its contents kept, finer than the projection reason so a gesture can explain it. */
 export type StructuralUnwrapProblem = "detached" | "illegal-parent" | "empty" | "contents-cannot-move";
 
 export type StructuralUnwrapLegality =
@@ -202,13 +193,11 @@ function illegalUnwrap(problem: StructuralUnwrapProblem, reason: StructuralProje
   return { valid: false, problem, reason };
 }
 
-/** The element children an unwrap moves into the parent, leaving out hidden ones and the inspector's own nodes. */
 function unwrapContents(element: HTMLElement): HTMLElement[] {
   return Array.from(element.querySelectorAll<HTMLElement>(`:scope > :not([${INSPECTOR_NODE_ATTR}])`))
     .filter((child) => !isDeletePreview(child));
 }
 
-/** The page's DOM must be able to hold the contents where the element was; whether source can express it is the gesture's concern. */
 export function getStructuralUnwrapLegality(element: HTMLElement): StructuralUnwrapLegality {
   const parent = element.parentElement;
   if (!element.isConnected || !parent || isDeletePreview(element)) return illegalUnwrap("detached", "target");
@@ -257,7 +246,6 @@ interface AppliedWrap {
   wrapper: HTMLElement;
   parent: HTMLElement;
   elements: HTMLElement[];
-  /** Each element's next sibling before the wrap, so dissolving the wrapper restores text nodes between them. */
   nextSiblings: (Node | null)[];
   expectedParent: HTMLElement;
   expectedChildren: Element[];
@@ -267,10 +255,8 @@ interface AppliedWrap {
 interface AppliedUnwrap {
   kind: "unwrap";
   status: StructuralProjectionStatus;
-  /** The removed element, hidden in place as a delete is, so the page's framework still finds every node it rendered. */
   preview: DeletePreview;
   parent: HTMLElement;
-  /** Every node it held, text included, in order; they sit just before it while the preview is applied. */
   nodes: Node[];
   expectedChildren: HTMLElement[];
   reason?: StructuralProjectionReason;
@@ -280,18 +266,12 @@ type AppliedStructuralChange = AppliedDelete | AppliedMove | AppliedWrap | Appli
 
 interface DocumentProjectionState {
   applied: Map<string, AppliedStructuralChange>;
-  /** Application order is required to reconstruct the source baseline safely. */
   appliedOrder: string[];
   snapshot: StructuralChange[];
   snapshotKey: string | null;
   observer: MutationObserver | null;
-  /** Watches hidden elements for a page that rewrites their inline style or attributes. */
   hiddenObserver: MutationObserver | null;
   validationQueued: boolean;
-  /**
-   * Wrappers the last replay dissolved, by wrap id. Replaying puts the same node back, so a selected or hovered wrapper
-   * stays connected when another structural change, or a page re-render, rebuilds the preview.
-   */
   dissolvedWrappers: Map<string, HTMLElement>;
 }
 
@@ -329,7 +309,6 @@ function documentRoute(doc: Document): string | undefined {
   }
 }
 
-/** JSON-safe projection of history state; values JSON cannot hold become strings so the key stays stable. */
 type StableStateValue = null | boolean | number | string | StableStateValue[] | { [key: string]: StableStateValue };
 
 function stableStateValue(value: unknown, seen = new WeakSet<object>()): StableStateValue {
@@ -362,7 +341,6 @@ function textWithoutExcluded(element: HTMLElement, excluded?: HTMLElement): stri
 function renderedInstanceState(doc: Document, excluded?: HTMLElement): unknown[] | undefined {
   try {
     return Array.from(doc.querySelectorAll<HTMLElement>("[data-cid][data-src]"))
-      // A wrapper is the preview's own element; the agent's version carries different tags.
       .filter((element) => element !== excluded && !excluded?.contains(element) && !isWrapperElement(element)
         && !element.closest(`[${DELETE_PREVIEW_ATTR}]`))
       .map((element) => ({
@@ -378,7 +356,6 @@ function renderedInstanceState(doc: Document, excluded?: HTMLElement): unknown[]
   }
 }
 
-/** Returns bounded view state used to verify a delete in the same rendered view. */
 export function documentStateKey(doc: Document, excluded?: HTMLElement): string | undefined {
   const view = doc.defaultView;
   if (!view || !doc.location) return undefined;
@@ -398,11 +375,9 @@ export function documentStateKey(doc: Document, excluded?: HTMLElement): string 
 }
 
 function cloneSnapshot(snapshot: readonly StructuralChange[]): StructuralChange[] {
-  // Shallow clone is enough: no operation mutates a change or its nested references.
   return [...snapshot];
 }
 
-/** The Draft store already re-projected the host; this covers every other known document. */
 function projectStructuralChanges(): void {
   const changes = getStructuralChanges();
   for (const doc of documentStates.keys()) applyStructuralProjection(doc, changes);
@@ -425,7 +400,6 @@ export function createStructuralDelete(element: HTMLElement, id = structuralId()
   return change;
 }
 
-/** Children ordered by distance from `index`, so slot inference prefers the neighbours of a position. */
 function nearestFirst(children: readonly Element[], index: number): Element[] {
   return children
     .map((child, position) => ({ child, distance: Math.abs(position - index) }))
@@ -433,7 +407,6 @@ function nearestFirst(children: readonly Element[], index: number): Element[] {
     .map(({ child }) => child);
 }
 
-/** Local DOM positions are never a fallback: a missed preview beats moving the wrong item. */
 export function createStructuralMove(
   element: HTMLElement,
   destination: { parent: HTMLElement; before: Node | null },
@@ -442,8 +415,6 @@ export function createStructuralMove(
   const legality = getStructuralMoveLegality(element, destination);
   if (!legality.valid) return null;
   const { sourceParent: sourceParentElement, destinationParent } = legality;
-  // A hidden element is already gone from the agent's point of view, so it is never the anchor.
-  // SAFETY: the next element sibling of an HTMLElement anchor in an HTML parent is an HTMLElement.
   const beforeElement = shownElementFrom(legality.before) as HTMLElement | null;
 
   const target = captureRenderedInstance(element);
@@ -492,10 +463,6 @@ function authoredFile(src: string | null | undefined): string | null {
   return parseDataSrc(src)?.file ?? null;
 }
 
-/**
- * Where an element is written in the JSX the wrapper goes into. A component's root is tagged at the component's
- * definition, so the outermost invocation it is the root of says where the parent's JSX places it.
- */
 function wrappedElement(element: HTMLElement, target: RenderedInstanceRef, contextFile: string | null): WrappedElement {
   const own = element.getAttribute("data-src");
   const ownSite = authoredFile(own) ? own! : null;
@@ -510,11 +477,9 @@ function wrappedElement(element: HTMLElement, target: RenderedInstanceRef, conte
 
 export interface StructuralWrapOptions {
   id?: string;
-  /** Styles the wrapper starts with, committed with the wrap as one undoable edit. */
   styles?: readonly WrapperDeclaration[];
 }
 
-/** Every element and the parent must resolve to exactly themselves; a missed preview beats wrapping the wrong items. */
 export function createStructuralWrap(
   elements: readonly HTMLElement[],
   { id = structuralId(), styles = [] }: StructuralWrapOptions = {},
@@ -552,7 +517,6 @@ export function createStructuralWrap(
   return change;
 }
 
-/** A style edit addresses an element by its source-site selector plus any interaction state. */
 function styleEditAddressesElement(
   change: ReturnType<typeof getActiveDraftChanges>["changes"][number],
   cid: string,
@@ -565,7 +529,6 @@ function styleEditAddressesElement(
   return change.selector === `${base}${state}`;
 }
 
-/** The element, its parent and every element it holds must resolve to exactly themselves. */
 export function createStructuralUnwrap(element: HTMLElement, id = structuralId()): StructuralUnwrap | null {
   const legality = getStructuralUnwrapLegality(element);
   if (!legality.valid) return null;
@@ -589,7 +552,6 @@ export function createStructuralUnwrap(element: HTMLElement, id = structuralId()
     parent: parentRef,
     parentTag: parent.localName,
   };
-  // The removed element's own styles go with it, in the same undoable edit as the unwrap.
   const current = getActiveDraftChanges();
   const cid = element.getAttribute("data-cid") ?? "";
   const src = element.getAttribute("data-src") ?? "";
@@ -610,7 +572,6 @@ export function getStructuralDeletes(): readonly StructuralDelete[] {
   return getStructuralChanges().filter((change): change is StructuralDelete => change.kind === "delete");
 }
 
-/** Reverting a wrap also removes what only exists because of it, such as its wrapper's styles or a move into it. */
 export function revertStructuralChange(changeId: string): boolean {
   const current = getActiveDraftChanges();
   const wrap = current.structuralChanges.find((change) => change.id === changeId && change.kind === "wrap");
@@ -624,7 +585,6 @@ export function revertStructuralChange(changeId: string): boolean {
   return changed;
 }
 
-/** State changes drive controller-to-renderer projection. Diagnostics do not. */
 export function subscribeStructuralChanges(listener: () => void): () => void {
   return subscribeActiveDraftChanges(listener);
 }
@@ -657,7 +617,6 @@ function getDocumentState(doc: Document): DocumentProjectionState {
 }
 
 function observerFor(doc: Document): typeof MutationObserver | undefined {
-  // SAFETY: attaches are read from the document's own realm so cross-origin frames use their own MutationObserver.
   const viewWithObserver = doc.defaultView as ((Window & { MutationObserver?: typeof MutationObserver }) | null | undefined);
   return viewWithObserver?.MutationObserver ?? (typeof MutationObserver !== "undefined" ? MutationObserver : undefined);
 }
@@ -665,7 +624,6 @@ function observerFor(doc: Document): typeof MutationObserver | undefined {
 function installDocumentObserver(doc: Document, state: DocumentProjectionState): void {
   const Observer = observerFor(doc);
   if (!Observer || !doc.documentElement) return;
-  // A replay hides its elements again before this runs, so its own writes find nothing revealed.
   state.hiddenObserver = new Observer((records) => {
     const touchedUnwrap = records.some((record) => {
       for (const local of state.applied.values()) {
@@ -685,7 +643,6 @@ function installDocumentObserver(doc: Document, state: DocumentProjectionState):
   });
 }
 
-/** A delete whose element the page replaced or restyled must be hidden again. */
 function hasRevealedDelete(state: DocumentProjectionState): boolean {
   for (const local of state.applied.values()) {
     if (local.kind === "delete" && !isStillHidden(local.preview)) return true;
@@ -693,7 +650,6 @@ function hasRevealedDelete(state: DocumentProjectionState): boolean {
   return false;
 }
 
-/** An unresolved change may resolve now. */
 function needsReplay(state: DocumentProjectionState): boolean {
   for (const local of state.applied.values()) {
     if (local.kind === "unresolved") return true;
@@ -701,7 +657,6 @@ function needsReplay(state: DocumentProjectionState): boolean {
   return hasRevealedDelete(state);
 }
 
-/** Only the hidden elements themselves are watched, so the page's other style writes cost nothing. */
 function watchHiddenElements(state: DocumentProjectionState): void {
   const observer = state.hiddenObserver;
   if (!observer) return;
@@ -717,10 +672,8 @@ function scheduleValidation(doc: Document, state: DocumentProjectionState): void
   state.validationQueued = true;
   queueMicrotask(() => {
     state.validationQueued = false;
-    // Retry unresolved records when the tree changes so a late-mounting renderer converges without another controller message.
     if (needsReplay(state)) {
       rebuildForSnapshot(doc, state, state.snapshot, false);
-      // The replay is synchronous, so discarding its records only drops the replay's own mutations.
       state.observer?.takeRecords();
       storeReports(doc, reportsForSnapshot(state, state.snapshot));
       return;
@@ -756,7 +709,6 @@ function reportsForSnapshot(state: DocumentProjectionState, snapshot: readonly S
 
 function restoreWrap(local: AppliedWrap): void {
   if (!local.parent.isConnected) return;
-  // Last first, so each element's recorded next sibling is already back in place.
   for (let index = local.elements.length - 1; index >= 0; index -= 1) {
     const element = local.elements[index]!;
     if (element.parentNode !== local.wrapper) continue;
@@ -769,17 +721,10 @@ function restoreWrap(local: AppliedWrap): void {
   local.wrapper.remove();
 }
 
-/**
- * An overridden move belongs to the page now, so it is left alone. A wrapper is always the inspector's own element: it
- * is dissolved even when the page changed what is inside it, and an overridden wrap is not applied again. A delete
- * never becomes overridden: when the page replaces its element, the replacement is hidden in turn.
- */
 function shouldRestore(local: AppliedStructuralChange): boolean {
-  // An unwrap's hidden element is the inspector's doing too, so it is shown again even when the page took over.
   return local.status !== "overridden" || local.kind === "wrap" || local.kind === "unwrap";
 }
 
-/** Puts back what the unwrap moved out, where the page has not taken it, and shows the element again. */
 function restoreUnwrap(local: AppliedUnwrap): void {
   const { element } = local.preview;
   if (element.isConnected) {
@@ -815,7 +760,6 @@ function rebuildForSnapshot(
   snapshot: readonly StructuralChange[],
   schedulePostReplayValidation = true,
 ): void {
-  // React may have changed a projected node before its mutation callback ran; validate before rebuilding.
   validateAppliedPreview(doc, state);
 
   const activeIds = new Set(snapshot.map((change) => change.id));
@@ -824,7 +768,6 @@ function rebuildForSnapshot(
     if (local.status === "overridden" && activeIds.has(id)) retainedOverrides.set(id, local);
   }
 
-  // Undo in reverse order to reconstruct the source baseline; this is what makes reverting an earlier move correct when later moves remain.
   state.dissolvedWrappers = new Map();
   for (const id of [...state.appliedOrder].reverse()) {
     const local = state.applied.get(id);
@@ -844,15 +787,12 @@ function rebuildForSnapshot(
   }
   state.dissolvedWrappers.clear();
 
-  // Verify the final placement after all later canonical operations replayed, not the transient first insertion.
   for (const local of state.applied.values()) {
     if (local.kind === "move" && local.status === "applied") {
       local.expectedParent = local.element.parentElement ?? local.expectedParent;
-      // SAFETY: a move nextElementSibling is an HTMLElement when the move is still applied.
       local.expectedBefore = local.element.nextElementSibling as HTMLElement | null;
     }
     if (local.kind === "wrap" && local.status === "applied") {
-      // Later moves may carry the wrapper elsewhere or move elements into and out of it.
       local.expectedParent = local.wrapper.parentElement ?? local.expectedParent;
       local.expectedChildren = Array.from(local.wrapper.children).filter((child) => !child.hasAttribute(INSPECTOR_NODE_ATTR));
     }
@@ -870,7 +810,6 @@ function storeUnresolved(
   state.applied.set(changeId, { kind: "unresolved", status, reason });
 }
 
-/** Marks nodes the inspector itself puts in the page, such as a drag's drop slot. */
 const INSPECTOR_NODE_ATTR = "data-nudge-ui";
 
 function createWrapperElement(doc: Document, wrapId: string): HTMLElement {
@@ -883,7 +822,6 @@ function createWrapperElement(doc: Document, wrapId: string): HTMLElement {
 function takeDissolvedWrapper(doc: Document, state: DocumentProjectionState, wrapId: string): HTMLElement | null {
   const wrapper = state.dissolvedWrappers.get(wrapId);
   state.dissolvedWrappers.delete(wrapId);
-  // A dissolved wrapper is empty and detached; anything else means the page took it over.
   return wrapper && !wrapper.isConnected && wrapper.ownerDocument === doc && wrapper.childElementCount === 0 ? wrapper : null;
 }
 
@@ -1020,7 +958,6 @@ function applyChangeToDocument(doc: Document, state: DocumentProjectionState, ch
     fromParent,
     fromBefore,
     expectedParent: legality.destinationParent,
-    // SAFETY: target.element was inserted into an HTMLElement, so its nextElementSibling is an HTMLElement when present.
     expectedBefore: target.element.nextElementSibling as HTMLElement | null,
   });
   state.appliedOrder.push(change.id);
@@ -1029,7 +966,6 @@ function applyChangeToDocument(doc: Document, state: DocumentProjectionState, ch
 function validationStatus(local: AppliedStructuralChange): StructuralProjectionStatus {
   if (local.kind === "unresolved") return local.status;
   if (local.status === "overridden") return "overridden";
-  // A delete the page undid is replayed, not given up: see `needsReplay`.
   if (local.kind === "delete") return local.status;
   if (local.kind === "unwrap") {
     const { element } = local.preview;
@@ -1041,7 +977,6 @@ function validationStatus(local: AppliedStructuralChange): StructuralProjectionS
       : "overridden";
   }
   if (local.kind === "wrap") {
-    // A drag's drop slot is the inspector's own node, not a change to what the wrapper holds.
     const children = Array.from(local.wrapper.children).filter((child) => !child.hasAttribute(INSPECTOR_NODE_ATTR));
     return local.wrapper.isConnected
       && local.wrapper.parentElement === local.expectedParent
@@ -1072,7 +1007,6 @@ function validateAppliedPreview(doc: Document, state: DocumentProjectionState): 
   storeReports(doc, reportsForSnapshot(state, state.snapshot));
 }
 
-/** Physical nodes stay document-local; an unchanged snapshot never reapplies an overridden preview. */
 export function applyStructuralProjection(
   doc: Document,
   snapshot: readonly StructuralChange[],
@@ -1085,7 +1019,6 @@ export function applyStructuralProjection(
   return reports;
 }
 
-/** Compatibility entry point for delete-only callers. */
 export function applyStructuralDeleteProjection(
   doc: Document,
   snapshot: readonly StructuralDelete[],
@@ -1097,7 +1030,6 @@ export function getStructuralProjectionReports(doc: Document): readonly Structur
   return reportsByDocument.get(doc) ?? [];
 }
 
-/** Frames report document-local outcomes; the controller filters them against its canonical change set. */
 export function recordCanvasStructuralProjectionReports(
   cardId: string,
   revision: number,
@@ -1152,7 +1084,6 @@ export function getStructuralChangeDiagnostics(changeId: string): StructuralChan
 }
 
 
-/** Controller teardown/test hook. It is not a user-visible history operation. */
 export function resetStructuralDeleteProjection(): void {
   for (const state of documentStates.values()) {
     for (const id of [...state.appliedOrder].reverse()) {
@@ -1170,7 +1101,6 @@ export function resetStructuralDeleteProjection(): void {
   notifyDiagnostics();
 }
 
-/** Restores this document's previews and disconnects its observer; canonical intent stays intact for a later remount. */
 export function releaseDocumentProjection(doc: Document): void {
   const state = documentStates.get(doc);
   if (!state) {

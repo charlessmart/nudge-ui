@@ -8,24 +8,18 @@
   --surface-raised-hover: #F5F5F4;
   --surface-well: hsla(0, 0%, 0%, 0.04);
   --surface-well-2x: hsla(0, 0%, 0%, 0.10);
-  /* Inverse surfaces mirror the landing palette for dark, high-emphasis controls. */
   --surface-inverse: #1f201e;
-  /* The board behind canvas cards. */
   --surface-canvas: #f7f7f7;
-  /* Nudge's own brand red, for primary actions. */
   --brand-primary: #ff2600;
   --brand-primary-hover: #e62200;
-  /* The primary button's face: a warm top edge that deepens to pure red inside a darker rim, under a thin top light. */
   --brand-primary-top: #ff4400;
   --brand-primary-bottom: #ff0000;
   --brand-primary-top-hover: #f24100;
   --brand-primary-bottom-hover: #f20000;
-  /* A press darkens further than hover, so the click still reads as a distinct step. */
   --brand-primary-top-active: #e63d00;
   --brand-primary-bottom-active: #e60000;
   --brand-primary-rim: #e00400;
   --brand-primary-highlight: rgba(255, 255, 255, 0.25);
-  /* The low-opacity brand tint behind an active brand-coloured control. */
   --brand-surface: rgba(255, 38, 0, 0.12);
   --surface-inverse-hover: #343532;
 
@@ -39,9 +33,9 @@
   --text-muted-subtle: #757575;
   --text-inverse: #fff;
 
-  /* Dark enough to keep the focus ring at 3:1 against every panel surface, the hovered control well included. */
+  /* Focus ring colour keeps 3:1 contrast against every panel surface. */
   --accent: #0086e6;
-  /* Accent-coloured text, such as applied values and accent callouts; its own role so it can be tuned for 4.5:1 without moving the ring. */
+  /* Accent text colour is tuned for 4.5:1 contrast without moving the focus ring. */
   --accent-text: var(--accent);
   --linked: #8b5cf6;
   --accent-surface: rgba(0, 176, 255, 0.15);
@@ -52,17 +46,14 @@
   --danger-text: #bd3636;
   --danger-surface: rgba(223, 75, 75, 0.2);
   --success: #2e7d52;
-  /* White that stays white in any theme: rims that separate a thumb or swatch from whatever colour sits under it. */
   --always-white: #fff;
 
-  /* Drawn over the user's page, so kept apart from the panel palette: one hue per box-model part, plus drag guides. */
   --measure-padding: #3b82f6;
   --measure-padding-fill: rgb(59 130 246 / 14%);
   --measure-gap: #ec4899;
   --measure-gap-fill: rgb(236 72 153 / 14%);
   --measure-margin: #ef4444;
   --measure-margin-fill: rgb(239 68 68 / 14%);
-  /* Held-Option distance rulers and their label chips. */
   --measure-ruler: #ef4444;
   --guide-alignment: rgb(59 130 246 / 46%);
   --guide-drop: #3b82f6;
@@ -92,32 +83,25 @@
 
   --radius-control: var(--radius-8);
   --shadow-outline: 0 0 0 1px rgba(0, 0, 0, 0.05);
+  --shadow-raised: 0 0 0 0.5px var(--border-subtle), 0 1px 1px 0.5px var(--border-subtle);
   --shadow-popup: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 4px 16px rgba(0, 0, 0, 0.10);
   --shadow-control-outline: 0 0 0 0.5px rgba(0, 0, 0, 0.25);
   --shadow-control: inset 0 -2px 0 rgba(0, 0, 0, 0.03), var(--shadow-control-outline);
-  /* The lift under a draggable thumb (slider, colour area, gradient stop). */
   --shadow-thumb: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.3);
-  /* The sunken look of a control while it is held down. */
   --shadow-pressed: inset 0 1px 3px rgba(0, 0, 0, 0.3);
-  /* The dim behind a modal dialog. */
   --surface-backdrop: rgb(0 0 0 / 20%);
-  /* A cool near-black dim for full-screen modes that take over the page; the subtle one is a light tint. */
   --overlay-dark: rgb(8 12 20 / 52%);
   --overlay-dark-subtle: rgb(8 12 20 / 24%);
   --z-index: 2147483647;
 
-  /* One shared spring: settles in 200ms, the ceiling for interaction feedback, with a ~1.5% overshoot, subtle enough for arrivals, releases and resting states. */
   --spring-duration: 200ms;
   --spring-ease: cubic-bezier(0.32, 0.72, 0, 1);
-  /* One shared ease-out: no overshoot, for elements that morph between layouts and should land without bouncing. */
   --ease-out: cubic-bezier(0.2, 0.8, 0, 1);
-  /* Presses go in fast and out on the spring, so the control never feels sluggish. */
   --press-duration: 90ms;
   --shake-duration: 200ms;
 
   --font-family: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-size-small: 10px;
-  /* The bold glyph in a small warning badge. */
   --font-size-badge: 11px;
   --font-size-base: 12px;
   --font-size-medium: 13px;
@@ -125,14 +109,12 @@
   --font-size-title: 17px;
   --font-weight-base: 400;
   --font-weight-label: 500;
-  /* Section titles (Layout, Text, the element name, Pages) sit a step above the labels inside them. */
   --font-weight-title: 550;
 
   --control-height-small: 24px;
   --control-height-large: 32px;
   --control-height-xlarge: 40px;
   --label-column: 104px;
-  /* Space between a field label and its control, whether the label sits beside or above it. */
   --field-label-gap: var(--space-4);
 
   --icon-size-small: 16px;
@@ -145,7 +127,6 @@
   z-index: var(--z-index);
   pointer-events: none;
   font-family: var(--font-family);
-  /* Inherited, so body copy everywhere avoids orphans; headings opt into `balance`, and nowrap text is unaffected. */
   text-wrap: pretty;
   background: transparent;
   box-sizing: border-box;
@@ -163,7 +144,6 @@ select {
   font-family: inherit;
 }
 
-/* Typed text keeps the default wrapping, so lines do not reflow under the caret. */
 textarea,
 [contenteditable] {
   text-wrap-style: auto;
@@ -175,13 +155,11 @@ textarea,
   }
 }
 
-/* Gives whatever a rule transitions the shared spring; pair with `transition-property`. */
 .spring {
   transition-duration: var(--spring-duration);
   transition-timing-function: var(--spring-ease);
 }
 
-/* A short "no": add via `shake()` from ui/shake.ts, which restarts it if it is already running. */
 @keyframes nudge-shake {
   0%, 100% { translate: 0 0; }
   18% { translate: -4px 0; }
@@ -194,8 +172,6 @@ textarea,
   animation: nudge-shake var(--shake-duration) ease-out;
 }
 
-/* The one entrance for popovers, menus and tooltips: a quick grow from 90% with a fade. It grows from the element's
-   `transform-origin`, so a surface anchored to a trigger sets that origin. `scale` leaves `translate` free for centering. */
 @keyframes nudge-popover-enter {
   from {
     opacity: 0;
@@ -222,7 +198,6 @@ textarea,
     animation: none;
   }
 
-  /* Without the movement, the fade alone still softens the arrival. */
   .popover-enter {
     animation-name: nudge-popover-fade;
   }

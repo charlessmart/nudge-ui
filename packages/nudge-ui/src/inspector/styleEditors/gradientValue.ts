@@ -6,7 +6,6 @@ export interface GradientValue {
   type: GradientType;
   repeating: boolean;
   angle: number;
-  /** Preserve the computed shape, origin, and interpolation method. */
   prelude: string;
   stops: GradientStop[];
 }
@@ -29,7 +28,6 @@ function angleDegrees(value: string): number | null {
   }
 }
 
-/** Null for gradients the editor cannot represent; callers keep the raw CSS. */
 export function parseGradient(value: string): GradientValue | null {
   if (splitTopLevel(value, ",").length !== 1) return null;
   const match = /^(repeating-)?(linear|radial|conic)-gradient\((.*)\)$/s.exec(value.trim());
@@ -80,7 +78,6 @@ export function parseGradient(value: string): GradientValue | null {
       words.pop();
     }
     const color = words.join(" ");
-    // Length stops and color hints cannot be represented by a percentage slider.
     if (!color || words.length !== 1 || /^([+-]?\d|calc\(|var\()/i.test(color) || positions.length > 2) return null;
     if (positions.length) positions.forEach((position) => stops.push({ color, position }));
     else stops.push({ color, position: null });

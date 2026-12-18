@@ -118,14 +118,12 @@ describe("CanvasCard renderer handshake", () => {
       height: 600,
     };
     root = createRoot(host);
-    // The component reads its iframe through the ref; the stubbed createElement hands back the prepared frame.
     const rendered = createElement(CanvasCard, { card });
     act(() => {
       root!.render(rendered);
     });
     const actual = host.querySelector("iframe");
     if (!actual) throw new Error("card did not mount an iframe");
-    // Swap in the stubbed contentWindow before any message traffic.
     Object.defineProperty(actual, "contentWindow", { value: contentWindow });
     void originalCreateElement;
     void iframe;
@@ -271,30 +269,6 @@ describe("CanvasCard renderer handshake", () => {
   });
 
   it("returns the selected card to the focused preview", () => {
-    const card: CanvasCardData = {
-      id: "card-focus-preview",
-      content: { kind: "route", url: window.location.href },
-      title: null,
-      x: 0,
-      y: 0,
-      width: 800,
-      height: 600,
-    };
-    const onShowFocus = vi.fn();
-    root = createRoot(host);
-    act(() => {
-      root!.render(createElement(CanvasCard, { card, onShowFocus }));
-    });
-
-    const control = host.querySelector(`[data-test="canvas-card-focus-${card.id}"]`);
-    if (!(control instanceof HTMLButtonElement)) throw new Error("Focus control did not mount");
-    act(() => control.click());
-
-    expect(control.getAttribute("aria-label")).toBe("Focus");
-    expect(onShowFocus).toHaveBeenCalledWith(card.id);
-  });
-
-  it("returns a selected card to the focused preview", () => {
     const card: CanvasCardData = {
       id: "card-focus-preview",
       content: { kind: "route", url: window.location.href },
@@ -568,7 +542,6 @@ describe("CanvasCard renderer handshake", () => {
     Object.defineProperty(host, "clientWidth", { configurable: true, value: 1200 });
     mockPointerCapture(right);
 
-    // Focus ignores the canvas zoom, and the centred frame grows on both sides.
     act(() => {
       right.dispatchEvent(pointerEvent("pointerdown", 900, 200));
       window.dispatchEvent(pointerEvent("pointermove", 950, 200));
@@ -631,7 +604,6 @@ describe("CanvasCard renderer handshake", () => {
     const resizeHandle = host.querySelector<HTMLElement>(`[data-test="canvas-card-resize-${card.id}"]`);
     if (!cardElement || !resizeHandle) throw new Error("card did not mount");
 
-    // The board sets the scale variables, so a camera change never renders the card.
     expect(cardElement.style.getPropertyValue("--canvas-toolbar-scale")).toBe("");
     expect(resizeHandle.style.transform).toBe("");
     expect(resizeHandle.style.transformOrigin).toBe("right bottom");
@@ -675,7 +647,6 @@ describe("CanvasCard renderer handshake", () => {
       }));
     });
 
-    // Already unlinked, so there is no Unlink action; Duplicate takes its place.
     expect(host.querySelector(`[data-test="canvas-card-create-iteration-${card.id}"]`)).toBeNull();
     const more = host.querySelector<HTMLButtonElement>(`[data-test="canvas-card-more-${card.id}"]`);
     if (!more) throw new Error("More frame actions control did not mount");

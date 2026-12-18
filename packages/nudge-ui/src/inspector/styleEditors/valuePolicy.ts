@@ -1,4 +1,3 @@
-/** Values outside these policies stay raw CSS. */
 export type CssUnit = "px" | "rem" | "em" | "%" | "";
 
 export type ValuePolicy =

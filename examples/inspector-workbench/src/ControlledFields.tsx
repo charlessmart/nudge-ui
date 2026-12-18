@@ -15,7 +15,6 @@ const entries = [
   { name: "--fixture-accent", value: "#315bce", source: "workbench" },
 ];
 
-/** Interactive fixtures use the same value controls as production TokenField. */
 export function ControlledFields(): ReactElement {
   const [fields, setFields] = useState(initialFields);
   function update(property: string, value: string, token: string | null): void {

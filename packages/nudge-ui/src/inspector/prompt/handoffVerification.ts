@@ -101,10 +101,8 @@ function queryTargets(doc: Document, selector: string | null): HTMLElement[] {
   }
 }
 
-/** Falls back to relocating a shifted source site. */
 function styleTargets(change: PreviewableChangeRecord, doc: Document): HTMLElement[] {
   if (isTokenChange(change)) return queryTargets(doc, change.selector);
-  // The projection marker is lifted for verification; evidence names the instance.
   if (change.scope === "rendered-instance") {
     const resolved = change.instanceOverride
       ? resolveMovedRenderedInstance(doc, change.instanceOverride.target)
@@ -120,10 +118,6 @@ function styleTargets(change: PreviewableChangeRecord, doc: Document): HTMLEleme
   return site ? queryTargets(doc, sourceSiteSelector(site.cid, site.src)) : [];
 }
 
-/**
- * What the element painted before the edit: recorded when it was made or, for a swap, which records no value,
- * the old token read inside the element, so the element's own definition of the token applies.
- */
 function paintedBeforeEdit(change: ElementChangeRecord, target: HTMLElement, oldToken: TokenEntry): string {
   if (change.oldRawValue) return change.oldRawValue.trim();
   const probe = target.ownerDocument.createElement("span");
@@ -137,12 +131,7 @@ function paintedBeforeEdit(change: ElementChangeRecord, target: HTMLElement, old
   return painted;
 }
 
-/**
- * A token edit whose value paints exactly what the page painted before, such as a detach or a swap between equal tokens,
- * looks applied before anyone touches the source. Only then does the authored value decide: a detach is done once the
- * old token is gone, by a raw value or another token, and a link once the new token is written.
- * An unreadable declaration keeps the change unresolved.
- */
+/** Equal-paint token edits are decided by the authored value; unreadable declarations stay unresolved. */
 function authoredTokenAgrees(change: PreviewableChangeRecord, target: HTMLElement): boolean {
   if (isTokenChange(change) || !change.oldToken) return true;
   const painted = getElementComputedStyle(target).getPropertyValue(change.property).trim();
@@ -184,7 +173,6 @@ function verifyText(change: Extract<ChangeRecord, { kind: "text-content" }>, doc
     && (resolved.element.textContent ?? "") === "";
 }
 
-/** Only a definitive miss verifies; ambiguous evidence still means identical elements are present. */
 function verifyStructuralDelete(change: StructuralDelete, doc: Document): boolean {
   if (!change.route || !change.state || !doc.location) return false;
   let currentRoute: string;
@@ -200,7 +188,6 @@ function verifyStructuralDelete(change: StructuralDelete, doc: Document): boolea
     && resolveMovedRenderedInstance(doc, change.target).status === "missing";
 }
 
-/** A cleanly applied preview returns to its captured origin, so only a move that stays at its recorded destination verifies. */
 function verifyStructuralMove(change: StructuralMove, doc: Document): boolean {
   const target = resolveMovedRenderedInstance(doc, change.target);
   if (target.status !== "resolved") return false;
@@ -218,7 +205,6 @@ function verifiedStructuralChangeIds(
 ): Set<string> {
   const verified = new Set<string>();
   for (const change of eligible) {
-    // Wraps verify together with their wrappers' styles in `verifiedWraps`.
     if (change.kind === "wrap") continue;
     const applied = change.kind === "delete"
       ? verifyStructuralDelete(change, doc)
@@ -244,7 +230,6 @@ function hasRenderedEvidence(ref: RenderedInstanceRef): boolean {
   return ref.locator.text !== null || ref.locator.props !== null || (ref.locator.ariaLabel ?? null) !== null;
 }
 
-/** Same component, file, tag and rendered evidence. Lines and columns are not compared: writing a wrapper shifts them. */
 function matchesShiftedSite(element: Element, ref: RenderedInstanceRef, tagName: string | null): boolean {
   const file = sourceFileOf(ref.sourceSite.src);
   return file !== null
@@ -256,9 +241,7 @@ function matchesShiftedSite(element: Element, ref: RenderedInstanceRef, tagName:
     && element.getAttribute("aria-label") === (ref.locator.ariaLabel ?? null);
 }
 
-/** A wrapped element after the agent's edit: at its recorded site if that still renders it, otherwise the one match for its evidence. */
 function writtenTarget(doc: Document, element: WrappedElement): HTMLElement | null {
-  // An element written at its own site is that tag; a component's root keeps its definition's site, which the wrap does not move.
   const tagName = element.site === element.target.sourceSite.src ? element.name : null;
   const exact = resolveMovedRenderedInstance(doc, element.target);
   if (exact.status === "resolved" && (tagName === null || exact.element.localName === tagName)) return exact.element;
@@ -268,10 +251,6 @@ function writtenTarget(doc: Document, element: WrappedElement): HTMLElement | nu
   return matches.length === 1 ? matches[0]! : null;
 }
 
-/**
- * The element the agent put the wrapped elements in. They must share it, still adjacent and in order, and the wrap's
- * parent must still be around it. A component used as the wrapper may render more around them.
- */
 function writtenWrapper(wrap: StructuralWrap, doc: Document): HTMLElement | null {
   const elements: HTMLElement[] = [];
   for (const element of wrap.targets) {
@@ -294,11 +273,6 @@ function writtenWrapper(wrap: StructuralWrap, doc: Document): HTMLElement | null
   return null;
 }
 
-/**
- * An unwrap is done once the elements it held sit directly in its parent, in order. Their element is gone, since
- * nothing else stood between them and the parent; writing the change shifts lines, so they are found as wrapped
- * elements are.
- */
 function verifyStructuralUnwrap(change: StructuralUnwrap, doc: Document): boolean {
   const elements: HTMLElement[] = [];
   for (const child of change.children) {
@@ -321,11 +295,6 @@ export interface VerifiedWraps {
   changeKeys: Set<string>;
 }
 
-/**
- * A wrap is done once its elements sit inside one new element within their old parent and that element paints every
- * style the wrapper was given. The wrap and its styles reconcile together, so a style never outlives the wrapper it
- * addressed; a newer unsent style, an interaction state, or another change that addresses the wrapper keeps it pending.
- */
 export function verifiedWraps(
   eligibleStructural: readonly StructuralChange[],
   eligibleChanges: readonly ChangeRecord[],
@@ -352,7 +321,6 @@ export function verifiedWraps(
   return verified;
 }
 
-/** Component props and interaction states stay unresolved: rendered output alone cannot prove their source changed. */
 export function verifiedChangeKeys(
   sentChanges: readonly ChangeRecord[],
   doc: Document = document,
@@ -360,7 +328,6 @@ export function verifiedChangeKeys(
   const verified = new Set<string>();
   for (const change of sentChanges) {
     if (isComponentChange(change)) continue;
-    // A wrapper's styles are only verified with its wrap.
     if (isElementChange(change) && wrapIdOfStyleChange(change) !== null) continue;
     const applied = isTextContentChange(change)
       ? verifyText(change, doc)
@@ -390,7 +357,6 @@ function afterBrowserPaint(doc: Document): Promise<void> {
   });
 }
 
-/** Newer edits and ambiguous records are preserved. */
 export async function verifyAndReconcileHandoff(
   snapshot: HandoffSnapshot,
   doc: Document | null = handoffDocument(snapshot.owner),
@@ -434,7 +400,6 @@ export async function verifyAndReconcileHandoff(
     const wraps = verifiedWraps(eligibleStructural, eligible, getDraftChanges(snapshot.owner.draftId), doc);
     for (const id of wraps.structuralIds) verifiedStructural.add(id);
     for (const key of wraps.changeKeys) verified.add(key);
-    // Recheck byte identity before reconciling; a user edit can land while the two-frame window is open.
     const currentByKey = new Map(
       getDraftChanges(snapshot.owner.draftId).changes.map((change) => [changeKey(change), handoffChangeFingerprint(change)]),
     );
@@ -453,12 +418,11 @@ export async function verifyAndReconcileHandoff(
     if (!documentBelongsToHandoff(doc, snapshot.owner)) return 0;
     return reconcileDraftChanges(snapshot.owner.draftId, stillVerified, stillVerifiedStructural);
   } finally {
-    // If reconciliation could not write (read-only Canvas lease), restore the untouched set; the restore settles on the renderer's acknowledgement.
     await restoreCanonicalFrameProjection(doc);
   }
 }
 
-/** The frame still edits the sent draft and has not moved since it last reported, which may be to another URL (ADR-0055). */
+/** The frame still edits the sent draft and has not moved since its last report, which may be another URL. */
 export function documentBelongsToHandoff(doc: Document, owner: HandoffOwner): boolean {
   const id = getCanvasCardIdForDocument(doc);
   if (!id || draftIdForCard(id) !== owner.draftId) return false;

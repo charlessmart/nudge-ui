@@ -63,7 +63,6 @@ export async function discoverCssImportGraph(
       try {
         return await dependencies.resolve(specifier, fileId);
       } catch {
-        // An unresolved package must not prevent the host token catalog loading.
         return null;
       }
     }));
@@ -73,7 +72,7 @@ export async function discoverCssImportGraph(
         unresolved.push({ importer: fileId, specifier });
         continue;
       }
-      // A processor-owned import such as Tailwind's package entry may resolve to JavaScript and emit CSS during transform; it is outside this graph, not an unresolved failure.
+      /** Processor-owned imports (e.g. Tailwind's entry) may resolve to JS that emits CSS; they are not graph failures. */
       if (!isCssStylesheet(resolved)) continue;
       await visit(resolved);
     }

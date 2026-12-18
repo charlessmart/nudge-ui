@@ -150,7 +150,6 @@ describe("change codecs", () => {
       ...serializeChange(makeComponentChange())!,
       after: Number.NaN,
     })).toBe(false);
-    // JSON.stringify(NaN) -> null, which must never hydrate as a prop value.
     expect(isSerializableChange(JSON.parse(JSON.stringify({
       ...serializeChange(makeComponentChange())!,
       after: Number.NaN,

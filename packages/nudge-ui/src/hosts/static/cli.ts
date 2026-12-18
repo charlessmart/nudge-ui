@@ -62,7 +62,6 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     try {
       options = parseAddArguments(args);
     } catch (error) {
-      // Help is reported by the parser, so `--title -h` stays a title.
       if (error instanceof Error && error.message === ADD_USAGE) {
         console.log(ADD_USAGE);
         return;

@@ -12,15 +12,9 @@ import {
 } from "../../sketch/screenMarkers.ts";
 import { getTabCaptureSource, type TabCaptureSource } from "../../sketch/tabCapture.ts";
 
-/** How long to look for the markers, or for a frame without them, before giving up. */
 const MARKER_DEADLINE_MS = 2_000;
-/** A browser that scales the tab's two axes differently has captured something other than this page. */
 const MAX_AXIS_SCALE_DIFFERENCE = 0.02;
 
-/**
- * Hides Nudge UI's controls and overlays, keeping the board, the cards, their marks and the panel (which the crop leaves
- * out anyway, so it stays put instead of flashing). Structural, so a new overlay is hidden without being listed.
- */
 const CAPTURE_STYLES = `
 :host > :not(.canvas-workspace):not(.panel):not(.sketch-marks):not(.screen-marker):not(style),
 .canvas-workspace > :not(.canvas-workspace__board),
@@ -39,7 +33,6 @@ const CAPTURE_STYLES = `
 }
 `;
 
-/** A rectangle of the tab in CSS pixels. */
 export interface ScreenshotArea {
   readonly left: number;
   readonly top: number;
@@ -47,10 +40,6 @@ export interface ScreenshotArea {
   readonly height: number;
 }
 
-/**
- * A taken screenshot: the cropped picture, ready to show at once, and its PNG, which finishes encoding afterwards. The
- * area is where on screen the picture was taken, so it can be animated away from there.
- */
 export interface SketchScreenshot {
   readonly picture: HTMLCanvasElement;
   readonly image: Promise<Blob>;
@@ -63,7 +52,6 @@ function inspectorRoot(win: Window): ShadowRoot | null {
   return win.document.getElementById(NUDGE_UI_MOUNT_ID)?.shadowRoot ?? null;
 }
 
-/** The part of the tab a screenshot shows: all of it but the open panel, in whole CSS pixels. */
 function screenshotArea(win: Window): Area {
   let left = 0;
   let right = win.innerWidth;
@@ -88,13 +76,11 @@ function nextPaint(win: Window): Promise<void> {
   });
 }
 
-/** Leaves only the page, the board and the marks on screen; the returned function puts the controls back. */
 function hideInspector(win: Window): () => void {
   const root = inspectorRoot(win);
   const style = win.document.createElement("style");
   style.textContent = CAPTURE_STYLES;
   root?.append(style);
-  // The sketch surface is hidden with the rest, so the frame it was drawing on shows its marks in the passive layer.
   setSketchMarksCapturing(true);
   return () => {
     style.remove();
@@ -103,7 +89,6 @@ function hideInspector(win: Window): () => void {
 }
 
 interface ScreenMarkers {
-  /** Moves the markers to the corners of `area`. */
   place(area: Area): void;
   remove(): void;
 }
@@ -164,7 +149,6 @@ function cropPixels(win: Window, image: PixelImage, rect: PixelRect): HTMLCanvas
   return canvas;
 }
 
-/** Encoding waits for nothing on screen: the UI is back and the share has ended before it starts. */
 function screenshotOf(picture: HTMLCanvasElement, area: Area): SketchScreenshot {
   const image = canvasToPng(picture);
   image.catch(() => undefined);
@@ -180,15 +164,10 @@ async function untilFound<T>(attempt: () => Promise<T | null>): Promise<T | null
   return null;
 }
 
-/**
- * Finds the page in the shared picture with corner markers, then takes the first frame without them. That frame is
- * known to be newer than the hidden controls, and the markers say exactly where to crop it.
- */
 async function captureShared(win: Window, capture: DisplayCapture): Promise<SketchScreenshot> {
   let picture: HTMLCanvasElement;
   let area: Area;
   try {
-    // Chromium's sharing bar can resize the tab as the share starts; let the layout settle first.
     await nextPaint(win);
     const restore = hideInspector(win);
     try {
@@ -198,9 +177,7 @@ async function captureShared(win: Window, capture: DisplayCapture): Promise<Sket
       markers.place(marked);
       let found: PixelRect | null;
       try {
-        // Chromium's sharing bar can slide in after the markers are up and shorten the tab, which would leave the bottom
-        // markers off screen. Each attempt measures again and follows the tab, so a late resize costs a frame, not the
-        // screenshot.
+        // Chromium's share bar can resize the tab after markers appear; retry measures again and follows the tab.
         found = await untilFound(async () => {
           await capture.nextFrame();
           const now = screenshotArea(win);
@@ -236,7 +213,6 @@ async function captureShared(win: Window, capture: DisplayCapture): Promise<Sket
   return screenshotOf(picture, area);
 }
 
-/** The extension pictures exactly the visible tab, so the crop follows from the window's size. */
 async function captureTab(win: Window, source: TabCaptureSource): Promise<SketchScreenshot> {
   const restore = hideInspector(win);
   let tab: ImageBitmap;
@@ -266,10 +242,7 @@ async function captureTab(win: Window, source: TabCaptureSource): Promise<Sketch
   }
 }
 
-/**
- * A PNG of the tab as the user sees it, with their marks and without Nudge UI. Call it straight from the click: without
- * the extension it asks the browser to share the screen, which Safari and Firefox allow only inside a user gesture.
- */
+/** Captures a PNG of the tab without Nudge UI; call straight from the click, since Safari and Firefox only open the share prompt within a user gesture. */
 export function takeSketchScreenshot(win: Window = window): Promise<SketchScreenshot> {
   const source = getTabCaptureSource();
   if (source) return captureTab(win, source);

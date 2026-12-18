@@ -56,7 +56,6 @@ const FEATURES = {
 const DEFAULT_ORDER: readonly FeatureId[] = ["text", "tokens", "spacing", "comment", "sketch", "canvas"];
 const WIDE: ReadonlySet<FeatureId> = new Set(["text", "canvas"]);
 
-/* ───────────────────────── guides ───────────────────────── */
 
 const RULER_LABELS = Array.from({ length: 24 }, (_, index) => index * 160);
 
@@ -87,7 +86,6 @@ function HLine({ top }: { top: number }): ReactNode {
   return <span className="lv-hline" style={{ top }} aria-hidden="true" />;
 }
 
-/* ───────────────────────── copy ───────────────────────── */
 
 function Title(): ReactNode {
   return <h1 className="lv-title" id="lv-title">Nudge, a design panel for your codebase.</h1>;
@@ -162,9 +160,7 @@ function InstallStrip(): ReactNode {
   );
 }
 
-/* ───────────────────────── bento ───────────────────────── */
 
-/** Scales a stage down, never up, when its cell is narrower than the illustration. */
 function FitStage({ enabled, children }: { enabled: boolean; children: ReactNode }): ReactNode {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
@@ -260,7 +256,6 @@ function Bento({ variant, order = DEFAULT_ORDER, cellClass, indexed = false, chi
   );
 }
 
-/* ───────────────────────── layouts ───────────────────────── */
 
 function CenteredLayout(): ReactNode {
   return (
@@ -363,7 +358,6 @@ function VariantLayout({ slug }: { slug: string }): ReactNode {
   }
 }
 
-/* ───────────────────────── page chrome ───────────────────────── */
 
 function VariantSwitcher({ current }: { current: string | null }): ReactNode {
   return (
@@ -398,7 +392,6 @@ function VariantIndex(): ReactNode {
   );
 }
 
-/** `switcher` is off when the page is a demo Canvas iteration, where the exploration's own navigation does not belong. */
 export function LayoutVariantsPage({ slug, switcher = true }: { slug: string | null; switcher?: boolean }): ReactNode {
   const variant = LAYOUT_VARIANTS.find((candidate) => candidate.slug === slug) ?? null;
 

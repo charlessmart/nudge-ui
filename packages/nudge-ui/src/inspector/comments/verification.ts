@@ -7,7 +7,6 @@ import { commentRoute, getCommentClearRevision, getComments, removeComment } fro
 const documentReads = new WeakMap<Document, Promise<unknown>>();
 const readingDocuments = new WeakSet<Document>();
 
-/** Controller transport used while reconciling notes; tests replace the renderer round-trip. */
 export interface CommentProjectionTransport {
   readonly projectDraftToDocument: typeof projectDraftToDocument;
   readonly isCanvasProjectionRevisionCurrent: typeof isCanvasProjectionRevisionCurrent;

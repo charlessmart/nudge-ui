@@ -14,7 +14,6 @@ import { resolveSelectionFromElement } from "../selection/resolveSelection.ts";
 import { clearActiveDraft } from "../drafts/store.ts";
 import { getStructuralChangeDiagnostics, getStructuralChanges, resetStructuralDeleteProjection } from "../projection/structuralProjection.ts";
 
-/** The drop a release at the point would make, ignoring why there is none. */
 function dropAtPoint(doc: Document, dragged: HTMLElement, x: number, y: number) {
   return getDropAttemptAtPoint(doc, dragged, x, y).drop;
 }
@@ -34,7 +33,6 @@ function fixture() {
   };
 }
 
-/** A drop at an explicit position; recording a move ignores the guide's geometry. */
 function dropAt(parent: HTMLElement, before: Element | null): DropLocation {
   return { parent, before, orientation: "horizontal", left: 0, top: 0, width: 0, height: 0 };
 }
@@ -133,7 +131,6 @@ describe("structuralGestures", () => {
   });
 
   describe("display: contents parents", () => {
-    // A, Wrapper(B, C), D laid out as one row or column; the wrapper has no box, so B and C belong to the outer layout.
     function contentsFixture(direction: "row" | "column") {
       const tracked = (cid: string, line: number, text = "") => {
         const element = document.createElement("div");
@@ -194,7 +191,6 @@ describe("structuralGestures", () => {
   });
 
   describe("wrapped flex rows", () => {
-    // Two lines: A B / C D, 100px items with 10px gaps. The dragged item has no box, so it joins no line.
     function wrappedFixture() {
       const root = document.createElement("div");
       root.dataset.cid = "Row";
@@ -259,7 +255,6 @@ describe("structuralGestures", () => {
   });
 
   describe("a column stack inside a flex-row shell", () => {
-    // The voice library modal: a row of sidebar and main pane, and in the pane a 5x Stack holding a back button, a 3x Stack of form fields, and the previews. Stacks are column flex boxes with a row gap.
     function voiceModalFixture() {
       const boxed = (cid: string, [left, top, width, height]: readonly [number, number, number, number], style = "", tag = "div") => {
         const element = document.createElement(tag);
@@ -340,7 +335,6 @@ describe("structuralGestures", () => {
     const { root, first, second } = fixture();
     Object.assign(root.style, { display: "flex", flexDirection: "column-reverse" });
     Object.defineProperty(root, "getBoundingClientRect", { value: () => ({ left: 0, top: 0, width: 200, height: 190, right: 200, bottom: 190 }) as DOMRect });
-    // DOM order first, second renders second above first, inside 30px of padding.
     Object.defineProperty(second, "getBoundingClientRect", { value: () => ({ left: 0, top: 30, width: 200, height: 60, right: 200, bottom: 90 }) as DOMRect });
     Object.defineProperty(first, "getBoundingClientRect", { value: () => ({ left: 0, top: 100, width: 200, height: 60, right: 200, bottom: 160 }) as DOMRect });
     const holder = document.createElement("div");
@@ -352,9 +346,7 @@ describe("structuralGestures", () => {
     holder.append(dragged);
     document.body.append(holder);
 
-    // Above `second`, the visual top, is the end of the DOM order.
     expect(withElementFromPoint(root, () => dropAtPoint(document, dragged, 100, 27))).toMatchObject({ parent: root, before: null });
-    // In the gap, between them visually, is between them in the DOM.
     expect(withElementFromPoint(root, () => dropAtPoint(document, dragged, 100, 95))).toMatchObject({
       parent: root, before: second, top: 95,
     });
@@ -373,7 +365,6 @@ describe("structuralGestures", () => {
     Object.defineProperty(field, "getBoundingClientRect", { value: () => ({ left: 0, top: 100, width: 200, height: 60, right: 200, bottom: 160 }) as DOMRect });
     Object.defineProperty(input, "getBoundingClientRect", { value: () => ({ left: 8, top: 120, width: 184, height: 30, right: 192, bottom: 150 }) as DOMRect });
 
-    // The field's top padding is inside its box but within its edge band.
     expect(withElementFromPoint(field, () => dropAtPoint(document, second, 100, 104))).toMatchObject({
       parent: root, before: field,
     });

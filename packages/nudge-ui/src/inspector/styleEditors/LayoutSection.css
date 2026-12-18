@@ -31,7 +31,6 @@
   gap: var(--space-8);
 }
 
-/* The usual three columns: two fields and the 32px column for an icon button, which every row keeps whether or not it has one. */
 .layout__size-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--control-height-large);
@@ -43,7 +42,6 @@
   min-width: 0;
 }
 
-/* Width settings sit in the left column and height settings in the right, whichever of them are shown. */
 .layout__size-cell--width,
 .layout__size-cell--min-width,
 .layout__size-cell--max-width { grid-column: 1; }
@@ -54,7 +52,6 @@
 
 .layout__size-cell--lock { grid-column: 3; }
 
-/* The chevron that adds more size fields needs the room the gaps between a field's parts would take. */
 .layout__size-field .token-field:has(.token-field__trailing) {
   gap: var(--space-4);
 }
@@ -95,7 +92,6 @@
 
 .layout__grid-primary,
 .layout__flex {
-  /* The pickers span the two stacked gap fields beside them. */
   --layout-picker-height: calc(var(--control-height-large) * 2 + var(--space-8));
 }
 
@@ -169,7 +165,6 @@
   gap: var(--space-8);
 }
 
-/* A titled block inside the layout options menu: its label, then its fields, tighter than the menu's own row gap. */
 .layout__options-section {
   display: flex;
   flex-direction: column;
@@ -182,7 +177,6 @@
   padding-block-start: var(--space-8);
 }
 
-/* Display, its container controls and padding read as one group. */
 .layout__display-group {
   display: flex;
   min-width: 0;
@@ -191,12 +185,10 @@
   padding-block: var(--space-8);
 }
 
-/* With no margin, position or inset after it, the section's own padding sets the space below. */
 .layout__display-group:last-child {
   padding-bottom: 0;
 }
 
-/* First in the section, it starts right under the title, as other sections' first rows do. */
 .layout__display-group:first-child {
   padding-top: 0;
 }
@@ -208,14 +200,12 @@
   gap: var(--field-label-gap);
 }
 
-/* Matches the Margin label. */
 .layout__label {
   color: var(--text-secondary);
   font-size: var(--font-size-base);
   line-height: 1.25;
 }
 
-/* Subheadings inside the layout options menu share the editor title's style. */
 .layout__subheading {
   text-wrap: balance;
   color: var(--text-primary);
@@ -250,7 +240,6 @@
   padding-top: var(--space-16);
 }
 
-/* Same two columns as the selects above, each button filling its column. */
 .layout__options-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -335,7 +324,6 @@
   border-radius: 50%;
 }
 
-/* The selected cell has no fill; the glyph below stands in for its dot. */
 .layout__alignment-grid .layout__alignment-button[data-active="true"] {
   background: transparent;
   color: inherit;
@@ -351,7 +339,6 @@
   opacity: 0;
 }
 
-/* Mirrors the button grid (its 5px padding and 2px gaps) so the glyph can sit in a cell or span a row or column. */
 .layout__alignment-glyph-layer {
   position: absolute;
   inset: 5px;
@@ -363,7 +350,6 @@
   pointer-events: none;
 }
 
-/* A miniature of the container: the bars lay out in the same direction and align the same way as the items, so a row shows vertical bars side by side and a column shows horizontal bars stacked. */
 .layout__alignment-glyph {
   display: flex;
   gap: 3px;
@@ -384,7 +370,6 @@
   height: 2px;
 }
 
-/* Spread items run the whole main axis, kept clear of the grid's edge. */
 .layout__alignment-glyph[data-distributed="true"][data-axis="row"] {
   justify-self: stretch;
   padding-inline: var(--space-8);
@@ -399,7 +384,6 @@
   color: var(--text-muted);
 }
 
-/* A trailing faint value and chevron need the room the gaps between a field's parts would take. */
 .layout__spacing-field .token-field:has(.token-field__trailing) {
   gap: var(--space-4);
 }
@@ -422,7 +406,6 @@
 
 .layout__spacing-field .layout-combo {
   flex: 1 1 auto;
-  /* Row layout gives the token field surface height; column min-height would pin it to the 32px input. */
   align-self: stretch;
   flex-direction: row;
   min-width: 0;
@@ -430,7 +413,6 @@
 }
 
 .layout__resolved {
-  /* Leaves room for the media query bars at the field's right edge. */
   margin-inline-end: var(--space-4);
   padding-inline-start: var(--space-4);
   color: var(--text-muted-subtle);
@@ -438,7 +420,6 @@
   white-space: nowrap;
 }
 
-/* Several elements selected: wrapping them is offered as a full-width button that names its shortcut. */
 .layout__add-flex-trigger,
 .layout__add-flex {
   display: flex;

@@ -3,8 +3,6 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { openEditor } from "@nudge-ui/compatibility/playwright";
 
-// ADR-0045: wrappers are detected from structure and the user's calls outrank detection; cells that cannot
-// render offer a prompt for creating the sheet wrapper file.
 const PROVIDER_ID = "src/ds/ThemeProbe#ProbeThemeProvider";
 const PROBE_ID = "src/ds/ThemeProbe#ThemeProbe";
 const LIBRARY_FILE = fileURLToPath(new URL("../.nudge/library.json", import.meta.url));
@@ -35,7 +33,6 @@ test("a detected provider waits in the Hidden folder until the user restores it,
   await expect.poll(async () => (await (await page.request.get("/__nudge_ui__/library")).json()).shown).toEqual([PROVIDER_ID]);
 
   await openLibrary(page);
-  // Listed without opening the hidden group: the restored call came back from the project file.
   await expect(item(page, PROVIDER_ID)).toBeVisible();
 });
 

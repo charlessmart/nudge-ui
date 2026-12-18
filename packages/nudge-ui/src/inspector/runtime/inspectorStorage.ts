@@ -2,7 +2,6 @@ export interface InspectorStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
-  /** Reloads an asynchronous backend under the lease, before controller hydration. */
   refresh?(): Promise<void>;
 }
 
@@ -17,7 +16,6 @@ export function inspectorStorage(): InspectorStorage | null {
   return typeof localStorage === "undefined" ? null : localStorage;
 }
 
-/** Keeps an asynchronous backend behind the synchronous interface callers expect. */
 export function createMirroredStorage(
   initial: Readonly<Record<string, string>>,
   persist: (key: string, value: string | null) => void,

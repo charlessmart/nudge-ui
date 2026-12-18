@@ -1,4 +1,3 @@
-/** Placement for the "Open in new frame" action that appears over a hovered link. */
 
 export interface LinkPopoverRect {
   readonly left: number;
@@ -26,19 +25,12 @@ export interface LinkPopoverPosition {
   readonly top: number;
 }
 
-/** Fallback size until the mounted action reports its real box. */
 export const LINK_POPOVER_WIDTH = 160;
 export const LINK_POPOVER_HEIGHT = 28;
 export const LINK_POPOVER_MARGIN = 8;
-/** Offsets used only when the frame reports a pointer but no link rect. */
 const POINTER_LEFT_OFFSET = 14;
 const POINTER_TOP_OFFSET = 18;
 
-/**
- * Centers the action flush above its link, leaving no gap where the pointer could hover something
- * else on its way across, and keeps it inside the board. The action drops below the link when the
- * top edge is close, and falls back to the pointer when the frame reports no link rect.
- */
 export function placeLinkPopover(
   anchor: LinkPopoverAnchor | null,
   size: LinkPopoverSize,

@@ -21,7 +21,6 @@ function isInline(element: Element): boolean {
   return display === "inline" || display === "";
 }
 
-/** Text, or text run through inline elements (`<em>`, `<span>`, `<br>`), with nothing laid out as a box. */
 function isTextLeaf(element: Element): boolean {
   if ((element.textContent ?? "").trim() === "") return false;
   return [...element.children].every((child) => isInline(child) && isTextLeafOrEmpty(child));
@@ -31,7 +30,6 @@ function isTextLeafOrEmpty(element: Element): boolean {
   return element.children.length === 0 || isTextLeaf(element);
 }
 
-/** What a layer is, for its icon: its layout when it lays out children, else what it shows. */
 export function layerKind(element: Element): LayerKind {
   const tag = element.localName;
   if (tag === "svg") return "vector";

@@ -31,7 +31,6 @@ import {
   type TokenChangeRecord,
 } from "./types.ts";
 
-/** The token fields that are safe to retain in a durable change record. */
 export interface SerializableTokenRef {
   name: string;
   value: string;

@@ -36,7 +36,6 @@ test.describe("Add page", () => {
   test("places a page added with the CLI while the editor is open", async ({ page, request }) => {
     await openEditor(page, "/playground?nudge-ui=editor");
     await showCanvas(page);
-    // The first listing of a new session counts what is already there as seen; a page added after it is new.
     await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((key) => {
       if (!/^nudge-ui:.+:v\d+$/.test(key)) return false;
       return Array.isArray(JSON.parse(localStorage.getItem(key) ?? "{}").knownArtifactIds);
@@ -63,7 +62,6 @@ test.describe("Add page", () => {
 
   test("lists a saved iteration and adds it at its captured size", async ({ page, request }) => {
     const id = crypto.randomUUID();
-    // Saved before this browser's first session, so it is already there rather than new, and waits in Add page.
     const created = await request.post("/__nudge_ui__/artifacts", {
       data: {
         id,

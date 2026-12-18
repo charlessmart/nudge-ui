@@ -34,7 +34,6 @@ export interface TooltipProps {
   closeDelay?: number;
   disableFocus?: boolean;
   disabled?: boolean;
-  /** Keeps the tooltip from opening while leaving the trigger's tree as it is; `disabled` instead renders the child alone, which remounts it when toggled. */
   inactive?: boolean;
   stableTrigger?: boolean;
   triggerClassName?: string;
@@ -44,19 +43,16 @@ export interface TooltipProps {
 }
 
 function isDisabledTrigger(element: ReactElement): boolean {
-  // SAFETY: Inspector triggers are host elements with optional disabled props.
   return Boolean((element.props as { disabled?: boolean }).disabled);
 }
 
 function defaultTooltipContent(element: ReactElement): ReactNode {
-  // SAFETY: Inspector triggers carry label or aria-label for tooltip text.
   const props = element.props as { label?: ReactNode; "aria-label"?: ReactNode };
   return props.label ?? props["aria-label"] ?? null;
 }
 
 function preventFocusOpening(event: FocusEvent<HTMLElement>): void {
   if (!("preventBaseUIHandler" in event)) return;
-  // SAFETY: The `in` guard proves preventBaseUIHandler exists on this Base UI focus event.
   const preventBaseUIHandler = (event as { preventBaseUIHandler?: unknown }).preventBaseUIHandler;
   if (typeof preventBaseUIHandler === "function") preventBaseUIHandler();
 }

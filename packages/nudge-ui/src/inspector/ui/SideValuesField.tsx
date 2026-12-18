@@ -33,14 +33,12 @@ export interface SideValuesFieldProps {
   pairedControls?: readonly SideValuePairSlot[];
   defaultExpanded?: boolean;
   showLabel?: boolean;
-  /** Shown at the end of the label row once the field has values, such as a button that removes them. */
   headerAction?: ReactNode;
   resetKey?: unknown;
   "data-test"?: string;
   "data-property"?: string;
 }
 
-/** Owns presentation and expand state; callers own the controls rendered in each slot. */
 export function SideValuesField({
   label,
   sides,
@@ -64,7 +62,6 @@ export function SideValuesField({
   const displayLabel = showLabel ? (typeof label === "string" ? labelText : label) : null;
 
   useEffect(() => {
-    // defaultExpanded describes the newly selected element, so reseed when resetKey changes.
     setUncontrolledExpanded(defaultExpanded);
     previousResetKey.current = resetKey;
   }, [resetKey]);

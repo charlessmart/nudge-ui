@@ -8,7 +8,6 @@ import { getPendingRules as pendingRulesForSheetText } from "../drafts/store.ts"
 import { resetRenderedInstanceState } from "../projection/renderedInstance.ts";
 import { getEditScope, unlinkElement } from "../selection/editScope.ts";
 
-/** The CSS the active draft previews in a frame. */
 function getManagedSheetText(): string {
   return rulesToCssText(pendingRulesForSheetText());
 }

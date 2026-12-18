@@ -1,9 +1,7 @@
 import type { ReactElement } from "react";
 
-/** A capital A: cap height at y 5.86, baseline at y 18.16. */
 const CAPITAL_A = "M7.79346 18.1577C7.01318 18.1577 6.52344 17.7012 6.52344 16.979C6.52344 16.7715 6.58154 16.4893 6.68945 16.1821L9.95996 7.27539C10.3086 6.3042 10.8979 5.85596 11.8442 5.85596C12.8237 5.85596 13.4048 6.2876 13.7617 7.26709L17.0488 16.1821C17.165 16.5059 17.2065 16.73 17.2065 16.979C17.2065 17.668 16.6836 18.1577 15.9531 18.1577C15.2476 18.1577 14.874 17.834 14.6499 17.0537L14.019 15.1611H9.69434L9.06348 17.0288C8.83105 17.8257 8.45752 18.1577 7.79346 18.1577ZM10.2422 13.2188H13.438L11.8525 8.31299H11.7944L10.2422 13.2188Z";
 
-/** Line height: a letter between two rules, on the icon grid with the shared stroke width; the colour follows the field's leading style. */
 export function IconLineHeight(): ReactElement {
   return (
     <svg
@@ -27,7 +25,6 @@ export function IconLineHeight(): ReactElement {
   );
 }
 
-/** Letter spacing: a letter between two uprights, drawn like the line height icon. */
 export function IconLetterSpacing(): ReactElement {
   return (
     <svg
@@ -51,7 +48,6 @@ export function IconLetterSpacing(): ReactElement {
   );
 }
 
-/** Regular style: an upright I with the same serifs as Tabler's italic I, so the two read as a pair. */
 export function IconUpright(): ReactElement {
   return (
     <svg
@@ -71,7 +67,6 @@ export function IconUpright(): ReactElement {
 }
 
 function TextBoxIcon({ trimmed }: { trimmed: boolean }): ReactElement {
-  // Untrimmed, the box keeps the line's space above and below the letter; trimmed, its edges meet the cap height and baseline.
   const [top, bottom] = trimmed ? [4.25, 19.75] : [2, 22];
   return (
     <svg
@@ -95,12 +90,10 @@ function TextBoxIcon({ trimmed }: { trimmed: boolean }): ReactElement {
   );
 }
 
-/** Vertical trim off: the line box keeps its space above and below the text. */
 export function IconTextBoxNormal(): ReactElement {
   return <TextBoxIcon trimmed={false} />;
 }
 
-/** Vertical trim on: the box edges sit on the cap height and the baseline. */
 export function IconTextBoxTrim(): ReactElement {
   return <TextBoxIcon trimmed />;
 }

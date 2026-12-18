@@ -14,7 +14,6 @@ export type * from "./dialect.ts";
 export * from "./tailwind.ts";
 export * from "./vanillaExtract.ts";
 
-/** In priority order: a project's dialects are always listed in this order. */
 export const STYLING_DIALECTS: readonly StylingDialect[] = [
   vanillaExtractDialect,
   tailwindV3Dialect,
@@ -35,7 +34,6 @@ export function detectStylesheetDialects(css: string): DialectName[] {
   return STYLING_DIALECTS.filter((dialect) => dialect.detectStylesheet?.(css) === true).map((dialect) => dialect.name);
 }
 
-/** Dialects proven by token adapters or by detection, in priority order. */
 export function dialectsInUse(
   tokens: readonly { readonly adapter?: string | undefined }[],
   detected: Iterable<DialectName> = [],
@@ -50,7 +48,6 @@ export function stylingSystemLabel(dialects: readonly DialectName[]): string {
   return labels.length > 0 ? labels.join(" and ") : PLAIN_CSS_LABEL;
 }
 
-/** True when any dialect claims the custom property as generated plumbing. */
 export function isDialectInternalProperty(name: string): boolean {
   return STYLING_DIALECTS.some((dialect) => dialect.isInternalProperty?.(name) === true);
 }
@@ -62,7 +59,6 @@ export interface TailwindV3Evidence {
 
 export interface InlineThemeContractEvidence {
   readonly contract: unknown;
-  /** Only when the host observed the emitted CSS. */
   readonly cssValues?: Readonly<Record<string, string>>;
   readonly source?: string;
 }
@@ -79,7 +75,6 @@ export interface PublishedThemeContractEvidence {
 
 export interface DialectEvidence {
   readonly tailwindV3?: TailwindV3Evidence;
-  /** An authored stylesheet uses v3 directives; proves the dialect, not its tokens. */
   readonly tailwindV3Css?: boolean;
   readonly tailwindV4Css?: boolean;
   readonly inlineThemeContract?: InlineThemeContractEvidence;
@@ -94,7 +89,6 @@ export interface DialectObservation {
 }
 
 export interface DialectInterpretation {
-  /** Apply to the token inventory in this order. */
   readonly contributions: readonly TokenContribution[];
   readonly observed: readonly DialectObservation[];
 }
@@ -124,7 +118,6 @@ export function interpretDialects(evidence: DialectEvidence = {}): DialectInterp
   observed.push({
     dialect: "tailwind-v4",
     evidence: tailwindV4 ? "css" : "none",
-    // v4 tokens are already in the parsed CSS; this dialect only relabels them.
     tokenCount: 0,
   });
 
@@ -139,7 +132,6 @@ export function interpretDialects(evidence: DialectEvidence = {}): DialectInterp
   return { contributions, observed };
 }
 
-/** The dialects an interpretation proved, in priority order. */
 export function observedDialects(interpretation: DialectInterpretation): DialectName[] {
   return dialectsInUse([], interpretation.observed.filter((entry) => entry.evidence !== "none").map((entry) => entry.dialect));
 }

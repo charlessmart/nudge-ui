@@ -157,7 +157,6 @@ test("dev: clicking a navigable same-origin anchor navigates the same editing su
   const board = page.locator('[data-test="canvas-board"]');
   await expect(board.locator(".canvas-card")).toHaveCount(1);
 
-  // The conformance anchor carries `data-cid="App"`; its click must reach the navigation listener, not element selection.
   await page.frameLocator(".canvas-card__iframe").first()
     .locator('a[href="/conformance"]')
     .click();
@@ -200,10 +199,8 @@ test("dev: clicking a tracked element inside a sibling card whose URL differs fr
   await heading.click();
   await page.waitForTimeout(400);
 
-  // Regression: the parent must remain in canvas mode on the original URL.
   expect(page.url()).toBe(parentUrlBefore);
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible();
 
-  // The outline is the selection contract for a plain element; the Inspector badge appears only for groups, states, or edit scopes.
   await expect(page.locator('[data-test="canvas-selected-outline"]')).toBeVisible({ timeout: 5000 });
 });

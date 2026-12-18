@@ -128,20 +128,12 @@ const WORKSPACE_STYLES = [
   headingRule(".flow-board__title", "var(--canvas-toolbar-scale, 1)"),
 ].join("\n");
 const PRESENTATION_TRANSITION_MS = 200;
-/** The zoom Focus opens the Canvas at when zooming out of it. */
 const FOCUS_EXIT_ZOOM = 0.9;
 const CAMERA_STEP_ANIMATION: KeyframeAnimationOptions = { duration: 200, easing: "ease-out" };
-/** How long after the last wheel event the board leaves its composited layer and repaints at the final scale. */
 const WHEEL_SETTLE_MS = 150;
-/** An in-out curve: the card morphs on screen rather than entering or leaving. */
 const PRESENTATION_TRANSITION_EASING = "ease-in-out";
-/** Leaves the open panel's reserved space uncovered; see the placement variables in `InspectorShell.css`. */
 const PANEL_RESERVED_INSET = { left: "var(--panel-reserve-start)", right: "var(--panel-reserve-end)" } as const;
 
-/**
- * The frame Focus shows, at the width it shows it: a frame Focus narrowed to the board keeps that width on the Canvas.
- * Call inside a canvas batch.
- */
 function focusFrameLeavingForCanvas(board: HTMLElement): { card: CanvasCardData; width: number } | null {
   const cards = getCanvasCards();
   const activeId = getSelectedCardId() ?? getFocusedCardId();
@@ -168,12 +160,10 @@ function snapshotRect(rect: DOMRect): RectSnapshot {
   };
 }
 
-/** A link under the pointer inside one canvas frame, in renderer viewport coordinates. */
 interface LinkPreviewState {
   readonly frame: FrameConnection;
   readonly url: string;
   readonly rect: RectSnapshot;
-  /** Where the pointer entered the link, in renderer viewport coordinates. */
   readonly point: { readonly x: number; readonly y: number } | null;
 }
 
@@ -196,7 +186,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   const sketchEnabled = isNudgeUiDev()
     && (runtimeConfig.demo !== true || isNudgeUiFeatureEnabled(runtimeConfig.features, "sketch"));
   const canvasIterationsEnabled = isNudgeUiFeatureEnabled(runtimeConfig.features, "canvasIterations");
-  // Frames an agent writes to `.nudge/artifacts` appear on their own; the extension's page surface has no board for them.
   useArtifactArrivals(!pageSurface && runtimeConfig.demo !== true);
   useSyncExternalStore(subscribeFrameRegistry, getFrameRegistryVersion);
   const sketchAvailable = sketchEnabled && getActiveCanvasFrame() !== null;
@@ -211,14 +200,12 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   const cameraAtPanStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const framePanContextRef = useRef<FrameViewport | null>(null);
   const spaceHeldRef = useRef(false);
-  // Mirrored into state so the desired renderer state can carry it; the ref stays for synchronous event handlers.
   const [spaceHeld, setSpaceHeld] = useState(false);
   const updateSpaceHeld = useCallback((held: boolean): void => {
     spaceHeldRef.current = held;
     setSpaceHeld(held);
   }, []);
   const fitAllScheduledRef = useRef(false);
-  // Track the consumed primaryUrl prop separately from navigation inside a frame.
   const activatedPrimaryUrlRef = useRef<string | null>(null);
   const [boardMeasured, setBoardMeasured] = useState(false);
   const demoSeededRef = useRef(false);
@@ -226,8 +213,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   const presentationAnimationRef = useRef<Animation | null>(null);
 
   const [boardCursorClass, setBoardCursorClass] = useState("");
-  // The demo opened from its call to action starts on Select, ready to pick an element; a refresh leaves the panel collapsed,
-  // so the visitor starts out using the app normally.
   const [selectedTool, setInteractionTool] = useState<CanvasInteractionTool>(runtimeConfig.demo === true && !inspectorOpen ? "select" : "design");
   const temporaryAppInteraction = useTemporaryAppInteraction();
   const layoutTransitioning = useCanvasLayoutTransitioning();
@@ -342,7 +327,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     if (linkPreviewTimerRef.current !== null) window.clearTimeout(linkPreviewTimerRef.current);
   }, []);
 
-  // Measure the real popover before paint so the centering never assumes a guess.
   useLayoutEffect(() => {
     const popover = linkPopoverRef.current;
     if (!popover) {
@@ -370,7 +354,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     if (!board || !card || !cardElement || typeof cardElement.animate !== "function" || camera.zoom <= 0) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
 
-    // The previous layout is gone, so derive it: focus centres the frame at the top of the board, canvas places it through the camera.
     const boardRect = snapshotRect(board.getBoundingClientRect());
     const focusWidth = Math.min(card.width, boardRect.width);
     const focusRect: RectSnapshot = {
@@ -390,7 +373,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     const newRect = snapshotRect(cardElement.getBoundingClientRect());
     if (newRect.width <= 0 || newRect.height <= 0) return;
 
-    // One uniform scale anchored at the top edge, so the page zooms rather than stretching to the other height.
     const localTranslateX = (oldRect.left - newRect.left) / localScale;
     const localTranslateY = (oldRect.top - newRect.top) / localScale;
     const scale = oldRect.width / newRect.width;
@@ -412,7 +394,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     }).catch(() => undefined);
   }, [camera, cards, presentation, presentationCardId, presentationTransitioning]);
 
-  // A Focus frame snapped to the board's sides stays snapped as the board resizes, such as when the inspector hides.
   useEffect(() => {
     const board = boardRef.current;
     if (presentation !== "focus" || !presentationCardId || !board || typeof ResizeObserver !== "function") return;
@@ -422,7 +403,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       const width = card ? followFocusBoardWidth(card.width, previousBoardWidth, boardWidth) : null;
       if (card && width !== null) resizeCard(card.id, width, card.height);
     };
-    // The frame may have been sized before the board settled (activation runs in a layout effect, this after paint).
     follow(boardWidth);
     const observer = new ResizeObserver(() => {
       const previousBoardWidth = boardWidth;
@@ -437,7 +417,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     const board = boardRef.current;
     if (!primaryUrl || !board) return;
     if (activatedPrimaryUrlRef.current === primaryUrl && cards.length > 0) return;
-    // An unmeasured board would size the first frame to its minimum, so wait for the first layout.
     if (board.clientWidth === 0 && typeof ResizeObserver === "function") {
       const observer = new ResizeObserver(() => {
         if (board.clientWidth === 0) return;
@@ -448,22 +427,18 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       return () => observer.disconnect();
     }
     activatedPrimaryUrlRef.current = primaryUrl;
-    // The page is its own only card, so a restored zoomed-out board never applies.
     if (pageSurface && presentation !== "focus") setCanvasPresentation("focus");
     const viewport = {
       width: board.clientWidth,
       height: board.clientHeight,
     };
     const inFocus = pageSurface || presentation === "focus";
-    // The address follows the focused frame, so a refresh on a seeded demo page restores that page's address. The demo's
-    // own frame is still the site root, and the seeded frame keeps its place and takes focus.
     const seedingDemo = runtimeConfig.demo === true && !demoSeededRef.current;
     const restoredDemoPage = seedingDemo
       && (runtimeConfig.demoPages ?? []).some((route) => new URL(route, primaryUrl).href === primaryUrl);
     const primaryCard = activateIframeWorkspace(restoredDemoPage ? new URL("/", primaryUrl).href : primaryUrl, viewport, {
       replaceActiveCard: inFocus && runtimeConfig.demo !== true,
       preserveIterationFocus: true,
-      // Demos keep their seeded cards (above), but Focus still opens the visitor's frame across the whole board.
       fillBoardWidth: inFocus,
     });
     if (primaryCard && cards.length === 0 && runtimeConfig.demo !== true) {
@@ -484,7 +459,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       for (const [index, route] of demoPages.entries()) {
         const url: URL = new URL(route, primaryUrl);
         if (url.origin !== window.location.origin) continue;
-        // Seeded frames are the demo's starting state, not an edit the visitor can undo.
         const card = activateIframeWorkspace(url.href, viewport, { undoable: false });
         if (!card) continue;
         resizeCard(card.id, demoCardWidth, 900);
@@ -501,7 +475,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       if (orderedDemoCards) {
         resizeCard(primaryCard.id, demoCardWidth, primaryCard.height);
         let layoutX = 0;
-        // Read each card's final width so restored or resized cards cannot overlap.
         const orderedCardIds = new Set([...seededCards.map((card) => card.id), primaryCard.id]);
         for (const cardId of orderedCardIds) {
           const card = getCanvasCards().find((candidate) => candidate.id === cardId);
@@ -525,8 +498,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     mirrorEditorAddress(contentSourceUrl(activeCard.content));
   }, [cards, focusedCardId, primaryUrl, selectedCardId]);
 
-  // One object describing what every renderer should currently show. Sending it whole means a frame that just loaded
-  // cannot miss a piece, and a state change cannot forget to re-send one.
   const commentCursor = interactionTool === "comment" ? createCommentCursor(boardRef.current) : null;
   const desiredRendererState = useMemo(
     () => rendererDesiredState({
@@ -551,17 +522,13 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   }, [desiredRendererState]);
 
   useEffect(() => {
-    // Leaving Explode view starts from the page as it was; renderers still holding a subtree apart report again.
     if (!activeDebugView.xray) clearFramesExploded();
   }, [activeDebugView.xray]);
 
-  // While wheel events keep arriving the board stays one composited layer, so pan and zoom ticks scale its existing
-  // raster instead of repainting every frame; once the wheel settles it repaints crisply at the final scale. Frames
-  // also ignore the pointer until then, so a pan keeps panning when one slides under it.
+  // Keep the board composited while wheeling, then repaint crisply once settled; frames ignore the pointer until then.
   const markWheelGesture = useCallback(() => {
     const content = boardContentRef.current;
     if (!content) return;
-    // The wheel takes over from an eased zoom step.
     cameraStepAnimationRef.current?.cancel();
     content.dataset.wheeling = "true";
     if (wheelSettleTimerRef.current !== null) window.clearTimeout(wheelSettleTimerRef.current);
@@ -587,10 +554,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     ));
   }, [markWheelGesture]);
 
-  /**
-   * A Cmd/Ctrl-wheel in Focus carries straight on as a Canvas zoom. The Canvas opens at 100% with the frame exactly where
-   * Focus shows it, so the wheel scales the board from there instead of the presentation morph playing over the gesture.
-   */
   const wheelZoomFromFocus = useCallback((point: { x: number; y: number }, deltaY: number) => {
     const board = boardRef.current;
     if (!board || sketchActive) return;
@@ -693,8 +656,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     stopPanMode();
   }, [selectedTool, sketchActive, sketchEnabled, stopPanMode]);
 
-  // O and X switch their view while the Inspection tool is up, and bring it up with that view on when it is not. D, like
-  // the toolbar button, toggles the tool.
   const handleToolShortcut = useCallback((code: string, nextTool: CanvasInteractionTool) => {
     const view = inspectionViewForCode(code);
     if (view) {
@@ -708,8 +669,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
 
   useEffect(() => () => setCommentToolActive(false), []);
 
-  // Putting the Inspection tool away switches Explode off, since it pulls the page apart on click, and puts the speed back
-  // to full with animations running, so the panel opens again from a clean start.
   useEffect(() => {
     if (selectedTool === "debug") return;
     setExplodeView(false);
@@ -717,7 +676,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     setAnimationsPaused(false);
   }, [selectedTool]);
 
-  // Showing the hidden panel means the user wants to inspect, so "Use app normally" gives way to Select.
   const wasInspectorOpenRef = useRef(inspectorOpen);
   useEffect(() => {
     const opened = inspectorOpen && !wasInspectorOpenRef.current;
@@ -725,7 +683,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     if (opened && selectedTool === "select") setInteractionTool("design");
   }, [inspectorOpen, selectedTool]);
 
-  // Key handlers read this to decide whether the page keeps the keys the inspector acts on.
   useEffect(() => {
     setAppToolActive(selectedTool === "select");
     return () => setAppToolActive(false);
@@ -738,7 +695,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      // Shift+A adds flex, so only A on its own lets the app take the pointer.
       if (event.code === APP_INTERACTION_KEY && !event.shiftKey && !event.repeat && !isEditableEvent(event)) setTemporaryAppInteraction(true);
     };
     const onKeyUp = (event: KeyboardEvent) => {
@@ -766,14 +722,10 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
       if (isEditableEvent(event)) return;
-      // Not consumed: Escape still deselects after the debug tools are put away.
       if (event.key === "Escape") leaveViewTool();
       const nextTool = canvasToolForEvent(event);
       if (!nextTool || (nextTool === "sketch" && !sketchAvailable)) return;
-      // While sketching, P belongs to the sketch bar (it picks the pen). Starting the sketch again would also abort a
-      // copy that is still being captured.
       if (nextTool === "sketch" && sketchActive) return;
-      // Likewise O: it picks the circle while sketching, rather than switching on the Inspection outlines.
       if (sketchActive && inspectionViewForCode(event.code) === "outlines") return;
       claimShortcutKey(event);
       handleToolShortcut(event.code, nextTool);
@@ -783,7 +735,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [handleToolShortcut, leaveViewTool, sketchActive, sketchAvailable]);
 
-  /** Commits the camera at once and eases the board there, so the store always holds where the camera is heading. */
   const easeBoardCamera = useCallback((next: CanvasCamera) => {
     const content = boardContentRef.current;
     const from = content ? getComputedStyle(content).transform : "none";
@@ -806,9 +757,7 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
         const focused = board ? focusFrameLeavingForCanvas(board) : null;
         if (board && focused) {
           const { card, width } = focused;
-          // Focus shows the frame at its own size, so zooming either way leaves it for the next Canvas level.
           const zoom = direction < 0 ? FOCUS_EXIT_ZOOM : adjacentCanvasZoomLevel(1, 1) ?? 1;
-          // Scale the focus layout about the board centre, so the frame's top edge eases rather than jumping.
           setBoardCamera({
             x: board.clientWidth / 2 - (card.x + width / 2) * zoom,
             y: (board.clientHeight / 2) * (1 - zoom) - card.y * zoom,
@@ -830,7 +779,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     function onKeyDown(event: KeyboardEvent): void {
       const direction = canvasZoomStepForEvent(event);
       if (direction === null) return;
-      // The Canvas zoom replaces the browser's, even from the inspector's own fields.
       event.preventDefault();
       event.stopPropagation();
       handleZoomStep(direction);
@@ -893,7 +841,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     const stopChanges = subscribeActiveDraftChanges(() => {
       projectToAllReadyCards();
     });
-    // Component-sheet edits also preview in every live app frame, even when another draft is active.
     let componentsRevision = getDraftChanges(COMPONENTS_DRAFT_ID).revision;
     const stopComponents = subscribeDrafts(() => {
       const next = getDraftChanges(COMPONENTS_DRAFT_ID).revision;
@@ -946,7 +893,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
         return;
       }
       if (isDebugViewPhaseMessage(msg, identity)) {
-        // Only a renderer in Explode view can report this, and only that view hides the controller's chrome.
         setFrameExploded(frame.cardId, msg.exploded && activeDebugViewRef.current.xray);
         return;
       }
@@ -961,7 +907,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       };
       if (isProjectionAppliedMessage(msg, identity)) {
         recordCanvasProjectionApplied(frame.cardId, msg.revision);
-        // Peek shows the page without inspector changes; skip conflict verification.
         if (isOriginalPreviewActive()) return;
         const frameDocument = frame.document();
         const plan = getCanonicalFrameProjection(frame.cardId, msg.revision);
@@ -1001,7 +946,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       }
       if (msg.type === "frame-ready") {
         syncActiveFrameUrl(msg.url, false);
-        // A reloaded document is whole again, whatever the document it replaced was showing.
         setFrameExploded(frame.cardId, false);
         sendRendererState(frame, desiredRendererStateRef.current);
       }
@@ -1028,7 +972,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
         else zoomAtPointer(point, msg.deltaY);
         return;
       }
-      // The pan moves the frame, so every pan point maps through the viewport captured at pan start.
       const pointInBoard = (point: { x: number; y: number }) => {
         const context = framePanContextRef.current;
         return context ? toViewportPoint(context, point) : null;
@@ -1082,7 +1025,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {
       if (presentation !== "canvas" || sketchActive) return;
-      // Normal mode leaves Delete to the app; Space still pans the board.
       if (!appInteractive && (e.key === "Delete" || e.key === "Backspace") && !isEditableEvent(e)) {
         if (e.defaultPrevented || getSelectedElements().length > 0 || getCanvasCards().length < 2) return;
         const selectedCardId = getSelectedCardId();
@@ -1154,7 +1096,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     window.addEventListener("pointerup", onUp);
   }, [endPanning, movePanning, presentation, sketchActive, startPanning]);
 
-  // Focus scrolls the page natively; only a Cmd/Ctrl-wheel takes it out to the Canvas, as it zooms the Canvas anywhere.
   useEffect(() => {
     if (presentation !== "focus" || pageSurface) return;
     function handleFocusWheel(e: WheelEvent): void {
@@ -1175,9 +1116,7 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       const board = boardRef.current;
       const path = e.composedPath();
       if (sketchActive && path.some((node) => node instanceof Element && node.closest(".panel"))) return;
-      // Comment pins overlay the board without being its DOM descendants.
       const overCommentPin = path.some((node) => node instanceof Element && node.matches(".comment-pin"));
-      // The sketch surface covers the board, and frame documents keep their own scrolling in normal mode.
       const overBoard = sketchActive || (board !== null && path.includes(board)) || overCommentPin;
       if (!zoom && (!board || !overBoard)) return;
       e.preventDefault();
@@ -1193,8 +1132,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     return () => window.removeEventListener("wheel", handleGlobalWheel, { capture: true });
   }, [presentation, sketchActive, panCanvasByWheel, zoomAtPointer]);
 
-  // Swipes that start over the toolbar or panels never reach the wheel handler, and the browser
-  // latches a gesture to where it began, so only the root can stop them navigating back.
   useEffect(() => {
     if (presentation !== "canvas") return;
     const rootStyle = document.documentElement.style;
@@ -1207,7 +1144,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     };
   }, [presentation]);
 
-  // Every page card would share the one page renderer, so extra restored cards stay unmounted.
   const renderCard = (card: CanvasCardData) => pageSurface ? (
     card.id === presentationCardId ? <PageCard key={card.id} card={card} documentOwner={inspectorSession} /> : null
   ) : (
@@ -1270,7 +1206,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
             style={{
               transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`,
               transformOrigin: "0 0",
-              // Focus shows the frame at its own size, whatever zoom the canvas camera holds.
               ...getCanvasChromeScaleVariables(presentation === "focus" ? 1 : camera.zoom),
             } as CSSProperties}
             data-test="canvas-board-content"
@@ -1302,7 +1237,6 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
         data-test="canvas-toolbar-portal"
         style={inspectorOpen ? PANEL_RESERVED_INSET : undefined}
       >
-        {/* Shares the toolbar's layer, above the page overlays, rather than the board's. */}
         {!sketchActive && inspectionBarActive ? <InspectionBar /> : null}
         <CanvasToolbar
           tool={interactionTool}

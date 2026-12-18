@@ -197,16 +197,11 @@ function RevertButton({
   );
 }
 
-/** "No changes", "1 change", "3 changes". */
 export function changesLabel(total: number): string {
   if (total === 0) return "No changes";
   return `${total} ${total === 1 ? "change" : "changes"}`;
 }
 
-/**
- * The count of pending changes beside the copy button; it opens a list of them, each with its own revert. The list
- * spans the whole prompt row it sits in.
- */
 export function ChangesMenu(): ReactElement {
   const changes = useChanges();
   const structuralChanges = useSyncExternalStore(
@@ -214,7 +209,6 @@ export function ChangesMenu(): ReactElement {
     getStructuralChanges,
     getStructuralChanges,
   );
-  // Diagnostics update independently of structural state, so they need their own subscriptions.
   useSyncExternalStore(
     subscribeStructuralDiagnostics,
     getStructuralDiagnosticRevision,
@@ -236,7 +230,6 @@ export function ChangesMenu(): ReactElement {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  // Reverting the last change leaves nothing to list.
   useEffect(() => {
     if (total === 0) setOpen(false);
   }, [total]);
@@ -252,7 +245,6 @@ export function ChangesMenu(): ReactElement {
         <span className="changes-menu__label" data-test="changes-count">{changesLabel(total)}</span>
         <IconChevronDown size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />
       </BasePopover.Trigger>
-      {/* Kept mounted while closed, so the list (and what tests read of it) is there whenever there are changes. */}
       {total > 0 ? <BasePopover.Portal container={portalContainer()} keepMounted>
         <BasePopover.Positioner
           className="inspector-popover__positioner"

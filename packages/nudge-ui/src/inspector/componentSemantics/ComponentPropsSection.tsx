@@ -48,7 +48,6 @@ export function useComponentProps(selected: SelectedElement | null): ComponentPr
   const changes = useChanges();
   const target = selected ? editableComponentTargets(selected.componentTargets)[0] : undefined;
   if (!target) return null;
-  // Text props are owned by the scoped inline editor, not this panel.
   const visibleProps = target.contract.props.filter((prop) =>
     prop.control !== "text" && pendingValue(target, prop, changes) !== undefined);
   return visibleProps.length === 0 ? null : { target, visibleProps, changes };
@@ -110,8 +109,10 @@ export function ComponentPropsSection({ selected }: { selected: SelectedElement 
   );
 }
 
-/** Opens the component's sheet; it closes the selection section, so it sits at the section's foot. */
-export function ComponentSheetAction({ selected }: { selected: SelectedElement }): ReactElement | null {
+export function ComponentSheetAction({ selected, onOpenSheet }: {
+  readonly selected: SelectedElement;
+  readonly onOpenSheet?: () => void;
+}): ReactElement | null {
   const view = useComponentProps(selected);
   const sheetsAvailable = useNudgeUiRuntimeConfig().componentSheet === true;
   const inSheet = selected.domElement.ownerDocument.querySelector("[data-nudge-ui-component-sheet]") !== null;
@@ -119,10 +120,14 @@ export function ComponentSheetAction({ selected }: { selected: SelectedElement }
   const { target } = view;
   return (
     <Button
-      variant="quiet"
+      variant="raised"
       className="component-props__open-sheet"
       data-test="component-props-open-sheet"
       onClick={() => {
+        if (onOpenSheet) {
+          onOpenSheet();
+          return;
+        }
         // The sheet activates the shared components draft, so an application element must not stay selected.
         setSelectedElement(null);
         openComponentSheet({ componentId: target.contract.componentId, name: target.contract.name });

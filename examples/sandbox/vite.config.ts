@@ -9,7 +9,6 @@ function nudgeUiSource(path: string): string {
   return fileURLToPath(new URL(`../../packages/nudge-ui/src/${path}`, import.meta.url));
 }
 
-/** Serves inspector source through Vite for sandbox HMR and React Refresh. */
 function liveSourcePlugin(): Plugin {
   return {
     name: "sandbox-live-source",

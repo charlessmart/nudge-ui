@@ -1,12 +1,4 @@
-// Captures the real Nudge editor, as an npm install shows it (page in the editor frame, panel docked on the right,
-// toolbar bottom centre), open on the jukebox browse page from nudge-examples, as one static HTML file. The landing
-// page plays it in an iframe under the hero, and public/live-demo/player.js animates it. Re-run this whenever the
-// panel changes.
-//
-// It builds the jukebox, serves the build with `nudge-ui serve` (the static HTML host), and opens the editor there.
-//
-// Usage: node landing/scripts/capture-live-demo.mjs [path to apps/jukebox] [--no-build]
-//   The jukebox defaults to ../nudge-examples/apps/jukebox next to this repo. Build nudge-ui first if its dist is stale.
+// Captures the Nudge editor as one static HTML file for the landing page; usage: node landing/scripts/capture-live-demo.mjs [path to apps/jukebox] [--no-build]
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -29,7 +21,6 @@ if (!args.includes("--no-build")) {
   if (build.status !== 0) throw new Error(`The jukebox build failed in ${jukebox}.`);
 }
 
-// Serve the build on a free port and read the address back from the server's first line.
 const server = spawn(process.execPath, [resolve(repoRoot, "packages/nudge-ui/bin/nudge-ui.mjs"), "serve", resolve(jukebox, "dist"), "--port", "0"], { stdio: ["ignore", "pipe", "inherit"] });
 const origin = await new Promise((done, fail) => {
   let output = "";
@@ -51,11 +42,9 @@ try {
   await app.locator(".album-grid img").first().waitFor();
   await page.waitForTimeout(1500);
 
-  // Make sure the select tool is on rather than "use app normally".
   const select = shadow.locator('[aria-label="Interaction tools"] button').first();
   if ((await select.getAttribute("aria-pressed")) !== "true") await select.click();
 
-  // Park the pointer on the empty middle of the panel header, so nothing on the page shows a hover overlay.
   const rest = async () => {
     await page.mouse.move(viewport.width - 180, 28);
     await page.waitForTimeout(500);
@@ -68,12 +57,10 @@ try {
   };
   const panelHtml = () => shadow.locator(".panel").evaluate((element) => element.outerHTML);
 
-  // The heading, for the text edit.
   await clickAt(await app.locator("h1").boundingBox(), 0.2, 0.5);
   await rest();
   const headingPanel = await panelHtml();
 
-  // A cover image (one level below its button), for the radius token, plus the open token menu.
   const cover = await app.locator(".album-cover").nth(1).boundingBox();
   await clickAt(cover, 0.5, 0.2);
   await clickAt(cover, 0.5, 0.2, ["Meta"]);
@@ -90,7 +77,6 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
 
-  // The "Browse" eyebrow above the heading, for the delete, and the empty panel Nudge shows once nothing is selected.
   await clickAt(await app.locator("main header p").first().boundingBox(), 0.3, 0.5);
   await rest();
   const eyebrowPanel = await panelHtml();
@@ -98,7 +84,6 @@ try {
   await rest();
   const emptyPanel = await panelHtml();
 
-  // The toolbar in pencil mode, with the sketch options bar above it, then back to the select tool.
   await shadow.locator('button[aria-label="Pencil"]').click();
   await page.waitForTimeout(600);
   await rest();
@@ -107,7 +92,6 @@ try {
   await shadow.locator('[aria-label="Interaction tools"] button').first().click();
   await page.waitForTimeout(400);
 
-  // The grid, selected from the gutter between the first two covers: the state the capture starts in.
   const tile = await app.locator(".album-tile").first().boundingBox();
   await page.mouse.click(tile.x + tile.width + 8, tile.y + tile.height * 0.4);
   await page.waitForTimeout(700);
@@ -115,7 +99,6 @@ try {
 
   const { html, files } = await page.evaluate(`(${snapshot})()`);
 
-  // Write each asset once, named by content, and point every token at it. Srcdoc frames share the page's base URL.
   rmSync(assetDir, { recursive: true, force: true });
   mkdirSync(assetDir, { recursive: true });
   let output = html;

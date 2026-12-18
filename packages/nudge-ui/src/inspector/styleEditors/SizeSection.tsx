@@ -37,7 +37,6 @@ const LIMIT_PRESETS = {
 
 type SizeField = "width" | "height" | SizeLimit;
 
-/** The icon at the start of each size field. */
 const SIZE_FIELD_ICONS = {
   width: <IconLetterW size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />,
   height: <IconLetterH size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />,
@@ -52,7 +51,6 @@ function settingLabel(setting: SizeLimit): string {
 }
 
 export interface SizeSectionProps {
-  /** The flex or grid item controls, offered with the height options and shown once an item property is set. */
   childPlacement?: { kind: "flex" | "grid"; controls: ReactNode } | null;
   domElement: HTMLElement;
   editTarget: EditTarget;
@@ -69,7 +67,6 @@ interface SizeOptionsMenuProps {
   onAdd: (setting: SizeLimit) => void;
 }
 
-/** The chevron inside a width or height field; each item reveals one more size field. */
 function SizeOptionsMenu({ label, dataTest, items, onAdd }: SizeOptionsMenuProps): ReactElement {
   const [open, setOpen] = useState(false);
   return (
@@ -99,7 +96,6 @@ function SizeOptionsMenu({ label, dataTest, items, onAdd }: SizeOptionsMenuProps
 export function SizeSection({ domElement: el, editTarget, selection, entries, tokenRows, onAfterEdit, childPlacement = null }: SizeSectionProps): ReactElement {
   const elements = selection?.domElements ?? [el];
   const aspectRatioSet = hasSizeOverride(el, "aspect-ratio");
-  // A setting shows when the element already has a value for it or when it was added, and stays while it is edited.
   const visibility = {
     "min-width": useFieldVisibility(elements, "min-width", hasSizeOverride(el, "min-width")),
     "max-width": useFieldVisibility(elements, "max-width", hasSizeOverride(el, "max-width")),
@@ -116,7 +112,6 @@ export function SizeSection({ domElement: el, editTarget, selection, entries, to
   // The browser may not report a ratio just written until it recalculates, so a click keeps its own state until the CSS it read changes.
   const [lockState, setLockState] = useState({ element: el, observed: aspectRatioSet, active: aspectRatioSet });
   if (lockState.element !== el || lockState.observed !== aspectRatioSet) {
-    // Follow the CSS again: the selection changed, or an edit or undo happened elsewhere.
     setLockState({ element: el, observed: aspectRatioSet, active: aspectRatioSet });
   }
   const locked = lockState.element === el && lockState.observed === aspectRatioSet ? lockState.active : aspectRatioSet;
@@ -138,7 +133,6 @@ export function SizeSection({ domElement: el, editTarget, selection, entries, to
     onAfterEdit?.();
   }
 
-  /** The limits stay in the menu, dimmed once shown. The child controls leave it instead. */
   function limitItems(limits: readonly SizeLimit[]): PopoverListboxItem[] {
     return limits.map((setting) => ({
       value: setting,
@@ -152,7 +146,6 @@ export function SizeSection({ domElement: el, editTarget, selection, entries, to
   const heightItems = limitItems(["min-height", "max-height"]);
 
   function removeLimit(property: SizeLimit): void {
-    // Only a value that is set needs writing; removing an untouched, just-added field changes nothing.
     if (hasSizeOverride(el, property) || edited.current.properties.has(property)) {
       setStyle(editTarget, property, SIZE_LIMIT_RESET_VALUES[property]);
       edited.current.properties.delete(property);
@@ -161,7 +154,6 @@ export function SizeSection({ domElement: el, editTarget, selection, entries, to
     visibility[property].hide();
   }
 
-  /** Locks the size to the element's own proportions, or gives the ratio back to the element's own sizing. */
   function toggleAspectRatioLock(): void {
     if (locked) {
       setStyle(editTarget, "aspect-ratio", "auto");

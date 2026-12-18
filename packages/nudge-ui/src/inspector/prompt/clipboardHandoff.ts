@@ -115,7 +115,6 @@ function matchingRecords(snapshot: ClipboardDraftHandoff) {
   };
 }
 
-/** Records in one draft that still equal its copied, unverified snapshot. */
 export function getClipboardHandoffRecords(draftId: string): { changes: ChangeRecord[]; structuralChanges: StructuralChange[] } {
   const snapshot = checkpoints.get(draftId);
   return snapshot ? matchingRecords(snapshot) : { changes: [], structuralChanges: [] };
@@ -173,7 +172,6 @@ export function startClipboardHandoffController(doc: Document = document): () =>
   };
   const schedule = () => {
     if (stopped || checking || !checkpoints.size || timer !== null) return;
-    // Let the change that triggered this settle, and keep the backoff interval.
     timer = setTimeout(run, Math.max(CHECK_DELAY_MS, lastCheckEndedAt + interval - Date.now()));
   };
   const returned = () => {

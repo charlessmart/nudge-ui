@@ -24,7 +24,6 @@ import {
 } from "./structuralProjection.ts";
 import { isDeletePreview, textWithoutDeletes } from "./deletePreview.ts";
 
-/** What the page shows once its hidden deletes are made. */
 const shownText = () => textWithoutDeletes(document.body);
 
 function add(text: string): HTMLElement {

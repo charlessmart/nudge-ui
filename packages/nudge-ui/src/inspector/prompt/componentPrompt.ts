@@ -10,7 +10,6 @@ import { stylingDialect } from "../../css/dialects/index.ts";
 import { EMPTY_SENTINEL, generatePrompt, type FrameworkHints } from "./generatePrompt.ts";
 import { PROMPT_INTRO } from "./promptDocument.ts";
 
-/** Everyday names for the properties people edit most; anything else keeps its CSS name. */
 const PROPERTY_NAMES = new Map<string, string>([
   ["background", "background"],
   ["background-color", "background"],
@@ -39,7 +38,6 @@ const STATE_LEADS = {
   disabled: "when disabled, ",
 } satisfies Record<NonNullable<ElementChangeRecord["state"]>, string>;
 
-/** Props that name a component's main look, so their value reads as the variant's name ("the primary variant"). */
 const VARIANT_NAME_PROPS = ["variant", "kind", "type", "appearance", "intent", "tone", "emphasis", "priority"];
 
 const KEEP_COMPONENT = "Change the component itself so every place it's used picks this up.";
@@ -49,7 +47,6 @@ interface ElementPart {
   file: string;
   line: number;
   tag: string | undefined;
-  /** Variant key → its scope and changes, in the order first edited. */
   variants: Map<string, { scope: VariantScope | undefined; changes: ElementChangeRecord[] }>;
 }
 
@@ -67,7 +64,6 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** "primary", "primary variant with size sm", or "variant with loading set". */
 function variantPhrase(scope: VariantScope): string {
   const names = Object.keys(scope.props).sort();
   const main = names.find((name) => VARIANT_NAME_PROPS.includes(name.toLowerCase()));
@@ -81,7 +77,6 @@ function variantPhrase(scope: VariantScope): string {
   return main ? `${String(scope.props[main])} variant${qualifier}` : `variant${qualifier}`;
 }
 
-/** The request itself, in lower case so it can follow a lead-in. */
 function changeClause(rec: ElementChangeRecord): string {
   const name = propertyName(rec.property);
   const state = STATE_LEADS[rec.state ?? "base"];
@@ -92,7 +87,6 @@ function changeClause(rec: ElementChangeRecord): string {
     return `${state}make the ${name} ${rec.rawValue} instead of the ${rec.oldToken.name} token`;
   }
   if (rec.newToken || rec.rawValue !== undefined) {
-    // Adapter token names are not always custom-property names, so emit the literal the stylesheet wrote.
     const after = rec.newToken ? tokenReference(rec.newToken) : rec.rawValue;
     const before = rec.oldRawValue !== undefined ? ` (currently ${rec.oldRawValue})` : "";
     return `${state}make the ${name} ${after}${before}`;
@@ -100,7 +94,6 @@ function changeClause(rec: ElementChangeRecord): string {
   return `${state}update the ${name} (no value was recorded)`;
 }
 
-/** How the edited value maps back onto the code, when the preview differs from what the source wrote. */
 function codeNotes(rec: ElementChangeRecord): string[] {
   const notes: string[] = [];
   if (rec.sourceProperty && rec.sourceProperty !== rec.property) {
@@ -123,7 +116,6 @@ function changeLines(rec: ElementChangeRecord): string[] {
   return [`- ${capitalize(changeClause(rec))}.`, ...codeNotes(rec).map((note) => `  ${note}`)];
 }
 
-/** Definition edits only: page-wide, per-instance and runtime-created edits keep the page prompt's wording. */
 function isDefinitionEdit(change: ChangeRecord): change is ElementChangeRecord {
   return isElementChange(change)
     && !change.instanceOverride
@@ -168,7 +160,6 @@ function elementLabel(component: ComponentEdit, element: ElementPart): string {
   return `the ${tag} on ${where}`;
 }
 
-/** One paragraph per element and variant; headings appear only when there is more than one thing to tell apart. */
 function componentBlocks(component: ComponentEdit): string[] {
   const elements = [...component.elements.values()];
   const anyScoped = elements.some((element) => [...element.variants.values()].some((variant) => variant.scope));
@@ -194,7 +185,6 @@ function singleChangeSentence(component: ComponentEdit, rec: ElementChangeRecord
   return `Please update the ${component.name} component in ${component.file}: ${variant}${changeClause(rec)}.`;
 }
 
-/** The page prompt's own wording for anything that is not a component-definition style edit. */
 function remainderBody(
   changes: ChangeRecord[],
   hints: FrameworkHints | undefined,
@@ -207,10 +197,6 @@ function remainderBody(
   return generated.startsWith(PROMPT_INTRO) ? generated.slice(PROMPT_INTRO.length).trim() || null : generated;
 }
 
-/**
- * Writes component-library edits the way a person would ask for them: name the component once,
- * then list what should change, by variant and state, without the page-finding details a definition does not need.
- */
 export function generateComponentPrompt(
   changes: readonly ChangeRecord[],
   hints?: FrameworkHints,

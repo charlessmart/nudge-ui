@@ -60,7 +60,6 @@ const reportsByCanvasCard = new Map<string, CanvasReports>();
 const diagnosticListeners = new Set<() => void>();
 let diagnosticRevision = 0;
 
-/** Text a delete preview hides is not counted: once the delete is made, the page no longer renders it. */
 function normalizedText(el: HTMLElement): string | null {
   return textWithoutDeletes(el).replace(/\s+/g, " ").trim().slice(0, 120) || null;
 }
@@ -82,7 +81,6 @@ export function captureRenderedInstance(el: HTMLElement): RenderedInstanceRef | 
   const sourceCandidates = candidates(el.ownerDocument, sourceSite);
   const occurrence = sourceCandidates.indexOf(el);
   if (!cid || occurrence < 0) return null;
-  // A wrapper's tags already name one element, and its copy changes as elements move in and out of it.
   if (isWrapperSource(src)) {
     return { sourceSite, locator: { kind: "evidence", occurrence: 0, props: null, text: null, ariaLabel: null } };
   }
@@ -103,7 +101,6 @@ export function captureRenderedInstance(el: HTMLElement): RenderedInstanceRef | 
   };
 }
 
-/** Occurrence documents captured placement, but structural previews can change it; evidence must identify exactly one current candidate. */
 export function resolveRenderedInstance(doc: Document, ref: RenderedInstanceRef): ResolutionResult {
   const sourceCandidates = candidates(doc, ref.sourceSite);
   if (isWrapperSource(ref.sourceSite.src)) {
@@ -122,19 +119,16 @@ export function resolveRenderedInstance(doc: Document, ref: RenderedInstanceRef)
     const scoped: HTMLElement[] = [];
     for (const element of matchingEvidence) {
       const invocations = inspectRootInvocations(element);
-      // Without readable ancestry, absence of the invocation proves nothing.
       if (invocations === null) return { status: "ambiguous" };
       if (invocations.some((candidate) => candidate.callsiteId === invocation.callsiteId)) scoped.push(element);
     }
     matchingEvidence = scoped;
   }
   if (matchingEvidence.length === 0) return { status: "missing" };
-  // Evidence alone never chooses between identical outputs; an arbitrary pick would reorder the wrong group.
   if (matchingEvidence.length > 1) return { status: "ambiguous" };
   return { status: "resolved", element: matchingEvidence[0]! };
 }
 
-/** A relocated site still renders matching evidence, so an evidence miss is reported as ambiguous, not missing. */
 export function resolveMovedRenderedInstance(doc: Document, ref: RenderedInstanceRef): ResolutionResult {
   const exact = resolveRenderedInstance(doc, ref);
   if (exact.status !== "missing") return exact;
@@ -146,7 +140,6 @@ export function resolveMovedRenderedInstance(doc: Document, ref: RenderedInstanc
   return moved.status === "missing" ? { status: "ambiguous" } : moved;
 }
 
-/** Falls back to the nearest component invocation when evidence matches several identical outputs. */
 export function captureStructuralTarget(el: HTMLElement): RenderedInstanceRef | null {
   const ref = captureRenderedInstance(el);
   if (!ref || resolveRenderedInstance(el.ownerDocument, ref).status !== "ambiguous") return ref;
@@ -158,7 +151,6 @@ export function captureStructuralTarget(el: HTMLElement): RenderedInstanceRef | 
   return ref;
 }
 
-/** Ignores the ordinal, which is not identity after a move. */
 export function matchesRenderedInstanceEvidence(el: HTMLElement, ref: RenderedInstanceRef): boolean {
   const { props, text, ariaLabel = null } = ref.locator;
   const sameSite = (el.getAttribute("data-cid") ?? "") === ref.sourceSite.cid
@@ -298,7 +290,6 @@ function getDocumentState(doc: Document): DocumentProjectionState {
   return state;
 }
 
-/** A later reconciliation changes diagnostics but never starts a reapply loop. */
 export function applyRenderedInstanceProjection(
   doc: Document,
   overrides: ReadonlyArray<RenderedInstanceOverride>,
@@ -332,7 +323,6 @@ export function applyRenderedInstanceProjection(
   return reports;
 }
 
-/** Registers controller-owned overrides without projecting them into the editor shell. */
 export function setCanonicalRenderedInstanceOverrides(
   overrides: ReadonlyArray<RenderedInstanceOverride>,
 ): void {
@@ -397,7 +387,6 @@ export function isDocumentProjectionReport(value: unknown): value is DocumentPro
       || report.status === "ambiguous" || report.status === "overridden");
 }
 
-/** Test hook for module-local controller state. */
 export function resetRenderedInstanceState(): void {
   for (const state of documentStates.values()) state.observer?.disconnect();
   documentStates.clear();

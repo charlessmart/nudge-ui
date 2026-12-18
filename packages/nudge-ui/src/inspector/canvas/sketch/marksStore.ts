@@ -10,21 +10,13 @@ import {
 } from "../../sketch/history.ts";
 import type { SketchStroke } from "../../sketch/model.ts";
 
-/**
- * Marks drawn with the sketch tool, one edit history per frame and page. They stay on screen until the user clears
- * them, whichever tool is active, and last as long as the page that hosts the inspector.
- */
 const marks = new Map<string, SketchHistory>();
 let version = 0;
-/** The frame the sketch tool is drawing on; its marks are drawn by the sketch surface instead. */
 let editingKey: string | null = null;
-/** While a screenshot is taken every frame shows its marks, since the sketch surface is hidden. */
 let capturing = false;
-/** Clearing is undoable per frame; a gesture of its own keeps it from merging with an eraser drag. */
 let clearGesture = -1;
 let movable = false;
 let selectedMark: SelectedSketchMark | null = null;
-/** Far from the sketch surface's gestures (counting up from 1) and clearing's (down from -1), so undo steps never merge. */
 const MARK_GESTURE_BASE = 1_000_000_000;
 let markGesture = MARK_GESTURE_BASE;
 const listeners = new Set<() => void>();
@@ -40,12 +32,10 @@ function notify(): void {
     try {
       listener();
     } catch {
-      // A view subscriber must not stop the others from updating.
     }
   }
 }
 
-/** A frame's marks belong to the page it showed when they were drawn; navigating away hides them until it comes back. */
 export function sketchMarksKey(cardId: string, url: string): string {
   return `${cardId}\n${url}`;
 }
@@ -59,7 +49,6 @@ function getVersion(): number {
   return version;
 }
 
-/** Re-renders whenever any frame's marks, the edited frame, or the capture state changes. */
 export function useSketchMarksVersion(): number {
   return useSyncExternalStore(subscribeSketchMarks, getVersion, getVersion);
 }
@@ -89,7 +78,6 @@ export function setSketchEditingKey(key: string | null): void {
   notify();
 }
 
-/** Whether a frame's marks are drawn by the passive layer rather than the sketch surface. */
 export function showsPassiveMarks(key: string): boolean {
   return capturing || key !== editingKey;
 }
@@ -104,7 +92,6 @@ export function sketchMarksMovable(): boolean {
   return movable;
 }
 
-/** Set while the Select tool is active and the sketch tool is closed; turning it off puts any picked-up mark down. */
 export function setSketchMarksMovable(next: boolean): void {
   if (movable === next) return;
   movable = next;
@@ -123,7 +110,6 @@ export function selectSketchMark(next: SelectedSketchMark | null): void {
   notify();
 }
 
-/** A new undo step for one Select-tool edit; every update in a drag passes the same number. */
 export function nextMarkGesture(): number {
   markGesture += 1;
   return markGesture;
@@ -141,7 +127,6 @@ export function redoSketchMarks(key: string): void {
   update(key, redoSketchEdit);
 }
 
-/** The mark stays picked up, so undo brings it back with its frame. */
 export function deleteSelectedSketchMark(): boolean {
   const mark = selectedMark;
   if (!mark) return false;
@@ -150,7 +135,6 @@ export function deleteSelectedSketchMark(): boolean {
   return getSketchMarks(mark.key) !== before;
 }
 
-/** Clears every frame's marks. Each frame can bring its own back with undo. */
 export function clearAllSketchMarks(): void {
   selectedMark = null;
   clearGesture -= 1;
@@ -163,7 +147,6 @@ export function clearAllSketchMarks(): void {
   if (changed) notify();
 }
 
-/** Test seam, and the canvas reset: drops every mark and its history. */
 export function resetSketchMarks(): void {
   marks.clear();
   editingKey = null;
@@ -181,7 +164,6 @@ export interface SketchMarksControls {
   readonly redo: () => void;
 }
 
-/** One frame's marks and their edit history, for the sketch surface and its shortcuts. */
 export function useSketchMarks(key: string | null): SketchMarksControls {
   useSketchMarksVersion();
   const addStroke = useCallback((stroke: SketchStroke) => {

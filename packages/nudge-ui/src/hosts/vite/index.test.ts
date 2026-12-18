@@ -20,7 +20,6 @@ import { DOCUMENT_HEAD_SCRIPT } from "../../inspector/canvas/documentHeadScript.
 const nudgeUi = (...args: Parameters<typeof createNudgeUiPlugins>) =>
   createNudgeUiPlugins(...args)[0]!;
 
-/** The hooks these tests drive on the main plugin. */
 interface DevPlugin {
   configResolved(config: { root: string; command: "serve" | "build"; mode?: string; build?: { outDir?: string } }): void;
   configureServer(server: unknown): void;
@@ -39,7 +38,6 @@ function startDevServer(plugin: Pick<DevPlugin, "configResolved" | "configureSer
   plugin.buildStart();
 }
 
-/** A dev server whose resolver and transforms do nothing. */
 function nullServer(moduleGraph?: unknown) {
   return { pluginContainer: { resolveId: async () => null }, transformRequest: async () => null, ...(moduleGraph ? { moduleGraph } : {}) };
 }
@@ -48,7 +46,6 @@ function parseTokenCatalog<T>(code: string | null | undefined): T[] {
   return JSON.parse(code?.match(/^export const tokenCatalog = (.*);$/m)?.[1] ?? "[]") as T[];
 }
 
-/** A temporary directory removed when the current test finishes. */
 function tempDir(prefix: string): string {
   const directory = mkdtempSync(join(tmpdir(), prefix));
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
@@ -125,7 +122,6 @@ export const App = () => <Button />;`;
     expect(await createPlugin()).not.toContain("__nudgeUiInstrumentComponent");
     const transformed = await createPlugin(["../../packages/ui"]);
     expect(transformed).toContain("__nudgeUiInstrumentComponent");
-    // Project-root relative, so a workspace package never collides with the app's own `src/App.tsx` and no machine path is serialised.
     expect(transformed).toContain('data-src="../../packages/ui/src/App.tsx:2:27"');
   });
 });
@@ -167,7 +163,6 @@ describe("transformIndexHtmlHtml", () => {
     const out = plugin.transformIndexHtml?.(SAMPLE_HTML) ?? "";
     const capture = out.indexOf(`<script data-nudge-ui-head>${REACT_RENDERER_CAPTURE_SCRIPT}</script>`);
     expect(capture).toBeGreaterThan(-1);
-    // Only the animation clock runs before it.
     expect(out.indexOf("<script", out.indexOf("<script data-nudge-ui-clock>") + 1)).toBe(capture);
   });
 
@@ -256,7 +251,6 @@ describe("nudgeUi client transport", () => {
       logLevel: "silent",
       server: { middlewareMode: true, ws: false, watch: null, preTransformRequests: false },
       plugins: [{
-        // Parses TSX the way @vitejs/plugin-react's Babel transform does, which is what failed on the shell's CSS.
         name: "tsx-parser",
         transform(code, id) {
           transformed.push(id);
@@ -349,9 +343,7 @@ describe("nudgeUi plugin virtual inspector module", () => {
     const code = await plugin.load!("\0virtual:nudge-ui-inspector");
     expect(code).toContain("readNudgeUiEditorTarget(window.location.href)");
     expect(code).toContain("isCanvasRenderer()");
-    // The application keeps the top document; only an explicit editor URL boots the editor.
     expect(code).not.toContain("history.replaceState");
-    // The open action, panel handoff and noindex live in the inspector, so the dev editor shell shares them.
     expect(code).toContain('window.addEventListener("nudge-ui:open", () => openDemoEditor())');
     expect(code).not.toContain("sessionStorage");
     expect(code).not.toContain("noindex");
@@ -393,7 +385,6 @@ describe("nudgeUi Astro component-style unwrapping (ADR-0011)", () => {
       "__vite__updateStyle(__vite__id, __vite__css)",
       "import.meta.hot.accept()",
     ].join("\n");
-    // Rebuild the wrapper with an escaped JSON string so quotes survive JS parsing as Vite's serializer emits them.
     const css = `.card[data-astro-cid-x]{${declarations}}`;
     const code = wrapper.replace(
       "`" + `.card[data-astro-cid-x]{\${declarations}}` + "`",
@@ -432,7 +423,6 @@ describe("nudgeUi Astro component-style unwrapping (ADR-0011)", () => {
 });
 
 describe("nudgeUi react alias configuration", () => {
-  // A React-installed root lets the resolver find entries; the sandbox fixture is stable in-repo.
   const sandboxRoot = join(
     fileURLToPath(new URL(".", import.meta.url)),
     "../../examples/sandbox",
@@ -1090,10 +1080,8 @@ describe("nudgeUi token catalog compiler", () => {
     const authoredFirst = await build(false);
     const transformFirst = await build(true);
 
-    // Cold-start output is identical regardless of which observation lands first.
     expect(transformFirst).toEqual(authoredFirst);
 
-    // The transformed observation supplies the browser-relevant facts; authored names keep project provenance.
     expect(authoredFirst.find((entry) => entry.cssName === "--color-brand"))
       .toMatchObject({ declarations: [expect.objectContaining({ value: "#123456", context: { selector: ":root, :host" } })] });
     expect(authoredFirst.find((entry) => entry.cssName === "--color-brand"))
@@ -1123,7 +1111,6 @@ describe("nudgeUi token catalog compiler", () => {
       declarations: Array<{ value: string }>;
     }>(code);
 
-    // The authored observation stays the browser-relevant facts; the failed transform surfaces as a diagnostic.
     expect(catalog.find((definition) => definition.cssName === "--color-brand"))
       .toMatchObject({ origin: "project", declarations: [expect.objectContaining({ value: "#123456" })] });
     expect(code).toContain("transform-observation-failed");
@@ -1152,7 +1139,6 @@ describe("nudgeUi token catalog compiler", () => {
     const [plugin, transformedObserver] = createNudgeUiPlugins() as unknown as [DevPlugin, { transform?: (code: string, id: string) => unknown }];
     startDevServer(plugin, root, server);
 
-    // HMR for an edited file whose post-transform request fails: authored facts stay with a recoverable diagnostic.
     writeFileSync(appCss, ':root { --color-brand: #abcdef; }');
     await plugin.handleHotUpdate!({
       file: appCss,
@@ -1164,7 +1150,6 @@ describe("nudgeUi token catalog compiler", () => {
     expect(code).toContain("transform-observation-failed");
     expect(code).toContain("#abcdef");
 
-    // Recovery feeds the transformed observation, clearing the diagnostic while authored facts stay the facts.
     transformFails = false;
     await plugin.handleHotUpdate!({
       file: appCss,
@@ -1197,7 +1182,6 @@ describe("nudgeUi token catalog compiler", () => {
     startDevServer(plugin, root, server);
     expect(await plugin.load!("\0virtual:design-tokens")).toContain("--color-brand");
 
-    // Deletion removes rows and must NOT record a transform-observation-failed diagnostic.
     rmSync(appCss);
     await plugin.handleHotUpdate!({
       file: appCss,
@@ -1248,7 +1232,6 @@ describe("nudgeUi token catalog compiler", () => {
       generation: JSON.parse(code.match(/^export const tokenGeneration = (.*);$/m)?.[1] ?? '""'),
     };
 
-    // Rebuild the inventory from the same facts; any post-processing in load() would diverge from this engine output.
     const expected = createTokenInventory();
     expected.apply({
       buildTool: "vite",
@@ -1267,7 +1250,6 @@ describe("nudgeUi token catalog compiler", () => {
       order: 0,
       content: themeContent,
     });
-    // The same evidence the plugin gathered, interpreted the same way.
     for (const contribution of interpretDialects({
       tailwindV4Css: true,
       publishedThemeContract: {
@@ -1282,7 +1264,6 @@ describe("nudgeUi token catalog compiler", () => {
     expect(published.catalog).toEqual(snapshot.definitions);
     expect(published.tokens).toEqual(snapshot.tokens);
     expect(published.generation).toBe(snapshot.generation);
-    // The merged labels live inside the snapshot, not a post-snapshot pass.
     const catalog = published.catalog as Array<{ cssName: string; name: string; adapter?: string; origin?: string; editable?: boolean }>;
     expect(catalog.find((entry) => entry.cssName === "--color-brand"))
       .toMatchObject({ adapter: "tailwind-v4", origin: "project", editable: true });
@@ -1317,7 +1298,6 @@ describe("nudgeUi token catalog compiler", () => {
     const first = await generation();
     expect(first).toMatch(/^g[0-9a-f]+$/);
 
-    // One observable change feeds authored + graph facts but must invalidate and bump exactly once.
     writeFileSync(appCss, ':root { --color-brand: #abcdef; --extra-token: 4px; }');
     await plugin.handleHotUpdate!({
       file: appCss,
@@ -1329,7 +1309,6 @@ describe("nudgeUi token catalog compiler", () => {
     const changed = await generation();
     expect(changed).not.toBe(first);
 
-    // An identical follow-up HMR is a no-op: no invalidation, no bump.
     await plugin.handleHotUpdate!({
       file: appCss,
       read: async () => ':root { --color-brand: #abcdef; --extra-token: 4px; }',
@@ -1496,7 +1475,6 @@ describe("nudgeUi token catalog compiler", () => {
     const first = await generation();
     expect(codeContainsName(await plugin.load!("\0virtual:design-tokens"), "theme.color.content.primary")).toBe(true);
 
-    // Contract refresh with genuinely different facts bumps exactly once.
     contract = { vars: { color: { content: { secondary: "var(--color-content-secondary)" } } } };
     await plugin.handleHotUpdate!({
       file: contractId,
@@ -1511,7 +1489,6 @@ describe("nudgeUi token catalog compiler", () => {
     expect(codeContainsName(changedCode, "theme.color.content.secondary")).toBe(true);
     expect(codeContainsName(changedCode, "theme.color.content.primary")).toBe(false);
 
-    // An identical contract reload is a no-op.
     await plugin.handleHotUpdate!({
       file: contractId,
       read: async () => "export const vars = {};",

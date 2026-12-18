@@ -26,7 +26,6 @@ function hasTextContent(element: Element, includeBlocks: boolean): boolean {
   });
 }
 
-/** Block descendants count only when the element authors descendant typography. */
 export function isTextRelevant(element: HTMLElement, rows: readonly ResolvedProperty[]): boolean {
   const authorsTypography = rows.some((row) => TYPOGRAPHY_PROPERTIES.has(row.property) && hasAuthoredStyle(row));
   return hasTextContent(element, authorsTypography);

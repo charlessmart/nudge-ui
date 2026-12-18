@@ -6,7 +6,6 @@ function distance(left: SketchPoint, right: SketchPoint): number {
   return Math.hypot(left.x - right.x, left.y - right.y);
 }
 
-/** Closed box between two opposite corners, clockwise from the top-left. */
 export function rectanglePoints(start: SketchPoint, end: SketchPoint): SketchPoint[] {
   const left = Math.min(start.x, end.x);
   const right = Math.max(start.x, end.x);
@@ -30,17 +29,14 @@ function distanceToStroke(point: SketchPoint, stroke: SketchStroke): number {
   return closest;
 }
 
-/** What a shape tool stores for a drag from `start` to `end`: a closed box for rectangles and circles, tail and head for an arrow. */
 export function shapePoints(tool: SketchShapeTool, start: SketchPoint, end: SketchPoint): SketchPoint[] {
   return tool === "arrow" ? [{ ...start }, { ...end }] : rectanglePoints(start, end);
 }
 
-/** How far from a stroke's line, in drawing units, a press still picks the stroke. */
 export function sketchHitTolerance(stroke: Pick<SketchStroke, "width">): number {
   return Math.max(10, stroke.width / 2 + 6);
 }
 
-/** The topmost stroke under the point, or null. */
 export function findSketchElementAt(
   point: SketchPoint,
   strokes: readonly SketchStroke[],
@@ -48,7 +44,6 @@ export function findSketchElementAt(
   for (let index = strokes.length - 1; index >= 0; index -= 1) {
     const stroke = strokes[index]!;
     const tolerance = sketchHitTolerance(stroke);
-    // Rectangles, circles and text are hit anywhere in their (possibly rotated) box, not only along its outline.
     const solid = stroke.kind === "rectangle" || stroke.kind === "ellipse" || stroke.kind === "text";
     if ((solid && pointInStrokeBox(stroke, point, tolerance))
       || (stroke.kind !== "text" && distanceToStroke(point, stroke) <= tolerance)) {
@@ -58,7 +53,6 @@ export function findSketchElementAt(
   return null;
 }
 
-/** Rectangles and circles are hit on their outline only (the circle's by its box), so erasing inside a box leaves it in place; text is hit anywhere in its box. */
 export function findErasedSketchStrokeIds(
   start: SketchPoint,
   end: SketchPoint,

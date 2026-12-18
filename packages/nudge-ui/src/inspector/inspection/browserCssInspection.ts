@@ -28,11 +28,8 @@ import {
 } from "../tokens/resolution/cssomCollector.ts";
 
 export interface BrowserTokenKnowledge {
-  /** Build-time definitions normalized by a build-tool Adapter. */
   definitions: readonly TokenDefinition[];
-  /** Compiler entries for authored references intentionally not mounted as custom properties. */
   entries?: readonly TokenEntry[];
-  /** Changes whenever the Adapter publishes a new token inventory. */
   generation: string | number;
 }
 
@@ -47,7 +44,6 @@ export type InspectionCascade = "authored" | "live" | "stable";
 export interface BrowserCssInspectionOptions {
   state?: InteractionState;
   cascade?: InspectionCascade;
-  /** Shared only within one synchronous refresh. */
   containerQueries?: ContainerQueryEvaluator;
 }
 
@@ -84,7 +80,6 @@ export interface InspectionSnapshot {
   cascade: InspectionCascade;
   requestedState: InteractionState;
   authoredState: InteractionState;
-  /** Computed values describe what the browser is currently painting. */
   paintedState: "current";
   properties: readonly ResolvedProperty[];
   availableTokens: readonly TokenEntry[];
@@ -94,9 +89,7 @@ export interface InspectionSnapshot {
 }
 
 export interface DocumentTokenInspectionSnapshot {
-  /** Complete authored inventory supplied by the build-tool Adapter. */
   inventory: readonly TokenCatalogRow[];
-  /** Tokens currently available below the inspected document root. */
   tokens: readonly TokenCatalogRow[];
   revision: InspectionRevision;
   diagnostics: readonly InspectionDiagnostic[];
@@ -107,16 +100,13 @@ export interface BrowserCssInspection {
     element: HTMLElement,
     options?: BrowserCssInspectionOptions,
   ): InspectionSnapshot;
-  /** Resolves one selection with a shared, short-lived container evaluator. */
   refresh?(elements: readonly HTMLElement[], state: InteractionState): {
     elements: readonly InspectionSnapshot[];
     stableProperties: readonly ResolvedProperty[];
   };
   inspectTokens(root?: HTMLElement): DocumentTokenInspectionSnapshot;
   subscribe(listener: (revision: InspectionRevision) => void): () => void;
-  /** Integration hook for writes to the inspector's own managed stylesheets. */
   notifyStylesheetChange(): void;
-  /** Warms the CSSOM rule snapshot so the next inspect does not pay the stylesheet walk. */
   prewarmRules?(): void;
   dispose(): void;
 }
@@ -385,7 +375,6 @@ export function createBrowserCssInspection(
 
       try {
         const { availableTokens, table } = tokenTableFor(element);
-        // Only the authored cascade reports authored interaction states; the O(rules) per-state sweep is skipped elsewhere.
         const availableStates: readonly InteractionState[] = cascade === "stable"
           ? ["base"]
           : getAvailableInteractionStates(element);

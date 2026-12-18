@@ -43,7 +43,6 @@ export function readProjectManifest(projectRoot: string): ProjectManifest {
   };
 }
 
-/** Detects viable host adapters without treating React or Vite as host frameworks. */
 export function detectFrameworks(projectRoot: string, manifest = readProjectManifest(projectRoot)): Framework[] {
   const hasNext = manifest.dependencies.has("next") || hasAnyFile(projectRoot, nextConfigNames);
   const hasAstro = manifest.dependencies.has("astro") || hasAnyFile(projectRoot, astroConfigNames);

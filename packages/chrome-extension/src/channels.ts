@@ -24,7 +24,6 @@ function decodeEmptyRequest(detail: unknown): { id: number } | null {
   return isRequestId(detail) ? { id: detail } : null;
 }
 
-/** The inspector's saved state for this origin, read when the inspector boots. */
 export const storageReadChannel: ChannelProtocol<EmptyRequest, StorageReadResponse> = {
   name: "Inspector storage",
   request: STORAGE_READ_EVENT,
@@ -36,7 +35,6 @@ export const storageReadChannel: ChannelProtocol<EmptyRequest, StorageReadRespon
   encodeFailure: (id, error) => ({ id, error: error.message }),
 };
 
-/** The installed font families, which only the service worker can list. */
 export const fontListChannel: ChannelProtocol<EmptyRequest, FontListResponse> = {
   name: "The font list",
   request: FONT_LIST_REQUEST_EVENT,
@@ -48,7 +46,6 @@ export const fontListChannel: ChannelProtocol<EmptyRequest, FontListResponse> = 
   encodeFailure: (id, error) => ({ id, error: error.message }),
 };
 
-/** A picture of the visible tab for sketch screenshots, which only the service worker can take. */
 export const tabCaptureChannel: ChannelProtocol<EmptyRequest, TabCaptureResponse> = {
   name: "Tab capture",
   request: TAB_CAPTURE_REQUEST_EVENT,

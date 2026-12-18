@@ -23,19 +23,13 @@ export interface TextSegmentedFieldProps {
   editTarget: EditTarget;
   defaultValue: string;
   options: TextSegmentOption[];
-  /** Prefixes each segment's test id, followed by the property and value. */
   testIdPrefix?: string;
-  /** Source facts carried by the edit, as the field's token row records them. */
   editMetadata?: StyleEditMetadata;
-  /** Advances when the element's styles are resolved again, so the control follows an undo or another field's write. */
   revision?: number;
-  /** The declarations a segment writes, when that is not `property: value`, such as the shorthand of the longhand it reads. */
   write?: (value: string) => StyleDeclaration[];
-  /** Disables the control, saying why in a tooltip, such as a property this browser does not support. */
   disabledReason?: string;
 }
 
-/** A keyword property picked from icon segments; a value with no segment, or a selection that disagrees, selects none. */
 export function TextSegmentedField(props: TextSegmentedFieldProps): ReactElement {
   const {
     property, label, element, elements, editTarget, defaultValue, options,
@@ -93,7 +87,6 @@ export function TextSegmentedField(props: TextSegmentedFieldProps): ReactElement
   );
 }
 
-/** Reads computed keywords as the segment that shows them: `start` and `end` as the left and right of a left-to-right page. */
 function normalizeKeyword(property: string, value: string): string {
   if (property !== "text-align") return value;
   if (value === "start") return "left";

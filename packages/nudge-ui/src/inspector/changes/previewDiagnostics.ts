@@ -1,7 +1,6 @@
 import { getActiveDraftChanges, getDraftChanges } from "../drafts/store.ts";
 import type { PreviewResult } from "../projection/managedStylesheet.ts";
 
-/** A logical document is stable while its live document may be replaced. */
 export interface PreviewDocument {
   readonly logicalDocument: string;
   readonly sessionId: string;
@@ -61,7 +60,6 @@ export function startPreviewDocumentSession(document: PreviewDocument): void {
   if (changed || previousSession !== undefined) notify();
 }
 
-/** Late results from an invalidated session are rejected. */
 export function invalidatePreviewDocumentSession(
   logicalDocument: string,
   sessionId?: string,
@@ -147,7 +145,6 @@ export function getPreviewDiagnostic(
   return diagnostics.get(storageKey({ logicalDocument, sessionId, draftId }, changeKey));
 }
 
-/** Also reads non-host documents so Canvas-only conflicts are not write-only. */
 export function getAnyPreviewDiagnostic(changeKey: string): PreviewDiagnostic | undefined {
   for (const logicalDocument of activeSessions.keys()) {
     const diagnostic = getPreviewDiagnostic(changeKey, logicalDocument);
@@ -165,7 +162,6 @@ export function getPreviewDiagnosticRevision(): number {
   return diagnosticRevision;
 }
 
-/** Test and teardown reset; it does not alter canonical workspace state. */
 export function resetPreviewDiagnostics(): void {
   activeSessions = new Map();
   attemptsBySession = new Map();

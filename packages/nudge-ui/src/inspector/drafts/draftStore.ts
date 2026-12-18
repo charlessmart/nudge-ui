@@ -30,7 +30,6 @@ export interface DraftChangesSnapshot extends DraftContents {
 /** A canonical write result. `blocked` means the lease or a save lock refused the write. */
 export type CommitResult = "applied" | "unchanged" | "blocked";
 
-/** What happened to the active draft, for the diagnostics that depend on it. */
 export type DraftProjectionEvent =
   | { readonly kind: "edit" }
   | { readonly kind: "reconcile"; readonly structuralIds: ReadonlySet<string> }
@@ -49,19 +48,15 @@ export interface DraftStorage {
 }
 
 export interface DraftStoreSeams {
-  /** Whether this tab holds the workspace write lease. */
   canWrite(): boolean;
   readonly timeline: Timeline;
   readonly storage: DraftStorage;
-  /** Brings a draft's owning frame back when history replays an edit. */
   revealDraft(draftId: string, cardId?: string): void;
-  /** Called after subscribers see the new snapshot. Frames project the draft themselves, from those subscriptions. */
   onProjectionEvent(event: DraftProjectionEvent): void;
 }
 
 export interface DraftStore {
   getActive(): DraftChangesSnapshot;
-  /** Fires for any draft content change, active-draft switch, or history change. */
   subscribeActive(listener: () => void): () => void;
   get(id: string): DraftChangesSnapshot;
   ids(): readonly string[];
@@ -70,9 +65,7 @@ export interface DraftStore {
   subscribe(listener: () => void): () => void;
   canEdit(id?: string): boolean;
   isLocked(id?: string): boolean;
-  /** Blocks writes to one draft until the returned release runs. */
   lock(id: string): () => void;
-  /** Makes a draft active; `cardId` is the frame history replay should reveal for it. */
   activate(id: string, cardId?: string): void;
 
   commitChanges(incoming: readonly ChangeRecord[]): CommitResult;
@@ -86,11 +79,9 @@ export interface DraftStore {
   reconcile(id: string, verifiedKeys: ReadonlySet<string>, verifiedStructuralIds: ReadonlySet<string>): number;
   clear(id: string, expectedRevision?: number): boolean;
   clearActive(): boolean;
-  /** Empties the active draft as one undoable step, unlike `clearActive`, which also drops its history. */
   discardActive(companion?: HistoryCompanion): boolean;
   forget(id: string): void;
 
-  /** Replaces every in-memory draft with the stored drafts, so a tab that takes over never writes stale edits. */
   load(projectId: string, options?: { persistent?: boolean }): void;
   persist(): void;
   discardAll(): void;
@@ -101,7 +92,6 @@ interface DraftState {
   readonly id: string;
   revision: number;
   contents: DraftContents;
-  /** The frame that showed this draft when it was last activated. */
   activateCardId?: string;
 }
 
@@ -172,7 +162,6 @@ function isPersistedDrafts(value: unknown, projectId: string): value is Persiste
     if (new Set(textIds).size !== textIds.length) return false;
     targets.add(targetKey(draft.target));
   }
-  // Drafts saved back when sketches belonged to drafts also hold a map of sketch owners; it is ignored.
   return true;
 }
 
@@ -181,7 +170,6 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
   const locked = new Set<string>();
   const activeListeners = new Set<() => void>();
   const draftListeners = new Set<() => void>();
-  /** Until a frame is activated, edits belong to the current page's draft. */
   let activeDraftId: string | null = null;
   let projectId = "";
   let persistent = true;
@@ -220,7 +208,6 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
     }
   }
 
-  /** Subscribers and the projector observe only complete, settled state. */
   function mutate<T>(operation: () => T): T {
     depth += 1;
     try {

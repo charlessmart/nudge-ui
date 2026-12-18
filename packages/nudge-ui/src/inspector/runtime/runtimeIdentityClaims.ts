@@ -11,7 +11,6 @@ import {
 } from "./staticHtmlRuntimeIdentity.ts";
 import { domPathResemblance, sameElementId } from "./domPathResemblance.ts";
 
-/** Document-local identity that survives a reload only by re-attaching to the element whose rendered facts match. */
 export interface RuntimeIdentityClaim {
   readonly cid: string;
   readonly src: string | null;
@@ -25,14 +24,12 @@ export interface RuntimeIdentityClaim {
 
 interface ClaimState {
   claims: Map<string, RuntimeIdentityClaim>;
-  /** What each claim's element looked like when it last attached, so later remounts are compared with recent facts. */
   refreshed: Map<string, RuntimeIdentityClaim>;
   observer: MutationObserver | null;
   queued: boolean;
 }
 
 const states = new WeakMap<Document, ClaimState>();
-/** Share of a recorded path's hashed class names that must survive a remount. */
 const MIN_HASHED_CLASS_RESEMBLANCE = 0.5;
 
 function isGeneratedCid(cid: string | null | undefined): cid is string {
@@ -103,7 +100,6 @@ export function collectRuntimeIdentityClaims({ changes, structuralChanges }: Dra
   ));
 }
 
-/** Facts an app keeps across a remount; text and hashed classes are compared with tolerance below. */
 function hasStableMatch(element: HTMLElement, claim: RuntimeIdentityClaim): boolean {
   return normalizeRuntimeTag(element.tagName) === claim.tagName
     && sameElementId(boundRuntimeEvidence(element.id || null), claim.elementId)
@@ -111,7 +107,6 @@ function hasStableMatch(element: HTMLElement, claim: RuntimeIdentityClaim): bool
     && boundRuntimeEvidence(element.getAttribute("data-cprops")) === claim.props;
 }
 
-/** Higher ranks first: matching text, then how many hashed classes survived. Null when it cannot be the element. */
 function rank(element: HTMLElement, claim: RuntimeIdentityClaim): readonly [number, number] | null {
   if (claim.domPath === null) return null;
   const resemblance = domPathResemblance(claim.domPath, element);
@@ -119,20 +114,13 @@ function rank(element: HTMLElement, claim: RuntimeIdentityClaim): readonly [numb
   return [normalizeRuntimeText(element.textContent) === claim.text ? 1 : 0, resemblance];
 }
 
-/**
- * Of several equally good candidates, the one the page renders. A responsive layout often keeps a `display: none`
- * copy of the same markup, and the user only ever picked the copy on screen. Null when that still leaves a tie.
- */
+/** Prefer the single rendered candidate; responsive layouts can keep hidden copies of the same markup. */
 function onlyRendered(tied: readonly HTMLElement[]): HTMLElement | null {
   const rendered = tied.filter((element) => element.getClientRects().length > 0);
   return rendered.length === 1 ? rendered[0]! : null;
 }
 
-/**
- * Never takes an element that holds authored identity or another claim's identity. Exact evidence wins; otherwise an
- * app that remounts the element with new text or new hashed classes still gets it back when one candidate ranks
- * strictly highest. A tie, as between list items, leaves the claim pending unless only one of them is rendered.
- */
+/** Never claims an element with authored or another claim's identity; exact evidence wins, then strict rank; ties stay pending. */
 function findClaimedElement(doc: Document, evidence: readonly RuntimeIdentityClaim[], claimed: ReadonlySet<string>): HTMLElement | null {
   const claim = evidence[0]!;
   if (!claim.tagName) return null;
@@ -217,7 +205,6 @@ function observe(doc: Document, state: ClaimState): void {
   state.observer.observe(doc.documentElement, { childList: true, subtree: true });
 }
 
-/** Unmatched claims stay pending; their edits simply do not apply. */
 export function applyRuntimeIdentityClaims(doc: Document, claims: readonly RuntimeIdentityClaim[]): void {
   if (claims.length === 0) {
     disposeRuntimeIdentityClaims(doc);
@@ -237,13 +224,11 @@ export function applyRuntimeIdentityClaims(doc: Document, claims: readonly Runti
   observe(doc, state);
 }
 
-/** Stops reattachment for a document session, including queued work. */
 export function disposeRuntimeIdentityClaims(doc: Document): void {
   states.get(doc)?.observer?.disconnect();
   states.delete(doc);
 }
 
-/** Runtime validation for claims received from another window. */
 export function isRuntimeIdentityClaim(value: unknown): value is RuntimeIdentityClaim {
   if (!value || typeof value !== "object") return false;
   const claim = value as Record<string, unknown>;

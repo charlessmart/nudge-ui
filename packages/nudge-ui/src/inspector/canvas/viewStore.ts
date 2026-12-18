@@ -12,7 +12,6 @@ export const MIN_CAMERA_ZOOM = 0.1;
 export const MAX_CAMERA_ZOOM = 3;
 export const DEFAULT_CAMERA: CanvasCamera = { x: 0, y: 0, zoom: 1 };
 
-/** Frames, groups, and selection live in the canvas store. */
 let presentation: CanvasPresentation = "focus";
 let presentationTransitioning = false;
 let presentationTransitionTimer: number | null = null;
@@ -38,7 +37,6 @@ function clampZoom(zoom: number): number {
 
 export function getCanvasPresentation(): CanvasPresentation { return presentation; }
 
-/** `animate: false` switches in place, for a gesture that already lines the two layouts up and keeps moving. */
 export function setCanvasPresentation(next: CanvasPresentation, options: { animate?: boolean } = {}): void {
   if (presentation === next) return;
   presentation = next;
@@ -55,24 +53,20 @@ export function setCanvasPresentation(next: CanvasPresentation, options: { anima
   notify();
 }
 
-/** Holding A temporarily enables app interaction without changing the selected tool. */
 export function setTemporaryAppInteraction(value: boolean): void {
   if (temporaryAppInteraction === value) return;
   temporaryAppInteraction = value;
   notify();
 }
 
-/** Whether "Use app normally" is the selected tool. Read by key handlers only, so it notifies no one. */
 export function setAppToolActive(value: boolean): void {
   appToolActive = value;
 }
 
-/** The user is working the app itself: "Use app normally" is selected, or A is held to reach through. */
 export function isAppInUse(): boolean {
   return appToolActive || temporaryAppInteraction;
 }
 
-/** Element interactions pause while frame and camera geometry are animated. */
 export function setCanvasLayoutTransitioning(value: boolean): void {
   if (layoutTransitioning === value) return;
   layoutTransitioning = value;
@@ -88,7 +82,6 @@ export function setBoardCamera(next: CanvasCamera): void {
   notify();
 }
 
-/** Moves the camera to frame content; the initial fit-all then no longer runs. */
 export function placeBoardCamera(next: CanvasCamera): void {
   cameraPlaced = true;
   setBoardCamera(next);

@@ -15,7 +15,6 @@ test.describe("Canvas spatial board", () => {
       const t = getComputedStyle(el).transform;
       return t !== "none";
     });
-    // After the initial fit the transform may be translate-only, so assert presence, not scale.
     const transformValue = await boardContent.evaluate((el: HTMLElement) => {
       return el.style.transform;
     });
@@ -160,7 +159,6 @@ test.describe("Canvas board gesture handling", () => {
     const box = await iframe.boundingBox();
     expect(box).not.toBeNull();
 
-    // Focus the document inside the card so Space is handled by the renderer.
     await page.frameLocator(".canvas-card__iframe").first().locator("body").click({
       position: { x: 40, y: 40 },
     });

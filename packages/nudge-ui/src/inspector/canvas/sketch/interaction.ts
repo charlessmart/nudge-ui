@@ -1,11 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-/**
- * Whether the sketch tool is open. Marks outlive it (they live in the marks store), so the only state anything outside
- * this module needs is "open or not".
- */
 let active = false;
-/** Whether the open sketch came from its keyboard shortcut, which skips the bar's intro. */
 let openedByKeyboard = false;
 const listeners = new Set<() => void>();
 
@@ -14,7 +9,6 @@ function notify(): void {
     try {
       listener();
     } catch {
-      // A view subscriber must not break the interaction state.
     }
   }
 }
@@ -42,7 +36,6 @@ export function sketchOpenedByKeyboard(): boolean {
   return openedByKeyboard;
 }
 
-/** `viaKeyboard` only counts when this opens the sketch; an open one keeps how it was opened. */
 export function openSketchInteraction({ viaKeyboard = false }: { readonly viaKeyboard?: boolean } = {}): void {
   if (!active) openedByKeyboard = viaKeyboard;
   setActive(true);

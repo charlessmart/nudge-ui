@@ -5,7 +5,6 @@ const LIVE_DEMO_WIDTH = 1280;
 const LIVE_DEMO_HEIGHT = 720;
 const LIVE_DEMO_SRC = "/live-demo/editor.html";
 
-/** Plays the captured Nudge demo in place of the showcase video. The loop only runs while `playing` is true. */
 export function LiveDemoFrame({ load, playing, title }: { load: boolean; playing: boolean; title: string }): ReactNode {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);

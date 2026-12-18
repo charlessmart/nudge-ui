@@ -20,7 +20,6 @@ const FORBIDDEN_SPECIFIERS = [
   /^react$/,
   /^react\//,
   /^postcss/,
-  // Hosts and inspector are sibling directories, so the boundary is a relative path, not a package name.
   /(^|\/)\.\.\/hosts\//,
   /(^|\/)\.\.\/inspector\//,
 ];
@@ -43,7 +42,6 @@ function sourceFiles(dir: string): string[] {
   return files;
 }
 
-/** Returns relative specifiers too, so a relative token-inventory import stays detectable. */
 function importSpecifiers(source: string): string[] {
   const specifiers: string[] = [];
   const importPattern = /\b(?:import|export)\s+(?:type\s+)?(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;

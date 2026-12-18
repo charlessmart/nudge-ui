@@ -4,7 +4,6 @@ import { Tooltip } from "./Tooltip.tsx";
 
 export interface SegmentedControlOption<T extends string> {
   value: T;
-  /** Accessible name; also the visible label when `icon` is omitted. */
   label: string;
   icon?: ReactNode;
   testId?: string;
@@ -19,12 +18,9 @@ interface SegmentedControlProps<T extends string> {
   "data-property"?: string;
   className?: string;
   disabled?: boolean;
-  /** Shows each option's label in a tooltip; for icon-only segments. */
   tooltips?: boolean;
-  /** Inactive options show only their icon; the selected one also shows its label. */
   showSelectedLabel?: boolean;
   allowDeselect?: boolean;
-  /** Restores the value represented by an unselected control. */
   onDeselect?: () => void;
 }
 
@@ -81,7 +77,6 @@ export function SegmentedControl<T extends string>({
             }}
           >
             {showSelectedLabel && option.icon ? (
-              // Every label stays mounted so the selected one can unfold while the previous one folds away.
               <>
                 {option.icon}
                 <span className="segmented-control__label">{option.label}</span>
@@ -95,12 +90,6 @@ export function SegmentedControl<T extends string>({
   );
 }
 
-/**
- * Publishes each label's natural width as `--label-width` on its segment, so CSS can centre the opened segment's icon
- * and label with padding that animates on the same curve as the segment's width. Labels are clipped while folded, so
- * `scrollWidth` reads the full text; webfonts can change it once they load. A control that mounts hidden (the editor
- * opens with its panel collapsed after a refresh) measures zero, so it measures again whenever it is resized.
- */
 function measureRevealLabels(root: HTMLElement): () => void {
   let cancelled = false;
   const measure = (): void => {

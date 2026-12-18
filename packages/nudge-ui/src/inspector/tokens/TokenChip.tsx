@@ -45,7 +45,6 @@ function TokenChipAction({ className, children, ...props }: TokenChipSlotProps):
   );
 }
 
-/** Callers compose the slots (a leading icon or swatch, the picker, the detach action); the chip owns visuals only. */
 export const TokenChip = Object.assign(TokenChipRoot, {
   Picker: TokenChipPicker,
   Label: TokenChipLabel,

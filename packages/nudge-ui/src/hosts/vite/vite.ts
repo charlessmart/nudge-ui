@@ -71,7 +71,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export interface VanillaExtractOptions {
   themeContract?: ThemeContract;
-  /** A Vite-resolvable module exporting a published compiled contract. */
   themeContractModule?: string;
   themeContractExport?: string;
   themeContractPrefix?: string;
@@ -80,31 +79,16 @@ export interface VanillaExtractOptions {
 }
 
 export interface NudgeUiOptions extends ReactOptions {
-  /** `false` registers nothing. `NUDGE_UI=0` has the same effect for one run. */
   enabled?: boolean;
-  /** Enables experimental DOM parent/child navigation in the Inspector. */
   debug?: boolean;
-  /** Enables the landing app's restricted, iframe-backed demo runtime. */
   demo?: boolean;
-  /** Additional same-origin routes shown when the public demo opens. */
   demoPages?: readonly string[];
-  /** Labels for the seeded demo cards in display order, including the primary card. */
   demoCardLabels?: readonly string[];
-  /** Product features exposed by the inspector runtime; omitted flags remain enabled. */
   features?: NudgeUiRuntimeConfig["features"];
-  /** Explicit project ID for browser-storage keys (defaults to root directory basename). */
   projectId?: string;
-  /** Optional static v3 config for fixture/app integrations; dynamic configs are not executed. */
   tailwindV3?: { config: TailwindV3Config; source?: string };
   vanillaExtract?: VanillaExtractOptions;
-  /**
-   * Component sheets render one component per iframe. Global stylesheets are discovered from the HTML
-   * entry's import graph; `styles` replaces that discovery, and `false` turns sheets off.
-   * `wrapper` names a file whose default export wraps every cell, for the providers a component needs
-   * (theme, router, data client). Without it, `nudge.sheet.tsx` in the project root is used when present.
-   */
   componentSheet?: { styles?: string[]; wrapper?: string } | false;
-  /** Authored workspace directories outside Vite's resolved root; dependencies and generated output stay excluded. */
   sourceRoots?: readonly string[];
 }
 
@@ -162,7 +146,6 @@ function scanCssFiles(
       }
       else if (CSS_EXT.test(entry)) files.push(full);
     } catch {
-      // ignore unreadable entries
     }
   }
   return files;
@@ -170,11 +153,8 @@ function scanCssFiles(
 
 export interface TransformIndexHtmlOptions {
   debug?: boolean;
-  /** Keep the injection in a `build` command (explicit demo builds only). */
   demoBuild?: boolean;
-  /** Keep the route-sensitive landing demo on its build-time virtual module. */
   demo?: boolean;
-  /** Inline classic script that must run before any application module. */
   headScript?: string;
 }
 
@@ -229,11 +209,8 @@ export function createVitePlugins(
   let postTransformPromise: Promise<void> | null = null;
   const inventory = createTokenInventory();
   const activeHostCssFiles = new Set<string>();
-  // Ordered per artifact, not per observation: a transform hook has no import-graph ordering.
   const stylesheetOrdering = new Map<string, { order?: number; discoveryOrder?: number }>();
-  // Detected from the authored graph: v3 also emits --tw-* helpers, so transformed output is not a safe signal.
   const authoredStylesheetDialects = new Map<string, readonly DialectName[]>();
-  // Candidates that can supply a transformed first snapshot before Vite builds its module graph.
   const discoveredHostCssFiles = new Set<string>();
   let activePackageCssFiles = new Set<string>();
   let publishedThemeContract: ThemeContract | null = null;
@@ -244,7 +221,6 @@ export function createVitePlugins(
   const sourceScanDiagnostics = new Map<string, InventoryDiagnostic>();
   let lastPublishedGeneration: string | null = null;
 
-  /** Resolved at hook time: Vite's root and output directory are unknown when `nudgeUi()` is called. */
   function sourceScope(): ViteSourceScopeOptions {
     return {
       ...(options.sourceRoots ? { sourceRoots: options.sourceRoots } : {}),
@@ -293,7 +269,6 @@ export function createVitePlugins(
     return relativeFile === "build" || relativeFile.startsWith(`build${sep}`);
   }
 
-  /** Authored and transformed observations of one id stay separate artifacts; the transformed one is the browser-relevant fact set. */
   function feedCssArtifact(
     id: string,
     rawCode: string,
@@ -303,7 +278,6 @@ export function createVitePlugins(
     if (!CSS_EXT.test(id)) return;
     let code = rawCode;
     const fileId = id.split(/[?#]/, 1)[0] ?? id;
-    // Astro compiles component <style> blocks into JS wrappers with no authored .css artifact, so unwrap the embedded stylesheet or the catalog never sees scoped custom properties (ADR-0011).
     if (!CSS_EXT.test(fileId)) {
       const unwrapped = extractViteModuleCss(code);
       if (unwrapped !== null) code = unwrapped;
@@ -366,7 +340,6 @@ export function createVitePlugins(
     try {
       resolvedId = (await devServer.pluginContainer.resolveId(moduleSpecifier))?.id ?? null;
     } catch {
-      // The diagnostic below explains the failure without making the CSS catalog unavailable.
     }
     if (!resolvedId) {
       contractDiagnostics = [{
@@ -377,7 +350,6 @@ export function createVitePlugins(
       publishedThemeContractLoaded = true;
       return;
     }
-    // Retained even for an invalid export, so HMR can recover if the package publishes it later.
     publishedThemeContractModuleId = stripCssQuery(resolvedId);
 
     let namespace: Awaited<ReturnType<ViteDevServer["ssrLoadModule"]>>;
@@ -419,7 +391,6 @@ export function createVitePlugins(
   }
 
 
-  /** Id-keyed, replaceable contributions: repeating this with unchanged facts is a no-op. */
   function syncInventoryContributions(): DialectInterpretation {
     const detected = new Set([...authoredStylesheetDialects.values()].flat());
     const interpretation = interpretDialects({
@@ -455,7 +426,6 @@ export function createVitePlugins(
     return interpretation;
   }
 
-  /** Publishes exactly once per observable snapshot change: callers settle every feed first, and this compares what `load()` would serialize. */
   function invalidateTokensIfChanged(server: ViteDevServer) {
     const generation = currentTokenGeneration();
     if (generation === lastPublishedGeneration) return { changed: false, generation };
@@ -484,7 +454,6 @@ export function createVitePlugins(
       activeHostCssFiles.delete(stripCssQuery(file));
       feedCssRemoval(file);
     } else {
-      // Project CSS counts before import; package CSS only via the active graph refresh below.
       if (isHostSource(file)) {
         try {
           feedCssArtifact(file, readFileSync(file, "utf8"), "authored");
@@ -569,7 +538,6 @@ export function createVitePlugins(
     if (!devServer || !root || command !== "serve") return Promise.resolve();
     if (postTransformPromise) return postTransformPromise;
 
-    // The module graph decides reachability: only the reachable entries are transformed, without activating dead CSS files.
     postTransformPromise = (async () => {
       await refreshActiveStylesheetTokens();
       const cssPaths = activeHostCssFiles.size > 0
@@ -586,7 +554,6 @@ export function createVitePlugins(
     return postTransformPromise;
   }
 
-  /** The CSS graph and the theme contract module write disjoint state, so they load together. */
   async function ensureTokenInputs(): Promise<void> {
     await Promise.all([ensurePostTransformCss(), ensurePublishedThemeContract()]);
   }
@@ -611,7 +578,6 @@ export function createVitePlugins(
     }));
     return {
       projectId: options.projectId ?? (root ? basename(root) : "vite"),
-      // Without a framework there are no component boundaries to describe, so the project is HTML and CSS.
       host: framework?.hostLabel ?? "static-html",
       framework: framework?.framework ?? "HTML",
       stylingSystem: stylingSystemLabel(stylingDialects),
@@ -693,14 +659,12 @@ export function createVitePlugins(
     });
   }
 
-  /** One virtual sheet module per opened component (`?component=` ids). */
   function sheetModules(server: ViteDevServer): ModuleNode[] {
     return [...server.moduleGraph.idToModuleMap.entries()]
       .filter(([id]) => componentSheetModuleTarget(id) !== undefined)
       .map(([, module]) => module);
   }
 
-  /** The checker pass finishes outside any file event, so it must repeat what handleHotUpdate does for changed contracts. */
   async function refreshAfterAsyncContracts(server: ViteDevServer): Promise<void> {
     try {
       const components = framework
@@ -727,7 +691,6 @@ export function createVitePlugins(
     enforce: "pre",
     config(userConfig, env) {
       if (!enabled || env.command !== "serve") return;
-      // Module resolution is a framework concern; without one this host asks nothing of the resolver.
       const frameworkConfig = framework?.viteConfig({
         projectRoot: userConfig.root ?? process.cwd(),
         demo: options.demo === true,
@@ -762,7 +725,6 @@ export function createVitePlugins(
       const runtimeWarning = framework?.unresolvedRuntimeWarning();
       if (runtimeWarning) server.config.logger.warn(runtimeWarning);
       framework?.onContractsChanged(() => void refreshAfterAsyncContracts(server));
-      // A wrapper created or deleted while a sheet is open changes the sheet entry itself, not a module it imports.
       const refreshSheets = (file: string): void => {
         if (root && framework && isSheetWrapperFile(framework.adapter, file, root)) void refreshAfterAsyncContracts(server);
       };
@@ -806,7 +768,7 @@ export function createVitePlugins(
       server.watcher?.on("unlink", (file) => handleStylesheetWatchEvent(server, file, "unlink"));
     },
     buildStart() {
-      // The browser imports virtual:design-tokens before styles.css is necessarily transformed, so transform-only collection would yield an empty first load.
+      // The browser may load virtual:design-tokens before styles.css transforms, so collect CSS up front.
       if (!enabled || (command !== "serve" && !demoBuild) || !root) return;
       for (const cssPath of scanCssFiles(root, [], root, buildOutputDirectory)) {
         try {
@@ -824,7 +786,6 @@ export function createVitePlugins(
       }
       framework?.warmUp();
     },
-    // A demo build warms the type-aware checker worker too; only a dev server's close disposes it otherwise, so the build would never exit.
     closeBundle() {
       if (command === "build" && !watchBuild) framework?.dispose();
     },
@@ -840,12 +801,11 @@ export function createVitePlugins(
     },
     async load(id) {
       if (id === RESOLVED_TOKENS_ID) {
-        // ADR-0002: production builds receive an empty token table.
+        // Production builds receive an empty token table.
         if (command === "build" && !demoBuild) {
           return `export const tokenCatalog = [];\nexport const tokens = [];\nexport const tokenDiagnostics = [];\nexport const tokenGeneration = "";\nexport const nudgeUiProjectId = "";\nexport default tokens;\n`;
         }
         await ensureTokenInputs();
-        // One immutable snapshot is serialized verbatim; there is no post-snapshot enrichment.
         const runtime = buildRuntimeSnapshot();
         lastPublishedGeneration = runtime.tokenGeneration;
         return `export const tokenCatalog = ${JSON.stringify(runtime.tokenCatalog)};\nexport const tokens = ${JSON.stringify(runtime.tokens)};\nexport const tokenDiagnostics = ${JSON.stringify(runtime.tokenDiagnostics)};\nexport const tokenGeneration = ${JSON.stringify(runtime.tokenGeneration)};\nexport const nudgeUiProjectId = ${JSON.stringify(runtime.projectId)};\nexport default tokens;\n`;
@@ -855,7 +815,6 @@ export function createVitePlugins(
           return `export {};\n`;
         }
         if (options.demo === true) {
-          // Taken from the composed framework, so the demo bootstrap cannot drift from the served manifest.
           const identity = buildRuntimeSnapshot();
           return [
             'import { bootstrapNudgeUi, configureNudgeUiRuntime, detectFramework, isCanvasRenderer, isNudgeUiDirectUrl, openDemoEditor, readNudgeUiEditorTarget } from "nudge-ui/internal/inspector";',
@@ -863,7 +822,6 @@ export function createVitePlugins(
             ...(framework
               ? [`import { componentContracts } from ${JSON.stringify(framework.virtualModuleId)};`]
               : []),
-            // The application owns the top document so crawlers index it; only an explicit editor URL boots the editor (ADR-0049).
             'const __nudge_ui_renderer = isCanvasRenderer();',
             'const __nudge_ui_editor_target = __nudge_ui_renderer || isNudgeUiDirectUrl(window.location.href) ? null : readNudgeUiEditorTarget(window.location.href);',
             'if (__nudge_ui_editor_target) document.documentElement.setAttribute("data-nudge-ui-editor", "");',
@@ -910,7 +868,7 @@ export function createVitePlugins(
       order: "pre",
       async handler(code, id) {
         if (!enabled) return null;
-        if (command === "build" && !demoBuild) return null; // dev-only per ADR-0002; explicit demo builds are opt-in
+        if (command === "build" && !demoBuild) return null;
         if (CSS_EXT.test(id)) {
           const fileId = stripCssQuery(id);
           if (isHostSource(fileId)) {
@@ -918,7 +876,7 @@ export function createVitePlugins(
             discoveredHostCssFiles.add(fileId);
           }
           feedCssArtifact(id, code, "authored");
-          return null; // let Vite's CSS pipeline handle the actual stylesheet
+          return null;
         }
         if (!framework) return null;
         return framework.transform({
@@ -931,9 +889,8 @@ export function createVitePlugins(
       },
     },
     transformIndexHtml(html) {
-      // The static demo build imports the virtual module from the app entry, because Vite cannot preserve the dev HTML virtual-module URL.
+      // The static demo build imports the virtual module from the app entry; Vite cannot preserve the dev HTML URL.
       if (!enabled || demoBuild) return;
-      // Demo builds return above: they ship production React, which has no prop-editing toolkit.
       const headScript = framework?.documentHeadScript;
       const out = transformIndexHtmlHtml(html, command, {
         debug: options.debug === true,
@@ -965,12 +922,10 @@ export function createVitePlugins(
         } catch {
           framework.forget(ctx.file);
         }
-        // Vite must update importer edges first: a component can add or remove a stylesheet import.
         invalidateHmrModules(ctx.server, ctx.modules, ctx.timestamp);
         try {
           await ctx.server.transformRequest(ctx.file);
         } catch {
-          // Metadata still refreshes; the next successful transform rebuilds the roots.
         }
         postTransformPromise = null;
         await ensurePostTransformCss();
@@ -1001,7 +956,6 @@ export function createVitePlugins(
       if (!CSS_EXT.test(ctx.file)) return;
       const previousGeneration = currentTokenGeneration();
 
-      // So the next virtual-module load sees updated tokens; Vite's CSS reload runs in parallel.
       let hasAuthoredObservation = false;
       try {
         const code = await ctx.read();
@@ -1023,16 +977,13 @@ export function createVitePlugins(
 
       await refreshActiveStylesheetTokens();
 
-      // ctx.read() returns authored source, so re-run it through Vite to pick up Tailwind's generated stylesheet.
       postTransformPromise = null;
       try {
         await ctx.server.transformRequest(ctx.file);
       } catch {
-        // Marks the transform failed so authored rows survive with a recoverable diagnostic.
         if (hasAuthoredObservation) feedCssTransformFailure(ctx.file);
       }
 
-      // Every feed for this event has settled, so invalidate only on a real generation change.
       const { changed, generation, virtual } = invalidateTokensIfChanged(ctx.server);
       if (generation !== previousGeneration && !virtual) {
         ctx.server.ws.send({ type: "full-reload", path: "*" });

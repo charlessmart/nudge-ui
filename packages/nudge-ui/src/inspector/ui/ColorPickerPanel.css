@@ -39,11 +39,9 @@
   box-shadow: var(--shadow-thumb);
   pointer-events: none;
   transform: translate(-50%, -50%);
-  /* Releases settle on the shared spring; `scale` stays apart from the centering transform. */
   transition: scale var(--spring-duration) var(--spring-ease);
 }
 
-/* A grab goes in fast, like a button press. */
 .color-picker__surface:active .color-picker__thumb {
   scale: 1.15;
   transition: scale var(--press-duration) ease-out;
@@ -77,7 +75,6 @@
   background: linear-gradient(90deg, transparent, var(--track-color)), var(--color-picker-checker);
 }
 
-/* The opacity thumb shows its translucent color over the same checkerboard as the rail. */
 .color-picker__slider--alpha .slider__thumb {
   background: linear-gradient(var(--thumb-color), var(--thumb-color)), var(--color-picker-checker);
 }
@@ -137,7 +134,6 @@
   text-align: left;
 }
 
-/* One field for value and unit: a separator before it, the focus ring around both. */
 .color-picker__alpha {
   display: flex;
   min-width: 0;

@@ -47,7 +47,6 @@ describe("browser CSS inspection registry", () => {
 
     disposeBrowserCssInspection(document);
 
-    // Revision counters never reset: disposal advances past (4,2) so pre-disposal caches miss.
     expect(documentRevisions(document)).toEqual({ element: 5, stylesheet: 3 });
     expect(first.inspect(document.createElement("div")).target.status).toBe("disposed");
   });

@@ -52,7 +52,6 @@ export function SettingsDialog({
   projectId,
 }: SettingsDialogProps): ReactElement {
   const [activeSection, setActiveSection] = useState<SettingsSection>(initialSection);
-  // Reset cannot be undone, so it asks first; the question takes the content area until it is answered.
   const [confirmingReset, setConfirmingReset] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const instructionsRef = useRef<HTMLTextAreaElement>(null);

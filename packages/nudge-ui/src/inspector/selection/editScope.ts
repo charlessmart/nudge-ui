@@ -23,7 +23,6 @@ export interface InstanceEvidence {
 
 let sourceSiteMatchCounts = new WeakMap<Document, WeakMap<HTMLElement, Map<string, number>>>();
 
-/** Test hook: clears the memoized source-site match counts. */
 export function resetSourceSiteMatchCounts(): void {
   sourceSiteMatchCounts = new WeakMap();
 }
@@ -35,7 +34,6 @@ function querySourceSiteMatches(el: HTMLElement): number {
   try { return doc.querySelectorAll(selector).length; } catch { return 0; }
 }
 
-/** Memoized per element and scope revision so the render path avoids repeated full-document queries. */
 export function countSourceSiteMatches(el: HTMLElement, revision = 0): number {
   const cid = el.getAttribute("data-cid") ?? "";
   const src = el.getAttribute("data-src") ?? "";
@@ -133,7 +131,6 @@ export function canPlanBatchEditScopes(selectedElements: readonly HTMLElement[])
   return analyzeBatchEditScopes(selectedElements) !== null;
 }
 
-/** Resolves safe scopes immediately before a write is committed. */
 export function planBatchEditScopes(
   selectedElements: readonly HTMLElement[],
 ): ReadonlyMap<HTMLElement, BatchScopeFields> | null {

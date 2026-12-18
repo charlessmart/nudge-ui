@@ -57,7 +57,6 @@ export function inspectComponentTargets(element: HTMLElement): RuntimeComponentT
   return targets;
 }
 
-/** Nearest first; null means no enabled runtime could read the element's ancestry. */
 export function inspectRootInvocations(element: HTMLElement): ComponentRootInvocation[] | null {
   let invocations: ComponentRootInvocation[] | null = null;
   const ownerGlobal = element.ownerDocument.defaultView ?? globalThis;
@@ -80,7 +79,6 @@ function diagnoseAdapter(adapter: ComponentRuntimeAdapter, detail: string): void
   console.warn(`[nudge-ui] Ignored invalid ${adapter.framework} Adapter inspection: ${detail}`);
 }
 
-/** Multiplicity is never inferred from DOM order. */
 export function callsiteMultiplicity(target: RuntimeComponentTarget): number | null {
   return target.mountedCount === undefined ? null : target.mountedCount;
 }

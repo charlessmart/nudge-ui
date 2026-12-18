@@ -1,6 +1,5 @@
 import type { PixelImage } from "./screenMarkers.ts";
 
-/** A still page sends no new frames, so waiting for one gives up after this and reads the frame already shown. */
 const FRAME_WAIT_MS = 150;
 
 type CaptureControllerConstructor = new () => object;
@@ -9,13 +8,9 @@ type FrameCallbackVideo = HTMLVideoElement & {
   requestVideoFrameCallback?(callback: () => void): number;
 };
 
-/** A shared screen, window or tab, open for exactly one screenshot. */
 export interface DisplayCapture {
-  /** Resolves once the stream delivers a frame newer than the call, or after a short wait on a still screen. */
   nextFrame(): Promise<void>;
-  /** The frame the stream shows now. */
   read(): PixelImage;
-  /** Ends the share, which also takes the browser's sharing indicator away. */
   stop(): void;
 }
 
@@ -23,11 +18,7 @@ function stopStream(stream: MediaStream): void {
   for (const track of stream.getTracks()) track.stop();
 }
 
-/**
- * Asks the browser to share the screen. It must be called inside the click that asked for the screenshot, before
- * anything awaits: Safari and Firefox refuse screen sharing outside a user gesture. Chromium is asked for this tab;
- * Safari and Firefox offer a window or a screen, and the corner markers find the page in it.
- */
+/** Requests screen share; must be called synchronously inside the click gesture or Safari/Firefox refuse. */
 export function requestDisplayCapture(win: Window = window): Promise<DisplayCapture> {
   const devices = win.navigator?.mediaDevices;
   if (typeof devices?.getDisplayMedia !== "function") {

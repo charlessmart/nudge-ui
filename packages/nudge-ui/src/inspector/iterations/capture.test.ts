@@ -38,7 +38,6 @@ describe("HTML iteration capture", () => {
       <picture><source media="(max-width: 600px)" srcset="/mobile.png"><img src="data:image/png;base64,AA==" srcset="/desktop.png 2x"></picture>
     </body></html>`);
     doc.close();
-    // Projection edits are inserted through CSSOM, so cloning text alone loses them.
     doc.querySelector<HTMLStyleElement>("#nudge-ui-styles")!.sheet!.insertRule(".layout { color: purple; }");
 
     const html = await captureHtmlIteration(frame);
@@ -77,17 +76,14 @@ describe("HTML iteration capture", () => {
       expect(card.getAttribute("data-cid")).toBe("card-1");
       expect(card.getAttribute("data-src")).toBe("src/Card.tsx:4:7");
       expect(card.getAttribute("data-cprops")).toBe('{"tone":"info"}');
-      // Pending edits are not baked in: the renderer in the snapshot projects them like in any frame.
       expect(html).not.toContain("purple");
       expect(html).not.toContain("outline");
       expect(html).toContain("color: black");
-      // Assets stay on the dev server instead of being embedded, and nothing was fetched to embed them.
       expect(snapshot.querySelector("img")!.getAttribute("src")).toMatch(/\/logo\.png$/);
       expect(card.getAttribute("style")).toContain("bg.png");
       expect(html).not.toContain("data:");
       expect(fetch).not.toHaveBeenCalled();
 
-      // The managed stylesheet's selectors target the identity attributes, so a pending edit reaches the snapshot.
       const view = document.createElement("iframe");
       document.body.append(view);
       const shown = view.contentDocument!;

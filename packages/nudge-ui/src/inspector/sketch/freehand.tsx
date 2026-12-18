@@ -53,11 +53,9 @@ export function getSvgPathFromStroke(points: readonly Vec2[], closed = true): st
   return closed ? `${result} Z` : result;
 }
 
-/** The arrowhead's two barbs spread this far to either side of the shaft, and are this many line widths long unless the shaft is short. */
 const ARROWHEAD_SPREAD = Math.PI / 6.5;
 const ARROWHEAD_LENGTH_IN_WIDTHS = 4.5;
 
-/** A shaft from the tail to the head, then the two barbs that make the head. */
 function arrowPath(points: readonly SketchPoint[], width: number, scaleX: number, scaleY: number): string {
   const tail = points[0];
   const head = points[1];
@@ -71,7 +69,6 @@ function arrowPath(points: readonly SketchPoint[], width: number, scaleX: number
   return `M ${number(tailX)} ${number(tailY)} L ${number(headX)} ${number(headY)} M ${number(left[0]!)} ${number(left[1]!)} L ${number(headX)} ${number(headY)} L ${number(right[0]!)} ${number(right[1]!)}`;
 }
 
-/** The ellipse inscribed in the stroke's (possibly rotated) box, as two half arcs. */
 function ellipsePath(stroke: Pick<SketchStroke, "points" | "width" | "rotation">, scaleX: number, scaleY: number): string {
   const frame = strokeFrame(stroke);
   const radiusX = (frame.width / 2) * scaleX;
@@ -108,17 +105,12 @@ export function sketchStrokePath(stroke: Pick<SketchStroke, "kind" | "points" | 
   return getSvgPathFromStroke(sketchStrokeOutline(stroke, scaleX, scaleY));
 }
 
-/**
- * The line a mark is picked up by: a freehand stroke's centre line rather than its filled outline, and a box or circle
- * by its outline only, so a click inside a drawn box still reaches the page under it. Text is picked up by its note.
- */
 export function sketchHitPath(stroke: Pick<SketchStroke, "kind" | "points" | "width" | "rotation">): string {
   if (stroke.kind === "text") return "";
   if (stroke.kind === "freehand") return linePath(stroke.points, 1, 1);
   return sketchStrokePath(stroke);
 }
 
-/** The note's lift off the page, as a pair of soft shadows that keep pointing down however the note is turned. */
 function NoteShadow({ id }: { readonly id: string }): ReactElement {
   return (
     <filter id={id} x="-25%" y="-30%" width="150%" height="170%" colorInterpolationFilters="sRGB">
@@ -128,7 +120,6 @@ function NoteShadow({ id }: { readonly id: string }): ReactElement {
   );
 }
 
-/** Lines are spaced to fill the layer's box, so a resized or projected box keeps its text inside it. The words sit on a white note, like a sticky note. */
 function SketchTextElement({ stroke, shadowId }: { readonly stroke: SketchStroke; readonly shadowId: string }): ReactElement {
   const { frame, lines, lineHeight } = textLayout(stroke);
   const padding = stroke.width / 2;
@@ -173,10 +164,6 @@ export interface SketchSvgLayerProps {
   readonly strokes: readonly SketchStroke[];
 }
 
-/**
- * Memoized: strokes are kept in page coordinates and scrolled by a transform around this layer, so scrolling never
- * re-runs the freehand outlines. Pass the same array while the marks are unchanged.
- */
 export const SketchSvgLayer = memo(function SketchSvgLayer({ strokes }: SketchSvgLayerProps): ReactElement {
   const shadowId = `${useId()}-note-shadow`;
   return (
@@ -188,7 +175,6 @@ export const SketchSvgLayer = memo(function SketchSvgLayer({ strokes }: SketchSv
         if (!path) return null;
         const color = stroke.color || SKETCH_STROKE_COLOR;
         const shape = isSketchShapeKind(stroke.kind);
-        // An arrow is only a line; a rectangle and a circle also take a faint wash of their color.
         const filled = stroke.kind === "rectangle" || stroke.kind === "ellipse";
         return (
           <path

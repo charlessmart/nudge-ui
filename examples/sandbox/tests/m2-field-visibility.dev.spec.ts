@@ -14,7 +14,6 @@ test("dev: spacing stays editable through zero and videos omit inherited text co
       ":root { --visibility-zero: 0px; } .hero h1 { margin: var(--visibility-zero); }",
   });
   await app.locator(".hero h1").click();
-  // Zero margin stays out of the Layout section until it is added from the layout options.
   await expect(page.locator('[data-test="spacing-margin"]')).toHaveCount(0);
   const padding = page.locator('[data-test="spacing-padding"]');
   // Padding is always shown now, so there is no add button to press.

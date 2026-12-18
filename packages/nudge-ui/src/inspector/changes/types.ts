@@ -9,13 +9,11 @@ import type {
 } from "./editModel.ts";
 
 export interface RuntimeElementEvidence {
-  /** Omitted by legacy records, which are all runtime-created DOM. */
   reason?: "runtime-created" | "unannotated";
   tagName: string;
   text: string | null;
   props: string | null;
   ariaLabel: string | null;
-  /** Nearest-ancestor selector path; omitted by records captured before it existed. */
   domPath?: string | null;
   elementId?: string | null;
 }
@@ -23,19 +21,15 @@ export interface RuntimeElementEvidence {
 export interface SourceElementEvidence {
   tagName: string;
   props: string | null;
-  /** Omitted by older saved changes. */
   text?: string | null;
   ariaLabel?: string | null;
   domPath?: string | null;
   elementId?: string | null;
 }
 
-/** Where an inline style value is written in source (ADR-0053). */
 export interface InlineStyleSource {
   kind: "literal" | "expression" | "opaque";
-  /** The authored key, such as `paddingHorizontal`; absent when the value comes from an opaque style. */
   property?: string;
-  /** The value's source text, or the opaque style's. */
   source: string;
 }
 
@@ -44,7 +38,6 @@ export interface ElementChangeRecord {
   cid: string;
   file: string;
   line: number;
-  /** Exact source column for static HTML; omitted by legacy React records. */
   column?: number;
   selector: string;
   property: string;
@@ -59,12 +52,9 @@ export interface ElementChangeRecord {
   oldRawValue?: string;
   source: { file: string; line: number; component: string };
   runtimeEvidence?: RuntimeElementEvidence;
-  /** Authored facts that relocate the source site after its position shifts. */
   sourceEvidence?: SourceElementEvidence;
   scope?: EditScope;
-  /** Presentation only; absent from older edits. */
   sourceInstanceCount?: number;
-  /** Durable, controller-owned target for one rendered output. */
   instanceOverride?: RenderedInstanceOverride;
   state?: "base" | "hover" | "active" | "focus" | "focus-visible" | "disabled";
   /** States whose own rule sets this property; a base edit leaves them their value, as editing the base rule in source would. */

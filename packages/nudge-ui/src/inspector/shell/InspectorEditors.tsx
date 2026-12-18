@@ -20,12 +20,10 @@ export interface InspectorEditorsProps {
   readonly tokenRows: ResolvedProperty[];
   readonly styleState: InteractionState;
   readonly showText: boolean;
-  /** The page carries only inherited and canvas styles; box and structure editors do not apply. */
   readonly pageTarget?: boolean;
   readonly backgroundTokenRow: ResolvedProperty | null;
 }
 
-/** Composes the same style editors for the live inspector and fixture hosts. */
 export function InspectorEditors({ selected, styleSelection, tokenEntries, tokenRows, styleState, showText, pageTarget = false, backgroundTokenRow }: InspectorEditorsProps): ReactElement {
   if (pageTarget) {
     return (
@@ -41,7 +39,6 @@ export function InspectorEditors({ selected, styleSelection, tokenEntries, token
   return (
     <AtRuleContextProvider rows={tokenRows}>
       <div className="style-editors" data-test="style-editors">
-        {/* Editors publish changes through the draft store and browser inspection. */}
         <LayoutSection key={`layout-${styleState}`} element={selected} selection={styleSelection} entries={tokenEntries} tokenRows={tokenRows} />
         <AppearanceSection key={`appearance-${styleState}`} element={selected} selection={styleSelection} entries={tokenEntries} tokenRows={tokenRows} />
         {showText ? <>

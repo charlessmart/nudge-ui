@@ -27,7 +27,6 @@ function tracked<K extends keyof HTMLElementTagNameMap>(tag: K, src: string, tex
   return element;
 }
 
-/** `<section>` with a heading, two cards and a footnote, each written on its own line of Pricing.tsx. */
 function pricing() {
   const section = tracked("section", "src/pages/Pricing.tsx:40:5");
   const heading = tracked("h2", "src/pages/Pricing.tsx:41:7", "Plans");
@@ -123,7 +122,6 @@ describe("structural wraps", () => {
     const before = Array.from(section.childNodes);
 
     createStructuralWrap([first, second], { id: "wrap-1" });
-    // Text between the elements stays in the parent, after the wrapper.
     expect(Array.from(section.childNodes)).toEqual([heading, wrapperIn(section), space, note]);
     expect(revertStructuralChange("wrap-1")).toBe(true);
 
@@ -180,7 +178,6 @@ describe("structural wraps", () => {
       { property: "flex-direction", value: "column", oldRawValue: "row" },
       { property: "align-items", value: "center", oldRawValue: "normal" },
     ]));
-    // Outside a flex parent the wrapper still starts as flex, running the way the elements sit.
     section.style.display = "grid";
     expect(wrapperLayoutStyles(section, [first, second])).toContainEqual({ property: "display", value: "flex", oldRawValue: "block" });
   });
@@ -195,11 +192,9 @@ describe("structural wraps", () => {
       sourceSite: { cid: WRAPPER_CID, src: wrapperSource("wrap-1") },
       locator: { kind: "evidence", occurrence: 0, props: null, text: null, ariaLabel: null },
     });
-    // Replaying for the move keeps the same wrapper node, so a selected wrapper stays selected.
     expect(findWrapperElement(document, "wrap-1")).toBe(wrapper);
     expect(Array.from(wrapper.children)).toEqual([first, second, heading]);
 
-    // A full replay rebuilds the wrapper before the move that targets it.
     resetStructuralDeleteProjection();
     expect(applyStructuralProjection(document, getStructuralChanges())).toEqual([
       { changeId: "wrap-1", status: "applied" },
@@ -289,7 +284,6 @@ describe("structural wraps", () => {
     expect(Array.from(section.children).filter((child) => !isDeletePreview(child))).toEqual([heading, first, second, note]);
     expect(isDeletePreview(group)).toBe(true);
 
-    // The use case: take the top two out of their group and put the bottom two in a new one.
     createStructuralWrap([second, note], { id: "wrap-1" });
     expect(getStructuralProjectionReports(document)).toEqual([
       { changeId: "unwrap-1", status: "applied" },

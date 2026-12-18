@@ -8,7 +8,6 @@ import { nudgeUi } from "../../packages/nudge-ui/src/hosts/vite/index.ts";
 const inspector = fileURLToPath(new URL("../../packages/nudge-ui/src/inspector", import.meta.url));
 const portal = fileURLToPath(new URL("./src/portalContainer.ts", import.meta.url));
 
-/** Adapt shadow-host CSS and portals only in the fixture module graph. */
 function fixtureEnvironment(): Plugin {
   return {
     name: "inspector-workbench-environment",
@@ -22,7 +21,6 @@ function fixtureEnvironment(): Plugin {
       if (id !== "\0virtual:workbench-styles") return null;
       const manifest = resolve(inspector, "ui/styles.ts");
       this.addWatchFile(manifest);
-      // Reuse the production stylesheet manifest, but retain Vite CSS source identities.
       const imports = [...readFileSync(manifest, "utf8").matchAll(/from "([^"]+\.css)\?inline"/g)];
       return imports.map((match) => `import ${JSON.stringify(resolve(inspector, "ui", match[1]!))};`).join("\n");
     },
@@ -39,7 +37,6 @@ export default defineConfig({
     sourceRoots: [inspector],
   }) as PluginOption],
   resolve: {
-    // Share one component runtime between transformed fixtures and the source-imported inspector.
     alias: [
       { find: "nudge-ui/internal/component-runtime", replacement: resolve(inspector, "componentSemantics/react/runtime.tsx") },
       { find: "@inspector", replacement: inspector },

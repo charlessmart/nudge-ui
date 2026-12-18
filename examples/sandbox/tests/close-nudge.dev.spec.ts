@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openEditor } from "@nudge-ui/compatibility/playwright";
 
-// Closing leaves the plain app with one floating button; reloads stay closed, and the button reopens the editor.
 test("Close Nudge leaves the plain page and the floating button reopens the editor", async ({ page }) => {
   await openEditor(page, "/app?nudge-ui=editor");
 

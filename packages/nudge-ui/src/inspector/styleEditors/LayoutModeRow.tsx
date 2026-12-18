@@ -40,25 +40,21 @@ export interface LayoutModeRowProps {
   selection?: StyleSelection | null;
   isFlexContainer: boolean;
   isGridContainer: boolean;
-  /** Whether the parent lays the element out as a flex or grid item; each adds its item fields to the options menu. */
   isFlexChild?: boolean;
   isGridChild?: boolean;
   revision?: number;
   onAfterEdit?: () => void;
-  /** Optional groups the section only shows once added, such as margin and inset; listed at the foot of the options menu. */
   addActions?: ReadonlyArray<LayoutAddAction>;
 }
 
 export interface LayoutAddAction {
   key: string;
   label: string;
-  /** Replaces the default plus when the group has its own field glyph, such as margin. */
   icon?: ReactNode;
   disabled: boolean;
   onAdd(): void;
 }
 
-/** One row picks how the element lays out its children; the rest of the display options sit behind the menu. */
 export function LayoutModeRow(props: LayoutModeRowProps): ReactElement {
   return (
     <div className="layout__mode">

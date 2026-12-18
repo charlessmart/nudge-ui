@@ -1,11 +1,9 @@
 import type { ReactElement } from "react";
 
 interface SizeLimitIconProps {
-  /** The path data of each stroke in the icon's 24 x 24 box. */
   paths: readonly string[];
 }
 
-/** Drawn on the icon grid with the shared stroke width; the colour follows the field's leading style. */
 function SizeLimitIcon({ paths }: SizeLimitIconProps): ReactElement {
   return (
     <svg

@@ -461,13 +461,10 @@ describe("package wrapper detection", () => {
     try {
       const contracts = extractPackageComponentContracts({ hostFile, moduleSpecifier: "@fixture/kit" });
       const roles = Object.fromEntries(contracts.map((contract) => [contract.name, contract.role ?? null]));
-      // Children, no styling surface and nothing to vary: nothing is drawn that a sheet could style.
       expect(roles.Toast).toBe("wrapper");
-      // A variant axis means a real component, whatever it is called.
       expect(roles.Heading).toBeNull();
       expect(roles.Chip).toBeNull();
       expect(roles.Spinner).toBeNull();
-      // Only when the structure is ambiguous does the name break the tie.
       expect(roles.ThemeProvider).toBe("wrapper");
     } finally {
       rmSync(root, { recursive: true, force: true });

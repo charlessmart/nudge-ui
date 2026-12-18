@@ -4,7 +4,6 @@
 <body>
 <main id="app"></main>
 <script>
-  // Every state lives at this one URL, which is what flow recipes exist for.
   const app = document.getElementById("app");
   const items = JSON.parse(localStorage.getItem("cart") || "[]").length;
   function form(error) {

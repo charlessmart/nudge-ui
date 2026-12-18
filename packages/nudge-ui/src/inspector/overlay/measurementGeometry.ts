@@ -8,7 +8,6 @@ export interface MeasurementSegment {
   axis: MeasurementAxis;
   from: { x: number; y: number };
   to: { x: number; y: number };
-  /** A ruler has a visible, rounded pixel label; projections do not. */
   distance?: number;
 }
 
@@ -60,7 +59,6 @@ function hasLength(from: number, to: number): boolean {
   return Math.abs(to - from) > EPSILON;
 }
 
-/** On overlap the ruler switches to the hovered element's far edge; containment gets two inset measurements. */
 function getAxisRulers(
   selected: AxisBounds,
   hovered: AxisBounds,
@@ -98,7 +96,6 @@ function getAxisRulers(
     ].filter((ruler) => hasLength(ruler.selectedEdge, ruler.hoveredEdge));
   }
 
-  // Partially overlapping boxes measure from the selected outside edge to the hover's far edge rather than a zero or negative gap.
   if (centerFromBounds(selected) >= centerFromBounds(hovered)) {
     return [{ selectedEdge: selected.min, hoveredEdge: hovered.min }];
   }
@@ -124,7 +121,6 @@ function createSegment(
   };
 }
 
-/** A perpendicular dotted extension joins the centerline ruler when it misses the hovered edge. */
 function appendPrimaryRulers(
   segments: MeasurementSegment[],
   selected: Rect,

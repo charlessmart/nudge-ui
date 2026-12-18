@@ -21,7 +21,6 @@ export function createProjectContextPlugin(): Plugin {
     },
     load(id) {
       if (id !== RESOLVED_CONTEXT_ID) return null;
-      // Empty root degrades to undefined so annotation paths stay unchanged.
       return `export const projectRoot = ${JSON.stringify(projectRoot ?? "")};\n`;
     },
   };

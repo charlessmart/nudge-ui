@@ -12,6 +12,7 @@ import {
 } from "./viewStore.ts";
 import { handleElementClick } from "./rendererSelectionProxy.ts";
 import { getSelectedElements, useSelectedElement, useSelectedElements } from "../selection/selectionStore.ts";
+import { useHoveredLayer } from "../layers/layerHoverStore.ts";
 import {
   readBorderWidths,
   toRect,
@@ -98,7 +99,6 @@ interface FrameOverlayState {
   spacingGuides: Rect[];
   spacingAreas: Rect[];
   spacingHandleBadge: { point: { x: number; y: number }; value: number } | null;
-  /** The hovered element shares its source site with other rendered elements. */
   linked: boolean;
 }
 
@@ -111,7 +111,6 @@ interface FrameMeasureState {
 interface CanvasDragState {
   iframe: CanvasFrame;
   element: HTMLElement;
-  /** Lifts the element out of the page and reflows it around the drop while the pointer moves. */
   preview: DragPreview;
 }
 
@@ -135,14 +134,12 @@ interface CanvasSpacingBadgeState {
   iframe: CanvasFrame;
   point: { x: number; y: number };
   value: number;
-  /** Shift is snapping to 8px steps: the badge rides the snapped handle instead of the raw pointer. */
   snapping: boolean;
 }
 
 interface ResizeTarget {
   iframe: CanvasFrame;
   element: { elementId: string; cid: string; src: string };
-  /** The drawn handle's side in the frame's px. */
   handleSize: number;
 }
 
@@ -152,7 +149,6 @@ function resizeTargetMessage(target: ResizeTarget | null): Extract<ControllerMes
     : { type: "resize-target", target: null };
 }
 
-/** Only the frames whose target changes hear about it, rather than every card in the workspace. */
 function postResizeTarget(iframe: CanvasFrame, target: ResizeTarget | null): void {
   for (const [cardId, candidate] of getRegisteredFrames()) {
     if (candidate === iframe) connectFrame(cardId, iframe).post(resizeTargetMessage(target));
@@ -165,7 +161,6 @@ interface CanvasResizeDragState {
   plan: ResizePlan;
   start: { x: number; y: number };
   requested: ResizeSize;
-  /** Inline values the preview overwrote, per property, so a cancel restores the page's own declarations. */
   originals: Map<string, { value: string; priority: string }>;
 }
 
@@ -213,7 +208,6 @@ function clearResizeDrag(ref: { current: CanvasResizeDragState | null }): void {
   if (drag) restoreResizePreview(drag);
 }
 
-/** Commits the size the element renders; the committed properties stay inline until the projected rule lands. */
 function commitResizeDrag(drag: CanvasResizeDragState, pending: PendingSpacingCommit[]): void {
   const rendered = renderedResizeValues(drag.plan, drag.requested);
   const declarations = resizeCommitDeclarations(drag.plan, rendered);
@@ -258,7 +252,6 @@ interface PendingSpacingCommit {
   originalInlinePriority: string;
 }
 
-/** An element that is already the only selection keeps its record; re-resolving can differ only in derived metadata. */
 function selectGestureElement(element: HTMLElement): void {
   const current = getSelectedElements();
   if (current.length === 1 && current[0]!.domElement === element) return;
@@ -266,7 +259,6 @@ function selectGestureElement(element: HTMLElement): void {
   if (selected) setSelectedElement(selected);
 }
 
-/** The renderer reports its last clicked element; the layer tree may have since selected another one. */
 function singleSelectedRendererElement(element: HTMLElement | null): HTMLElement | null {
   const current = getSelectedElements();
   return current.length === 1 && current[0]!.domElement === element ? element : null;
@@ -278,7 +270,6 @@ function spacingBadgeForDrag(
   snapping = false,
 ): CanvasSpacingBadgeState {
   const badgePoint = { x: point.x, y: point.y };
-  // The badge rides the snapped handle rather than the pointer, which sits somewhere between two snaps.
   if (snapping) badgePoint[drag.affordance.dragAxis] += spacingSnapOffset(drag.affordance, drag.start, point);
   return { iframe: drag.iframe, point: badgePoint, value: drag.currentValue, snapping };
 }
@@ -340,7 +331,6 @@ function clearSpacingDrag(ref: { current: CanvasSpacingDragState | null }): void
   restoreSpacingPreview(drag);
 }
 
-/** Returns true when an 8px snap stepped to a new value, so the handle can morph and settle. */
 function applySpacingPreview(
   drag: CanvasSpacingDragState,
   point: { x: number; y: number },
@@ -367,7 +357,6 @@ function restoreSpacingPreview(drag: CanvasSpacingDragState): void {
   endLayoutPreview(drag.element, drag.affordance.property);
 }
 
-/** On a real change the preview inline stays applied; the caller must register a PendingSpacingCommit. */
 function commitSpacingDrag(drag: CanvasSpacingDragState): ElementChangeRecord[] {
   if (drag.currentValue === drag.startValue) {
     restoreSpacingPreview(drag);
@@ -380,7 +369,6 @@ function commitSpacingDrag(drag: CanvasSpacingDragState): ElementChangeRecord[] 
   }]);
 }
 
-/** Removes the preview inline once the projected sheet alone reproduces the value; retries on the next acknowledgement. */
 function tryReleasePendingSpacingCommit(commit: PendingSpacingCommit): boolean {
   const { element, property, committedValue } = commit;
   if (!element.isConnected) return true;
@@ -409,7 +397,6 @@ function releasePendingSpacingCommits(
   pending.length = write;
 }
 
-/** Restores a held preview inline whose committed rule was undone, reverted, or cleared. */
 function reconcilePendingSpacingCommits(pending: PendingSpacingCommit[]): void {
   if (pending.length === 0) return;
   const survivingKeys = new Set(getActiveDraftChanges().changes.map(changeKey));
@@ -431,7 +418,6 @@ function reconcilePendingSpacingCommits(pending: PendingSpacingCommit[]): void {
   pending.length = write;
 }
 
-/** Folds an older unapplied commit for the same element and property into the newest one. */
 function pushPendingSpacingCommit(
   pending: PendingSpacingCommit[],
   next: PendingSpacingCommit,
@@ -451,12 +437,10 @@ function pushPendingSpacingCommit(
 }
 
 const LINKED_PEER_LIMIT = 200;
-/** Frames the follow loop keeps measuring after outlines stop moving, covering the commit that applies a pan. */
 const OUTLINE_IDLE_FRAMES = 8;
 
 /** Writes the outline boxes straight to the DOM, so a stale React render cannot win; returns whether any moved. */
 function syncOutlinePositions(frame: CanvasFrame, outlines: ReadonlyMap<HTMLElement, HTMLElement>): boolean {
-  // Component sheet outlines include instances in other frames, which project through their own frame.
   const viewports = new Map<CanvasFrame, FrameViewport>();
   let moved = false;
   for (const [element, node] of outlines) {
@@ -479,10 +463,6 @@ function isLinkedElement(element: HTMLElement | null): boolean {
   return element !== null && getEditScope(element) === "source-site" && findLinkedPeers(element, null).length > 0;
 }
 
-/**
- * Instances in other frames that a component sheet edit reaches: the definition site, narrowed to the active variant,
- * so the application frame shows which of its elements will change.
- */
 function findComponentInstancesInOtherFrames(
   element: HTMLElement,
   scope: VariantScope | null,
@@ -512,11 +492,9 @@ function findComponentInstancesInOtherFrames(
   return found;
 }
 
-/** Other elements rendered from the selected element's source site. */
 function findLinkedPeers(element: HTMLElement, scope: VariantScope | null): HTMLElement[] {
   const site = sourceSiteSelector(element.getAttribute("data-cid") ?? "", element.getAttribute("data-src") ?? "");
   if (!site) return [];
-  // In a component sheet the edit reaches only the active variant's cells.
   const selector = scope && element.closest("[data-nudge-ui-sheet-cell]") ? `${site}${variantScopeSelector(scope)}` : site;
   try {
     return [...element.ownerDocument.querySelectorAll<HTMLElement>(selector)]
@@ -532,7 +510,7 @@ export function CanvasElementOverlay(): ReactElement | null {
   const [measureState, setMeasureState] = useState<FrameMeasureState | null>(null);
   const [, refreshSelectedGeometry] = useReducer((revision: number) => revision + 1, 0);
   const selected = useSelectedElement();
-  // The overlay draws flat chrome over the board, so it follows the selection's own frame rather than the whole board.
+  const hoveredLayer = useHoveredLayer();
   const selectedFrame = findCanvasFrameByDocument(selected?.domElement.ownerDocument);
   const selectedFrameExploded = useFrameExploded(findCanvasCardIdByDocument(selected?.domElement.ownerDocument));
   const selectedElements = useSelectedElements();
@@ -547,20 +525,17 @@ export function CanvasElementOverlay(): ReactElement | null {
     setHover(null);
     setMeasureState(null);
   }, [layoutTransitioning]);
-  const cards = useCanvasCards(); // Projected geometry must follow card drag and resize updates.
+  const cards = useCanvasCards();
   const cardGeometryKey = cards.map((card) => `${card.id}:${card.x}:${card.y}:${card.width}:${card.height}`).join("|");
   const projectionGeometryKey = `${presentation}:${camera.x}:${camera.y}:${camera.zoom}:${cardGeometryKey}`;
   const previousProjectionGeometryKey = useRef(projectionGeometryKey);
   const dragRef = useRef<CanvasDragState | null>(null);
-  /** The dragged element leaves the layout while it moves, so its selection chrome waits for the drop. */
   const [elementDragging, setElementDragging] = useState(false);
   const spacingDragRef = useRef<CanvasSpacingDragState | null>(null);
   const resizeDragRef = useRef<CanvasResizeDragState | null>(null);
-  /** The element whose handles the renderers hit-test, re-sent when a renderer (re)connects. */
   const resizeTargetRef = useRef<ResizeTarget | null>(null);
   const pendingSpacingCommitsRef = useRef<PendingSpacingCommit[]>([]);
   const [spacingDragBadge, setSpacingDragBadge] = useState<CanvasSpacingBadgeState | null>(null);
-  /** Counts 8px snap steps in the current drag; it keys the handle so each step replays its settle. */
   const [spacingSnapTick, setSpacingSnapTick] = useState(0);
   const measureAltKeyRef = useRef(false);
   const dropGuide = useDropGuide("canvas");
@@ -588,6 +563,13 @@ export function CanvasElementOverlay(): ReactElement | null {
     })
     : [];
 
+  const hoveredLayerFrame = hoveredLayer?.isConnected ? findCanvasFrameByDocument(hoveredLayer.ownerDocument) : null;
+  const hoveredLayerViewport = hoveredLayerFrame ? measureFrameViewport(hoveredLayerFrame) : null;
+  const hoveredLayerRect = hoveredLayer && hoveredLayerViewport
+    ? toViewportRect(hoveredLayerViewport, toRect(hoveredLayer.getBoundingClientRect()))
+    : null;
+  const hoveredLayerLinked = useMemo(() => (hoveredLayer ? isLinkedElement(hoveredLayer) : false), [hoveredLayer]);
+
   const componentProps = useComponentProps(selectedElements.length === 1 ? selected : null);
   const activeVariantScope = useActiveVariantScope();
   const linkedPeers = selectedInCanvas && selectedElements.length === 1 && selected && getEditScope(selected.domElement) === "source-site"
@@ -595,7 +577,6 @@ export function CanvasElementOverlay(): ReactElement | null {
     : [];
   const projectedLinkedPeers = selectedFrameViewport
     ? linkedPeers.flatMap((peer) => {
-      // Peers scrolled out of the frame would otherwise be outlined on the board beside it.
       const rect = clipRect(toViewportRect(selectedFrameViewport, toRect(peer.getBoundingClientRect())), selectedFrameViewport);
       return rect ? [{ peer, rect }] : [];
     })
@@ -606,7 +587,6 @@ export function CanvasElementOverlay(): ReactElement | null {
   projectedLinkedPeers.push(...remoteComponentPeers);
   const selectionIsLinked = componentProps !== null || linkedPeers.length > 0;
 
-  // Camera transforms commit before iframe viewport geometry is readable; re-render once so overlays use the new frame rect.
   useLayoutEffect(() => {
     const geometryChanged = previousProjectionGeometryKey.current !== projectionGeometryKey;
     previousProjectionGeometryKey.current = projectionGeometryKey;
@@ -622,7 +602,6 @@ export function CanvasElementOverlay(): ReactElement | null {
     else outlineNodes.current.delete(element);
   };
 
-  // React renders a frame or more after a pan or scroll, so outlines follow the live geometry on their own frame loop.
   useEffect(() => {
     if (!selectedFrame) return;
     const frameDocument = selectedFrame.contentDocument;
@@ -655,6 +634,11 @@ export function CanvasElementOverlay(): ReactElement | null {
   }, [selected, selectedElements, selectedInCanvas, linkedPeers.length]);
 
   useEffect(() => {
+    if (!hoveredLayer?.isConnected) return;
+    return observeSelectedGeometry(hoveredLayer, refreshSelectedGeometry);
+  }, [hoveredLayer]);
+
+  useEffect(() => {
     const broadcastMeasureModifier = (altKey: boolean): void => {
       measureAltKeyRef.current = altKey;
       for (const [cardId, iframe] of getRegisteredFrames()) {
@@ -679,7 +663,6 @@ export function CanvasElementOverlay(): ReactElement | null {
     };
   }, []);
 
-  // Computed once per selection change, never per hover, so the measurement exclusion needs no per-hover scan.
   const selectedIdentity = useMemo((): ElementIdentity | null => {
     const el = selected?.domElement;
     if (!el) return null;
@@ -692,7 +675,6 @@ export function CanvasElementOverlay(): ReactElement | null {
     ? selected.domElement
     : null;
   const resizeTargetId = resizeTargetElement ? selectedIdentity?.elementId ?? null : null;
-  // The handles keep their screen size at any card zoom, so the renderer hit-tests them in its own, scaled px.
   const resizeHandleSize = selectedFrameViewport && selectedFrameViewport.scale > 0
     ? Math.round((RESIZE_HANDLE_SIZE / selectedFrameViewport.scale) * 1000) / 1000
     : RESIZE_HANDLE_SIZE;
@@ -710,14 +692,11 @@ export function CanvasElementOverlay(): ReactElement | null {
       }
       : null;
     resizeTargetRef.current = next;
-    // A resize whose element is no longer the selection (picked elsewhere mid-drag) ends here, so a late release
-    // commits nothing.
     if (resizeDragRef.current && resizeDragRef.current.element !== resizeTargetElement) clearResizeDrag(resizeDragRef);
     if (previous && previous.iframe !== next?.iframe) postResizeTarget(previous.iframe, null);
     if (next) postResizeTarget(next.iframe, next);
   }, [resizeTargetId, resizeTargetElement, selectedFrame, resizeHandleSize]);
 
-  // Undo/redo/revert/clear remove the record synchronously; restore the authored declaration before the next replace-styles lands.
   useEffect(() => {
     return subscribeActiveDraftChanges(() => {
       reconcilePendingSpacingCommits(pendingSpacingCommitsRef.current);
@@ -841,7 +820,6 @@ export function CanvasElementOverlay(): ReactElement | null {
           && spacingDescriptorMatches(handleAffordance, msg.spacing)
           ? { point: hoverPoint, value: handleAffordance.value }
           : null;
-        // Hover messages arrive every frame; the peer query runs once per element entered, not per message.
         const hoverRect = msg.rect;
         setHover((current) => ({
           iframe: frame.iframe,
@@ -908,7 +886,6 @@ export function CanvasElementOverlay(): ReactElement | null {
         setElementDragging(false);
         const startPoint = msg.startPoint ?? msg.point;
         if (msg.resize !== undefined && msg.resize !== null) {
-          // A stale handle (the selection moved on in the layer tree) starts nothing rather than a move.
           if (typeof msg.resize !== "string" || !isResizeHandle(msg.resize)
             || singleSelectedRendererElement(element) !== element || !isResizable(element)) return;
           const drag = startResizeDrag(frame.iframe, element, planResize(element, msg.resize), startPoint);
@@ -946,7 +923,6 @@ export function CanvasElementOverlay(): ReactElement | null {
         selectGestureElement(element);
         dragRef.current = { iframe: frame.iframe, element, preview: startDragPreview(element, startPoint) };
         setElementDragging(true);
-        // The hovered box was the element's own, and the page reflows under it as soon as the element lifts.
         setHover(null);
         updateDropGuide(msg.point);
       } else if (data.type === "element-drag-move") {
@@ -982,7 +958,6 @@ export function CanvasElementOverlay(): ReactElement | null {
         const current = dragRef.current;
         const frameDocument = frame.document();
         if (!msg.cancelled && current && current.iframe === frame.iframe && frameDocument) {
-          // The release commits the drop the preview last showed, measured with the page reflowed around it.
           const { drop, rejection } = current.preview.finish();
           if (drop && !moveElement(current.element, drop)) {
             showToast({ tone: "error", title: "Couldn't move this element", description: "Try dropping it again." });
@@ -1007,7 +982,6 @@ export function CanvasElementOverlay(): ReactElement | null {
           selectGestureElement(element);
         }
       } else if (data.type === "wrap-request") {
-        // The chord acts on the selection only when it lives in the frame that asked.
         const frameDocument = frame.document();
         const current = getSelectedElements();
         if (current.length > 0 && current.every((selected) => selected.domElement.ownerDocument === frameDocument)) {
@@ -1049,7 +1023,7 @@ export function CanvasElementOverlay(): ReactElement | null {
   }, []);
 
   if (inlineTextSession && inlineTextSession.host.ownerDocument === selected?.domElement.ownerDocument) return null;
-  if (!hover && projectedSelectedGeometry.length === 0 && !projectedDropGuide) return null;
+  if (!hover && !hoveredLayerRect && projectedSelectedGeometry.length === 0 && !projectedDropGuide) return null;
 
   const hoverViewport = hover ? measureFrameViewport(hover.iframe) : null;
   const projectedHoverRect = hover && hoverViewport ? toViewportRect(hoverViewport, hover.rect) : null;
@@ -1076,15 +1050,13 @@ export function CanvasElementOverlay(): ReactElement | null {
     && selectedIdentity
     && hoverInSelectedFrame.identity.elementId === selectedIdentity.elementId,
   );
-  // Selected elements already have a live outline; the hover outline is cached and can lag during spacing previews.
-  const showHoverOutline = Boolean(projectedHoverRect && !isSelfHover);
+  const showHoverOutline = Boolean(projectedHoverRect && !isSelfHover && !hoveredLayerRect);
   const showMeasurement = Boolean(
     showGuideOverlay
     && selectedLocalRect
     && hoverInSelectedFrame
     && !isSelfHover,
   );
-  // Segment distances stay in frame CSS pixels so labels read the same at any board zoom.
   const measurementSegments = showMeasurement && selectedFrameViewport && selectedLocalRect && hoverInSelectedFrame
     ? getMeasurementGeometry(selectedLocalRect, hoverInSelectedFrame.rect, {
       selectedBorders: selectedBorders ?? undefined,
@@ -1142,6 +1114,16 @@ export function CanvasElementOverlay(): ReactElement | null {
             />
           )) : null}
         </>
+      ) : null}
+      {hoveredLayerRect ? (
+        <div
+          className="canvas-element-overlay"
+          data-linked={hoveredLayerLinked ? "true" : undefined}
+          data-test="canvas-hover-outline"
+          data-layer-hover="true"
+          style={overlayStyle(hoveredLayerRect)}
+          aria-hidden="true"
+        />
       ) : null}
       {projectedLinkedPeers.map(({ peer, rect }, index) => (
         <div

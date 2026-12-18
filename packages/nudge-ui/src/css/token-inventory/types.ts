@@ -14,14 +14,10 @@ export interface StylesheetArtifact {
   readonly id: string;
   readonly stage: ArtifactStage;
   readonly provenance: ArtifactProvenance;
-  /** Only when the Adapter can prove the stylesheet/import order. */
   readonly order?: number;
-  /** Deterministic scan rank when browser/cascade order is not known. */
   readonly discoveryOrder?: number;
   readonly content?: string;
-  /** Generic styling-system label propagated onto reconciled non-package rows. */
   readonly adapter?: string;
-  /** A recoverable transformed-observation failure; authored facts are retained. */
   readonly failed?: boolean;
   readonly diagnostics?: readonly ArtifactDiagnosticInput[];
 }
@@ -83,9 +79,7 @@ export interface TokenDefinitionRelabelling {
 export interface TokenContribution {
   readonly id: string;
   readonly tokens?: readonly TokenEntry[];
-  /** Metadata/declaration enrichment for active definitions with matching cssName. */
   readonly definitions?: readonly TokenDefinition[];
-  /** Deterministic metadata rewrites, matched by adapter and current origin. */
   readonly relabellings?: readonly TokenDefinitionRelabelling[];
   readonly diagnostics?: readonly InventoryDiagnostic[];
   readonly order?: number;

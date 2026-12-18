@@ -48,10 +48,8 @@ import { startValuePreview } from "../styleEditors/valuePreview.ts";
 
 export interface TokenValueFieldProps {
   property: string;
-  /** Supplies the numeric nudge policy instead of `property` for composite slots. */
   nudgeProperty?: string;
   domElement?: HTMLElement;
-  /** The elements an edit lands on; a draft typed for one set is dropped when it changes. Defaults to `domElement`. */
   resetKey?: EditTarget;
   semanticSlot?: TokenSemanticSlot;
   committedValue: string;
@@ -59,7 +57,6 @@ export interface TokenValueFieldProps {
   activeTokenName?: string | null;
   entries: TokenEntry[];
   suggestions?: ReadonlyArray<string>;
-  /** Sizes the suggestion list to its labels instead of the default wide menu; the token picker stays wide. */
   suggestionPopupWidth?: PopupWidth;
   inputDataTest?: string;
   allowedTokenNames?: ReadonlySet<string>;
@@ -70,9 +67,7 @@ export interface TokenValueFieldProps {
   onCommitRaw(value: string): void;
   onSelectToken(token: TokenEntry): boolean | void;
   onUnlink(value: string): void;
-  /** Shows a highlighted choice on the page until the highlight moves or the list closes; null ends it. */
   onPreviewValue?(value: string | null): void;
-  /** Referenced tokens used for raw color-field behavior; not rendered inline. */
   attributionTokens?: string[];
   leading?: ReactNode;
   trailing?: ReactNode;
@@ -85,16 +80,12 @@ export interface TokenValueFieldProps {
   blockedBy?: string | null;
   inlineWarningDataTest?: string;
   inlineWarningTooltipDataTest?: string;
-  /** The authored expression behind a computed `committedValue`; the value reads as secondary and hovering shows the expression. */
   expression?: string;
-  /** Shows CSS values in friendlier words and reads them back, such as `600` as `Semibold`; `committedValue` arrives already shown. */
   displayFormat?: DisplayFormat;
 }
 
 export interface DisplayFormat {
-  /** How a CSS value reads in the field. */
   toDisplay(css: string): string;
-  /** The CSS a shown or typed value stands for; values it does not know pass through. */
   toCss(shown: string): string;
 }
 
@@ -104,14 +95,11 @@ export interface TokenFieldProps {
   tokenRow?: ResolvedProperty | null;
   selection?: StyleSelection | null;
   initialValue?: string;
-  /** Normalized value shown when an authored row is not token-backed. */
   displayValue?: string;
   domElement: HTMLElement;
-  /** Optional group target. `domElement` remains the primary inspection node. */
   editTarget?: EditTarget;
   entries: TokenEntry[];
   suggestions?: ReadonlyArray<string>;
-  /** Sizes the suggestion list to its labels instead of the default wide menu; the token picker stays wide. */
   suggestionPopupWidth?: PopupWidth;
   inputDataTest?: string;
   onAfterEdit?: () => void;
@@ -122,12 +110,10 @@ export interface TokenFieldProps {
   label?: string;
   formatRawValue?: (value: string) => string;
   disabled?: boolean;
-  /** Shows a mixed value without accidentally committing the placeholder. */
   mixed?: boolean;
   attributionTokens?: string[];
   inlineWarningDataTest?: string;
   inlineWarningTooltipDataTest?: string;
-  /** Sees each committed raw value first; returning true means the caller handled it and nothing is written. */
   interceptRaw?: (value: string) => boolean;
   displayFormat?: DisplayFormat;
 }
@@ -172,7 +158,6 @@ function parsePixels(value: string): number | null {
   return parsed?.unit === "px" ? parsed.number : null;
 }
 
-/** A token that is a plain number or length reads best as its value; others, such as colors and fonts, read as their name. */
 function isNumericTokenValue(value: string): boolean {
   return parseCssNumber(value) !== null;
 }
@@ -188,9 +173,7 @@ interface DragNudgeState {
   handle: HTMLSpanElement;
   pointerId: number;
   lastClientX: number;
-  /** Net signed pointer travel the value followed; unlike `deltaX` it survives shift re-baselining. */
   travelX: number;
-  /** Signed travel pushed on against a limit (0 padding, 100% opacity); it unwinds before the value moves again. */
   wallOvershoot: number;
   elastic: ElasticDrag;
   deltaX: number;
@@ -265,7 +248,6 @@ function ColorSwatchControl({
   disabled,
 }: {
   value: string;
-  /** The written value, whose syntax picks the format the picker opens in. */
   authored: string;
   onChange(value: string): void;
   disabled?: boolean;
@@ -360,7 +342,6 @@ export function TokenValueField(props: TokenValueFieldProps): ReactElement {
   const previewValueRef = useRef(onPreviewValue);
   previewValueRef.current = onPreviewValue;
 
-  // A closed or unmounted list leaves nothing previewed.
   useEffect(() => {
     if (!listOpen) previewValueRef.current?.(null);
   }, [listOpen]);
@@ -394,9 +375,7 @@ export function TokenValueField(props: TokenValueFieldProps): ReactElement {
   const showOpacity = isColor && !activeTokenHasEmbeddedAlpha
     && authoredColor.opacityEditable
     && (Boolean(activeTokenName) || attributionTokens.length === 0 || Boolean(opacity));
-  // Only an open list shows tokens. A panel mounts dozens of fields per selection, and classifying every token for each closed one cost more than the rest of the render on pages with hundreds of tokens.
   const listEntries = listOpen ? entries : NO_ENTRIES;
-  // Classification costs up to three CSS.supports calls per token, so it runs once per entries change.
   const groupByTokenName = useMemo(() => {
     const groups = new Map<string, string>();
     for (const entry of listEntries) groups.set(entry.name, tokenGroup(entry));
@@ -423,13 +402,11 @@ export function TokenValueField(props: TokenValueFieldProps): ReactElement {
   const availableSuggestions = useMemo(() => {
     return Array.from(new Set(suggestions));
   }, [suggestions]);
-  // An untouched field browses every family; typing filters them.
   const fontQuery = rawValue === committedValue ? "" : rawValue;
   const fontItems = useMemo(
     () => listsSystemFonts ? systemFontItems(systemFonts, fontQuery) : [],
     [fontQuery, listsSystemFonts, systemFonts],
   );
-  // The token picker's search filters these itself.
   const pickerFontItems = useMemo(
     () => listsSystemFonts ? systemFontItems(systemFonts, "") : [],
     [listsSystemFonts, systemFonts],
@@ -611,7 +588,6 @@ export function TokenValueField(props: TokenValueFieldProps): ReactElement {
     updateDragNudge(event, movementX);
   }
 
-  /** Splits pointer movement into what the value follows and what pushes against a limit; returns the part the value follows. */
   function followDragMovement(drag: DragNudgeState, movementX: number): number {
     if (movementX === 0) return 0;
     const direction = movementX < 0 ? -1 : 1;
@@ -668,7 +644,6 @@ export function TokenValueField(props: TokenValueFieldProps): ReactElement {
     stopDragNudge();
   }
 
-  /** `onActivate` makes the icon a larger target for whatever the field's main control opens. */
   function renderLeading(onActivate?: () => void): ReactElement | null {
     if (!leading) return null;
     const canDrag = !fieldDisabled
@@ -785,8 +760,7 @@ export function TokenValueField(props: TokenValueFieldProps): ReactElement {
     ? (value: string | null) => onPreviewValue(value === null ? null : previewValueFor(value))
     : undefined;
 
-  // Both forms of the field sit in the same tooltip, inactive without an expression, so neither a commit that replaces the expression
-  // (mid-drag or mid-nudge) nor linking and detaching a token remounts the field.
+  // Both field forms share one tooltip so commits and token changes never remount the field.
   const withExpressionTooltip = (field: ReactElement): ReactElement => (
     <Tooltip
       content={expression ? <code className="token-field__expression-tooltip">{expression}</code> : null}
@@ -817,7 +791,6 @@ export function TokenValueField(props: TokenValueFieldProps): ReactElement {
       >
         <TokenChip data-group={groupByTokenName.get(activeToken.name) ?? tokenGroup(activeToken)}>
           {renderLeading(() => setTokenPickerOpen(true))}
-          {/* Beside the trigger rather than in it: the swatch is its own button, opening the color picker. */}
           {colorControlEl}
           <PopoverListbox
             query=""
@@ -1030,7 +1003,6 @@ export function TokenField(props: TokenFieldProps): ReactElement {
   });
   const fallbackValue = initialValue ?? structuredBorderValue(property, tokenRow) ?? computedRaw(el, property);
   const isColor = selectTokens({ property, slot: semanticSlot, entries: [] }).preferredGroup === "color";
-  // An expression with no token chip reads as the value it computes to; the authored expression stays a hover away.
   // Colors keep their authored text, which their swatch and opacity controls read.
   const expressionValue = !effectiveMixed && !activeTokenName && !tokenBackedOpacityName && !isColor
     && displayValue === undefined && selectionDisplayValue === undefined
@@ -1135,7 +1107,6 @@ export function TokenField(props: TokenFieldProps): ReactElement {
         if (writeRaw(value)) onAfterEdit?.();
       }}
       onPreviewValue={property === "font-family" && !disabled && !blockedBy ? (value) => {
-        // Stops only this field's preview; another field may own the active one.
         stopPreview.current?.();
         stopPreview.current = value === null ? null : startValuePreview(targetElements(editTarget ?? el), property, value);
       } : undefined}
@@ -1166,13 +1137,11 @@ const RAW_SUGGESTION_PREFIX = "\u0000raw:";
 const DETACH_VALUE = "\u0000detach";
 const SYSTEM_FONTS_REQUEST_VALUE = "\u0000system-fonts";
 
-/** The CSS a list item would commit; actions have none. */
 function previewValueFor(itemValue: string): string | null {
   if (itemValue === DETACH_VALUE || itemValue === SYSTEM_FONTS_REQUEST_VALUE) return null;
   return decodeRawSuggestion(itemValue) ?? `var(${itemValue})`;
 }
 
-/** Families commit as raw values; until they load, one row asks for them. */
 function systemFontItems(state: SystemFontsState, query: string): PopoverListboxItem[] {
   if (state.status === "prompt" || state.status === "loading") {
     return [{

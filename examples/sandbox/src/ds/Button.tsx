@@ -9,7 +9,6 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children?: ReactNode;
 }
 
-/** Spreads its remaining props onto the root, like most shadcn-style buttons. */
 export function Button({ variant = "primary", size = "md", loading = false, className, children, ...props }: ButtonProps) {
   return (
     <button

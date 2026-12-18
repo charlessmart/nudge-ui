@@ -12,7 +12,6 @@ const DEFAULT_COLOR = SKETCH_PEN_COLORS.find((color) => color.id === "blue")!;
 
 function noop(): void {}
 
-/** The canvas toolbar with each interaction tool active. The sketch bar belongs to the Pencil, so it opens with it. */
 const CANVAS_TOOLS: readonly { readonly tool: CanvasInteractionTool; readonly title: string }[] = [
   { tool: "design", title: "Select" },
   { tool: "comment", title: "Comment" },
@@ -31,7 +30,6 @@ interface BarState {
   readonly paletteOpen?: boolean;
 }
 
-/** One sketch bar for each state it can be in. Every bar is live: change its tool or colour. */
 const BAR_STATES: readonly BarState[] = [
   { id: "pen", title: "Pen", description: "The default tool, with the active tool lifted into its well.", tool: "pen", hasMarks: true },
   { id: "eraser", title: "Eraser", description: "Choosing a colour hands the eraser back to the pen.", tool: "eraser", hasMarks: true },
@@ -111,7 +109,6 @@ function SketchBarFixture({ state }: { readonly state: BarState }): ReactElement
   );
 }
 
-/** The real canvas toolbar and sketch bar, driven by local state instead of the canvas, with every sketch state on one page. */
 export function ToolbarGallery(): ReactElement {
   return (
     <TooltipGroup>

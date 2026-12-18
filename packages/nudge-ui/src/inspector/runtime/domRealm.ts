@@ -1,4 +1,3 @@
-/** DOM operations for elements that may belong to a same-origin Canvas frame. */
 export function getElementWindow(element: Element): Window {
   return element.ownerDocument.defaultView ?? window;
 }

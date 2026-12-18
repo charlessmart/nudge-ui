@@ -20,7 +20,6 @@ const TRACER_CSS = `:root {
 const MARKUP =
   '<div class="subject" data-cid="TracerCase" data-src="tracer.tsx:1:1">Tracer</div>';
 
-/** Mirrors the plugin's `load()` serialization for `virtual:design-tokens`. */
 function serializeTransport(
   definitions: readonly unknown[],
   generation: string,

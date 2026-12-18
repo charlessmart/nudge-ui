@@ -33,7 +33,6 @@
   user-select: none;
 }
 
-/* The left edge follows the drag: a same-coloured offset shadow extends it outwards, a clip pulls it inwards. Both follow the corner radius. */
 [data-nudge-elastic="out"] {
   box-shadow: calc(-1 * var(--nudge-stretch, 0px)) 0 0 0 var(--surface-control-hover);
 }
@@ -136,7 +135,6 @@
 
 .token-field--color .token-color-control {
   align-self: stretch;
-  /* Keep the 28px color slot while centering the 16px swatch in it. */
   padding: var(--space-4) var(--space-8);
 }
 
@@ -144,7 +142,6 @@
   background: repeating-conic-gradient(var(--border-strong) 0 25%, var(--surface-raised-2x) 0 50%) 50% / var(--space-8) var(--space-8);
 }
 
-/* Off-screen samples skip layout, so a long list loads only the fonts in view. */
 .system-font-sample {
   display: inline-block;
   color: var(--text-primary);
@@ -154,7 +151,6 @@
   contain-intrinsic-size: auto 1.5em auto 1em;
 }
 
-/* A value computed from an expression reads as secondary until it is edited; hovering shows the expression. */
 .token-field--expression .text-input:not(:focus) {
   color: var(--text-secondary);
 }

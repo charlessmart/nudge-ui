@@ -24,12 +24,10 @@ const padding: ElementChangeRecord = {
 };
 const page = (path: string) => new URL(path, window.location.origin).href;
 
-/** What the renderer reports after the app calls `history.pushState` or `replaceState`, or the user goes back. */
 function sameDocumentNavigation(cardId: string, url: string): void {
   followSameDocumentNavigation(cardId, url);
 }
 
-/** What the renderer reports when a new document loads in the frame. */
 function documentLoad(cardId: string, url: string): void {
   updateCardUrl(cardId, url);
 }
@@ -127,7 +125,6 @@ it("keeps the page surface's edits when the inspected page changes its URL", () 
   sameDocumentNavigation(card.id, page("/prototypes/voicegen/generate/session-1"));
   expect(computeProjectionForCard(card.id).css).toContain("padding-left: 32px");
 
-  // A reload of the inspected page reopens its one card at the same URL.
   activateIframeWorkspace(page("/prototypes/voicegen/generate/session-1"), { width: 800, height: 600 }, { replaceActiveCard: true });
   expect(computeProjectionForCard(card.id).css).toContain("padding-left: 32px");
 });

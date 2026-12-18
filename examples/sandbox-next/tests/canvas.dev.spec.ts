@@ -35,7 +35,6 @@ async function makeWidthEdit(page: Page, frame: Frame, value: string): Promise<v
   await expect(target).toHaveCSS("width", value);
 }
 
-/** Card chrome (frame actions) renders only in the canvas presentation; single-frame projects open focused. */
 async function showCanvas(page: Page): Promise<void> {
   if (await page.locator('[data-test="canvas-workspace"]').getAttribute("data-presentation") === "focus") {
     await page.locator('[data-test="canvas-zoom-menu"]').click();
@@ -44,7 +43,6 @@ async function showCanvas(page: Page): Promise<void> {
   await expect(page.locator('[data-test^="canvas-card-actions-"]')).toHaveCount(1, { timeout: 45_000 });
 }
 
-/** The default element-selection tool consumes pointer events, so links stay inert until this tool is active. */
 async function interactWithApp(page: Page): Promise<void> {
   const tool = page.locator('[data-test="canvas-tool-select"]');
   await tool.click();
@@ -52,7 +50,6 @@ async function interactWithApp(page: Page): Promise<void> {
 }
 
 async function revealCardActions(page: Page): Promise<void> {
-  // The floating frame toolbar is revealed on hover.
   await page.locator('[data-test^="canvas-card-drag-"]').first().hover();
 }
 
@@ -66,7 +63,6 @@ test("dev: editor mounts one live Next renderer card", async ({ page }) => {
 test("dev: canonical edits project into the Next renderer", async ({ page }) => {
   const frame = await openEditor(page);
   await makeWidthEdit(page, frame, "313px");
-  // Edits reach the document through the managed stylesheet rather than the host's markup.
   await expect.poll(() => managedSheetText(frame)).toContain("313px");
   await expect(frame.locator(".hero-card h2")).toHaveCSS("width", "313px");
 });
@@ -94,7 +90,6 @@ test("dev: duplicate keeps a comparison renderer live", async ({ page }) => {
 
 test("dev: a direct application page renders without the inspector", async ({ page }) => {
   await openEditor(page);
-  // The frame's "Open app" action is gone; the direct query param is the supported route.
   const appPage = await page.context().newPage();
   await appPage.goto("/?__nudge_ui_direct=1");
   await appPage.waitForLoadState("domcontentloaded");

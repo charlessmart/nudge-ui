@@ -14,13 +14,9 @@ import { handleLibraryVisibilityRequest } from "./libraryVisibility.ts";
 
 const packageRequire = createRequire(import.meta.url);
 
-/** Pushes manifest revisions to open editors. Hosts with their own hot-reload channel do not create one. */
 export interface ReloadStream {
-  /** Sends the current revision to every open editor. */
   publish(): void;
-  /** Ends every open stream. */
   close(): void;
-  /** Starts a stream on this response, opening with the current revision so a late subscriber misses nothing. */
   connect(request: IncomingMessage, response: ServerResponse): void;
 }
 
@@ -66,29 +62,15 @@ export function createReloadStream(revision: () => number): ReloadStream {
 }
 
 export interface ReservedRouteOptions {
-  /** The project that artifacts, flows and library visibility are read from and written to. */
   root(): string;
-  /** The manifest the client configures itself from. */
   manifest(): object | Promise<object>;
-  /** Vite hosts pass their index-HTML transform so editor and artifact documents load the dev client. */
   transformHtml?(url: string, html: string): Promise<string>;
-  /** Whether the component library's visibility file is served. Off when omitted. */
   library?(): boolean;
-  /** Omitted by hosts that refresh the editor over their own hot-reload channel. */
   reload?: ReloadStream;
-  /** Replaces the packaged client bundle. */
   clientPath?: string;
-  /**
-   * Changes whenever the host sees application source change, so flow snapshots taken before it count as out of date.
-   * Hosts that cannot tell omit it, and only a changed recipe makes a snapshot stale.
-   */
   sourceRevision?(): string;
 }
 
-/**
- * Answers every request under the reserved prefix that all hosts share, plus the editor document.
- * Resolves false when the request is not one of them, so the host can serve it or reject it.
- */
 export function createReservedRoutes(
   options: ReservedRouteOptions,
 ): (request: IncomingMessage, response: ServerResponse) => Promise<boolean> {
@@ -153,7 +135,6 @@ export function createReservedRoutes(
   };
 }
 
-/** Read on every request so a rebuilt client is picked up; the tag lets the browser skip an unchanged download. */
 async function sendClient(
   request: IncomingMessage,
   response: ServerResponse,

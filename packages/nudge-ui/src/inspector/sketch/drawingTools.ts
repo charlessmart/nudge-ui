@@ -30,7 +30,6 @@ function publish(next: SketchDrawingToolsSnapshot): void {
     try {
       listener();
     } catch {
-      // A view subscriber must not stop the others from seeing the new tool.
     }
   }
 }
@@ -52,12 +51,10 @@ export function setSketchDrawingTool(tool: SketchDrawingTool): void {
   publish({ ...snapshot, tool });
 }
 
-/** Choosing a color implies drawing with it, so the eraser hands back to the pen. */
 export function setSketchStrokeColor(color: SketchPenColor): void {
   publish({ tool: snapshot.tool === "eraser" ? "pen" : snapshot.tool, color });
 }
 
-/** Resets the tool only; the chosen color is kept. */
 export function resetSketchDrawingTool(): void {
   setSketchDrawingTool("pen");
 }

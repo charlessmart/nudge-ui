@@ -7,8 +7,7 @@
   pointer-events: auto;
 }
 
-/* Only the camera moves the board. `clip` rather than `hidden`, which the browser would still scroll to
-   reveal an off-screen frame that takes focus as it loads, knocking the board out from under the camera. */
+/* `clip`, not `hidden`, so focused off-screen iframes cannot scroll the board. */
 .canvas-workspace__board {
   flex: 1;
   overflow: clip;
@@ -24,14 +23,12 @@
   cursor: grabbing;
 }
 
-/* Canvas gestures take precedence over every card interaction while Space is held. This also closes the short postMessage gap before an iframe receives its mirrored modifier state. */
 .canvas-workspace__board.is-grabbable .canvas-card,
 .canvas-workspace__board.is-grabbing .canvas-card {
   pointer-events: none;
 }
 
-/* A wheel gesture belongs to the board until it settles. Chrome picks a new target when trackpad momentum starts, so a
-   frame that slid under the pointer during a pan would otherwise take the rest of the gesture and scroll its page. */
+/* Keep frames from capturing the rest of a wheel gesture when trackpad momentum retargets it. */
 .canvas-workspace__board-content[data-wheeling] .canvas-card {
   pointer-events: none;
 }
@@ -40,12 +37,11 @@
   position: absolute;
   width: 100%;
   height: 100%;
-  /* Leave `will-change` unset so the browser can re-rasterize this subtree at the current camera scale. A permanent `will-change: transform` promotes it to a fixed bitmap, which makes iframe content look soft when zoomed. */
+  /* Leave `will-change` unset so the board re-rasterizes crisply at each camera scale. */
 }
 
 .canvas-workspace__board.is-grabbing .canvas-workspace__board-content,
 .canvas-workspace__board-content[data-wheeling] {
-  /* Panning and wheel zoom benefit from a cached composited layer; the crisp default path returns as soon as the gesture ends. */
   will-change: transform;
 }
 
@@ -68,7 +64,6 @@
   font: var(--font-weight-label) var(--font-size-large)/1.4 var(--font-family);
 }
 
-/* A link hover affordance; it must outlive the pointer crossing from the frame into it. */
 .canvas-link-popover {
   appearance: none;
   position: fixed;
@@ -105,13 +100,11 @@
   box-shadow: var(--shadow-popup), inset 0 0 0 2px var(--accent);
 }
 
-/* Moving iframes must not acquire hover state beneath a stationary pointer. */
 .canvas-workspace.is-presentation-transitioning .canvas-card__iframe,
 .canvas-workspace__board.is-layout-transitioning .canvas-card__iframe {
   pointer-events: none;
 }
 
-/* The page surface edits the live page under the workspace, so only the toolbar takes pointer input. */
 .canvas-workspace[data-surface="page"],
 .canvas-workspace[data-surface="page"] .canvas-workspace__board {
   background: transparent;
@@ -131,10 +124,6 @@
   pointer-events: none;
 }
 
-/* Placed at the frames' top edge, then lifted past the card header (its height, see
-   `.canvas-card__header`) and a further gap. Sized and spaced in toolbar pixels like that header,
-   so the title keeps its size and its distance from the URL bar at any zoom. Its type is the shared
-   heading (see `headingRule`), added beside this stylesheet in `CanvasWorkspace.tsx`. */
 .flow-board__title {
   position: absolute;
   transform: translateY(calc(-100% - (var(--control-height-large) + var(--space-8) * 3) * var(--canvas-toolbar-scale, 1)));
@@ -142,12 +131,10 @@
   white-space: nowrap;
 }
 
-/* Enters with its flow's first column of frames (see `.canvas-card.is-entering`). */
 .flow-board__title.is-entering {
   animation: canvas-card-slide-in 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Arrows run under the frames, at a toolbar-pixel weight like the card chrome, so they read at any zoom. */
 .flow-board__defs,
 .flow-board__arrow {
   position: absolute;
@@ -167,7 +154,6 @@
   fill: var(--text-muted);
 }
 
-/* Centred on its point of the arrow and kept at toolbar size, sitting over the line it names. */
 .flow-board__label {
   position: absolute;
   padding: 2px var(--space-8);
@@ -181,7 +167,6 @@
   white-space: nowrap;
 }
 
-/* Fades in once the later of its frames has slid in (see `.canvas-card.is-entering`). */
 .flow-board__edge.is-entering {
   animation: flow-board-edge-in 240ms ease-out both;
   animation-delay: calc(var(--canvas-card-entrance-column, 0) * 70ms + 360ms);

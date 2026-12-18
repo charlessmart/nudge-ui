@@ -10,10 +10,8 @@ const suiteRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(suiteRoot, "../..");
 const maxDiagnosticCharacters = 256_000;
 const upstreamRegistry = "https://registry.npmjs.org";
-/** Every host installs this one package and reaches its adapter through a subpath. */
 const distributionPackage = "nudge-ui";
 
-/** Varies one seam at a time: framework/React version, package manager, topology, callbacks, structural-child library. */
 export const PACKED_CONSUMER_MATRIX = [
   {
     adapter: "vite-react",
@@ -239,7 +237,6 @@ async function runConsumer(consumer, packages, registryUrl, temporaryRoot) {
   const server = spawn(command, args, {
     cwd: serverDirectory,
     detached: true,
-    // The smoke browser is automated, so the server opts it into the editor.
     env: { ...process.env, NODE_ENV: "development", NUDGE_UI: "1" },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -378,7 +375,6 @@ async function waitForUrl(url, processHandle) {
       await response.body?.cancel();
       if (ready) return;
     } catch {
-      // The server has not started listening yet.
     }
     await new Promise((resolveWait) => setTimeout(resolveWait, 250));
   }

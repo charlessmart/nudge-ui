@@ -12,9 +12,7 @@ export interface SelectOption {
   value: string;
   label: string;
   disabled?: boolean;
-  /** A line under the label in the menu that says what the choice does; the trigger shows only the label. Plain selects only: a searchable one lists labels. */
   description?: string;
-  /** Draws a divider under the option, setting it apart from the rest. Plain selects only. */
   dividerAfter?: boolean;
 }
 
@@ -29,12 +27,9 @@ export type SelectProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onChang
   groups?: SelectGroup[];
   placeholder?: string;
   compact?: boolean;
-  /** Uses the shared icon button as the trigger; requires an accessible label. */
   iconOnly?: boolean;
   appearance?: ControlAppearance;
-  /** `wide` keeps the popup at least 260px for long labels; `fit` sizes it to its options, never narrower than the control. */
   popupWidth?: PopupWidth;
-  /** Overrides popup placement, including text alignment for icon-only triggers. */
   popupPosition?: Pick<ComponentProps<typeof BaseSelect.Positioner>, "side" | "align" | "alignItemWithTrigger">;
   searchable?: boolean;
   searchPlaceholder?: string;
@@ -102,7 +97,6 @@ function NativeSelect({
       <BaseSelect.Portal container={portalTarget}>
         <BaseSelect.Positioner className="select__positioner" sideOffset={4} {...popupPosition}
           anchor={iconOnly ? undefined : controlAnchor(triggerRef)}
-          // Overlapping the trigger would offset the popup from the control's edges.
           alignItemWithTrigger={iconOnly ? false : popupPosition?.alignItemWithTrigger ?? false}>
           <BaseSelect.Popup className={`select__popup${popupWidth === "fit" ? " select__popup--fit" : ""}`}>
             <BaseSelect.List className="select__list">

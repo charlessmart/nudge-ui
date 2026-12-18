@@ -70,7 +70,6 @@ describe("spacing gestures", () => {
     Object.defineProperty(element, "getBoundingClientRect", { value: () => rect(10, 10, 200, 120) });
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => element });
 
-    // Inside the top padding but outside the centred visible handle, so not a direct-manipulation target.
     expect(getSpacingAffordanceAtPoint(document, 100, 12)).toBeNull();
     expect(getSpacingAffordanceAtPoint(document, 20, 34)).toBeNull();
     expect(getSpacingAffordanceAtPoint(document, 100, 24)).toBeNull();
@@ -80,7 +79,6 @@ describe("spacing gestures", () => {
       hit: { left: 90, top: 26, width: 40, height: 16 },
     });
 
-    // The same points light up the hover overlay: hover previews match the whole padding bar.
     expect(getSpacingHoverAtPoint(document, 100, 12)).toMatchObject({
       kind: "padding",
       property: "padding-top",
@@ -151,7 +149,6 @@ describe("spacing gestures", () => {
     Object.defineProperty(second, "getBoundingClientRect", { value: () => rect(88, 0, 40, 100) });
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => element });
 
-    // The 48px gap runs from x=40 through x=88. Its guide is centred at x=64.
     expect(getSpacingAffordanceAtPoint(document, 42, 50)).toBeNull();
     expect(getSpacingAffordanceAtPoint(document, 64, 8)).toBeNull();
     expect(getSpacingAffordanceAtPoint(document, 52, 50)).toBeNull();
@@ -161,7 +158,6 @@ describe("spacing gestures", () => {
       hit: { left: 56, top: 30, width: 16, height: 40 },
     });
 
-    // Anywhere inside the gap is a hover preview target, but not a drag one.
     expect(getSpacingHoverAtPoint(document, 42, 50)).toMatchObject({
       kind: "gap",
       property: "column-gap",
@@ -226,17 +222,13 @@ describe("spacing gestures", () => {
   it("moves spacing in 8px steps anchored on the nearest step while Shift is held", () => {
     const affordance = { dragAxis: "y" as const, direction: 1 as const, value: 20 };
 
-    // The first displacement snaps to the nearest multiple of 8 in the drag direction.
     expect(spacingValueForDrag(affordance, { x: 100, y: 20 }, { x: 100, y: 21 }, true)).toBe(24);
     expect(spacingValueForDrag(affordance, { x: 100, y: 20 }, { x: 100, y: 27 }, true)).toBe(24);
     expect(spacingValueForDrag(affordance, { x: 100, y: 20 }, { x: 100, y: 19 }, true)).toBe(16);
     expect(spacingValueForDrag(affordance, { x: 100, y: 20 }, { x: 100, y: 12 }, true)).toBe(8);
-    // Larger displacements step by whole 8px from the snapped anchor.
     expect(spacingValueForDrag(affordance, { x: 100, y: 20 }, { x: 100, y: 28 }, true)).toBe(32);
     expect(spacingValueForDrag(affordance, { x: 100, y: 20 }, { x: 100, y: 44 }, true)).toBe(48);
-    // The exact start point keeps the authored value and a later snap re-anchors.
     expect(spacingValueForDrag(affordance, { x: 100, y: 20 }, { x: 100, y: 20 }, true)).toBe(20);
-    // An already-multiples value anchors on itself.
     expect(spacingValueForDrag(affordance, { x: 100, y: 20 }, { x: 100, y: 30 }, true)).toBe(32);
     expect(spacingValueForDrag(affordance, { x: 100, y: 20 }, { x: 100, y: 22 }, true)).toBe(24);
   });

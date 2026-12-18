@@ -164,7 +164,6 @@ function applyStaleResults(
       continue;
     }
     const routes = evidence.get(i);
-    // Publish target-missing only when no live document matches.
     if (!routes || routes.length === 0) {
       for (const attempt of attempts.values()) {
         publishPreviewDiagnostic(attempt, changeKey(change), buildStaleResult(getRequestedValue(change)));

@@ -66,11 +66,9 @@ function createPreviewDocumentIdentity(cardId: string): PreviewDocument {
 }
 
 export function getCanvasPreviewDocument(cardId: string): PreviewDocument {
-  // Pure getter: registerCardFrame owns session activation; creating the identity here is idempotent.
   return previewDocuments.get(cardId) ?? createPreviewDocumentIdentity(cardId);
 }
 
-/** Invalidates a card's current document before its iframe is replaced. */
 export function invalidateCanvasPreviewDocument(cardId: string): void {
   const state = frameProjectionStates.get(cardId);
   if (state?.document) disposeBrowserCssInspection(state.document);
@@ -85,7 +83,6 @@ export function computeProjectionForCard(cardId: string): FrameProjection {
   const workspace = draftId ? getDraftChanges(draftId) : getActiveDraftChanges();
   const peek = isOriginalPreviewActive();
   const card = getCanvasCards().find((candidate) => candidate.id === cardId);
-  // Route frames also preview the shared components draft; its revision belongs to their cache key.
   const shared = card?.content.kind === "route" && workspace.draftId !== COMPONENTS_DRAFT_ID
     ? getDraftChanges(COMPONENTS_DRAFT_ID) : null;
   const sharedRevision = shared?.revision ?? 0;
@@ -115,7 +112,6 @@ export function getCanonicalFrameProjection(cardId: string, expectedRevision: nu
   return plan;
 }
 
-/** Re-sends the canonical projection and settles on acknowledgement, so callers can rely on its stylesheet invalidation. */
 export async function restoreCanonicalFrameProjection(doc: Document): Promise<void> {
   const id = getCanvasCardIdForDocument(doc);
   const card = getCanvasCards().find((card) => card.id === id);
@@ -210,7 +206,6 @@ export async function projectDraftToDocument(
   return waitForProjectionApplied(cardId, doc, revision);
 }
 
-/** Resolves with `requestedRevision` on acknowledgement; null when superseded, replaced, or after 2s. */
 function waitForProjectionApplied(
   cardId: string,
   doc: Document,
@@ -240,7 +235,6 @@ function waitForProjectionApplied(
   });
 }
 
-/** Whether an acknowledged temporary projection is still authoritative. */
 export function isCanvasProjectionRevisionCurrent(doc: Document, expectedRevision: number): boolean {
   for (const state of frameProjectionStates.values()) {
     if (state.document !== doc) continue;
@@ -332,7 +326,6 @@ export function findCanvasFrameBySource(
   return null;
 }
 
-/** The registered frame rendering `doc`; on the page surface this is the controller document. */
 function findFrameEntryByDocument(doc: Document | null | undefined): readonly [string, CanvasFrame] | null {
   if (!doc) return null;
   for (const entry of frameRegistry) {
@@ -345,7 +338,6 @@ export function findCanvasFrameByDocument(doc: Document | null | undefined): Can
   return findFrameEntryByDocument(doc)?.[1] ?? null;
 }
 
-/** The card owning a document, for state that is per frame rather than board-wide. */
 export function findCanvasCardIdByDocument(doc: Document | null | undefined): string | null {
   return findFrameEntryByDocument(doc)?.[0] ?? null;
 }
@@ -417,13 +409,12 @@ export function getCanvasProjectionAcknowledgementVersion(): number {
 
 function notifyProjectionAcknowledgementListeners(): void {
   for (const listener of projectionAcknowledgementListeners) {
-    try { listener(); } catch { /* ignore */ }
+    try { listener(); } catch { }
   }
 }
 
 let frameRegistryVersion = 0;
 
-/** Bumped whenever a frame registers or unregisters, for `useSyncExternalStore`. */
 export function getFrameRegistryVersion(): number {
   return frameRegistryVersion;
 }
@@ -431,7 +422,7 @@ export function getFrameRegistryVersion(): number {
 function notifyFrameRegistryListeners(): void {
   frameRegistryVersion += 1;
   for (const listener of frameRegistryListeners) {
-    try { listener(); } catch { /* ignore */ }
+    try { listener(); } catch { }
   }
 }
 

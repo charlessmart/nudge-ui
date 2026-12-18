@@ -33,7 +33,6 @@ function ThemeToggle() {
   );
 }
 
-/** A small landing page built only from semantic tokens, so light and dark come entirely from `:root` and `.dark` in tailwind.css. */
 export function ThemeLandingPage() {
   return (
     <main className="min-h-screen bg-background font-sans text-foreground selection:bg-brand selection:text-brand-foreground">

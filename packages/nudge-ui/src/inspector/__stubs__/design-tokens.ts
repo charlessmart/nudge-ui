@@ -24,7 +24,6 @@ export const tokenDiagnostics: TokenCatalogDiagnostic[] = [];
 export let tokenGeneration = "";
 export const nudgeUiProjectId = getNudgeUiRuntimeConfig().projectId;
 
-/** Mirrors Vite replacing the virtual module in tests. */
 export function setDesignTokensStub(
   catalog: TokenDefinition[],
   generation: string,

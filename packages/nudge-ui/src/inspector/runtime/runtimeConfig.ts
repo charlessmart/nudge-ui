@@ -17,24 +17,19 @@ export type NudgeUiRuntimeHost =
 export type NudgeUiRuntimeFramework = "React" | "React Native" | "HTML" | "Astro";
 
 export interface SourceCoordinatePolicy {
-  /** Cid prefixes whose `data-src` line:column point at authored source. */
   readonly exactCidPrefixes: readonly string[];
-  /** File extensions whose `data-src` line:column point at authored source. */
   readonly exactFileExtensions: readonly string[];
 }
 
 export interface NudgeUiRuntimeCapabilities {
   readonly componentSemantics: boolean;
-  /** Precision policy for prompt source coordinates; every source site is exact when omitted. */
   readonly sourceCoordinates?: SourceCoordinatePolicy;
-  /** Regex for this host's scoping markers; stripped from selector labels, kept in change records. Omitted means no stripping. */
   readonly scopingSelectorPattern?: string;
 }
 
 export interface NudgeUiRuntimeFeatures {
   readonly sketch?: boolean;
   readonly canvasIterations?: boolean;
-  /** The Pages and Components views; off, the panel holds only Styles and Tokens. */
   readonly navigator?: boolean;
 }
 
@@ -42,12 +37,9 @@ export interface NudgeUiRuntimeConfig {
   readonly projectId: string;
   readonly host: NudgeUiRuntimeHost;
   readonly framework: NudgeUiRuntimeFramework;
-  /** A label for people; code reads `stylingDialects`. */
   readonly stylingSystem: string;
-  /** In priority order; empty for plain CSS (ADR-0048). */
   readonly stylingDialects: readonly DialectName[];
   readonly capabilities: NudgeUiRuntimeCapabilities;
-  /** Omitted features remain enabled. */
   readonly features?: NudgeUiRuntimeFeatures;
   readonly tokenCatalog: readonly TokenDefinition[];
   readonly tokens: readonly TokenEntry[];
@@ -55,11 +47,8 @@ export interface NudgeUiRuntimeConfig {
   readonly tokenGeneration: string;
   readonly componentContracts: readonly ComponentContract[];
   readonly demo?: boolean;
-  /** True when the host serves component sheets at the components route. */
   readonly componentSheet?: boolean;
-  /** Additional same-origin pages seeded into the demo canvas. */
   readonly demoPages?: readonly string[];
-  /** In display order, including the primary card. */
   readonly demoCardLabels?: readonly string[];
 }
 
@@ -121,7 +110,6 @@ const RUNTIME_FRAMEWORKS: readonly NudgeUiRuntimeFramework[] = [
 const normalizedRuntimeConfigs = new WeakSet<object>();
 
 function isNormalizedRuntimeConfig(
-  // Callers first narrow this value to a non-null object at the runtime boundary.
   // oxlint-disable-next-line anti-slop/no-object-parameters
   value: object,
 ): value is NudgeUiRuntimeConfig {
@@ -284,7 +272,6 @@ function optionalDemoFlag(input: Record<string, unknown>): true | undefined {
   return true;
 }
 
-/** Throws TypeError on invalid input; optional fields receive safe defaults. */
 export function normalizeNudgeUiRuntimeConfig(input: unknown): NudgeUiRuntimeConfig {
   if (!isPlainRecord(input)) {
     throw new TypeError("Nudge UI runtime configuration must be an object.");
@@ -334,7 +321,6 @@ export function configureNudgeUiRuntime(config: NudgeUiRuntimeConfig): void {
     try {
       listener();
     } catch {
-      // A runtime listener must not prevent the host from replacing config.
     }
   }
 }

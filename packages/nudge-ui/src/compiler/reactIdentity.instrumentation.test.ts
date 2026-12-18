@@ -60,7 +60,6 @@ describe("injectIdentity — data-src", () => {
 
   it("injects data-src as relPath:line:col with 1-indexed column", () => {
     const code = `const Button = () => (\n  <button>Save</button>\n);`;
-    // line 2, name `button` starts at column 3 (0-indexed) -> 4 (1-indexed)
     const res = injectIdentity(code, "/src/Button.tsx");
     expect(res).not.toBeNull();
     expect(res!.code).toContain('data-src="src/Button.tsx:2:4"');

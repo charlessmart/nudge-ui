@@ -28,7 +28,6 @@ function claimFor(element: HTMLElement, cid: string, src: string | null): Runtim
   };
 }
 
-/** Captures claims on one page load, then simulates a reload of the same markup. */
 function claimsAfterReload(select: (doc: Document) => HTMLElement, cid = "nudge-ui-runtime-7"): RuntimeIdentityClaim[] {
   document.body.innerHTML = PAGE;
   const claims = [claimFor(select(document), cid, "nudge-ui:unknown:7")];
@@ -59,7 +58,6 @@ describe("runtime identity claims", () => {
     const second = (doc: Document) => doc.querySelectorAll<HTMLElement>("p")[1]!;
     const claims = claimsAfterReload(second, "nudge-ui-runtime-1");
     dispose = installLazyRuntimeIdentity();
-    // Hovering tags the heading, its ancestors, and its siblings before the saved edits arrive.
     document.querySelector("h1")!.dispatchEvent(new Event("pointerover", { bubbles: true }));
     expect(document.querySelector('[data-cid="nudge-ui-runtime-1"]')).toBeNull();
 
@@ -122,7 +120,6 @@ describe("runtime identity claims", () => {
     const tile = "<a class=\"tile\"><div class=\"surface\"><div class=\"label\"><span>Photos</span></div></div></a>";
     document.body.innerHTML = `<div class="desktop">${tile}</div><div class="mobile" hidden>${tile}</div>`;
     const shown = document.querySelector("span")!;
-    // jsdom lays nothing out; only the copy on screen has boxes in a browser.
     Object.defineProperty(shown, "getClientRects", { value: () => [new DOMRect(0, 0, 40, 20)] });
 
     applyRuntimeIdentityClaims(document, [claimFor(shown, "nudge-ui-runtime-8", null)]);
@@ -159,7 +156,6 @@ describe("runtime identity claims", () => {
       expect(document.querySelector("p")!.getAttribute("data-cid")).toBe("nudge-ui-runtime-9");
     });
 
-    // React 19.1+ formats `useId` as `_r_18_` (server `_R_…_`); app.envato.com's prompt box region carries one.
     it.each([
       ["_r_18_", "_r_3c_"],
       ["_R_4kq_", "_R_9ab_"],
@@ -215,12 +211,10 @@ describe("runtime identity claims", () => {
       document.body.innerHTML = '<ul class="list"><li class="item">Old</li></ul>';
       applyRuntimeIdentityClaims(document, [claimFor(document.querySelector("li")!, "nudge-ui-runtime-14", null)]);
 
-      // The remount changes text and class; its refreshed facts record that.
       document.body.innerHTML = '<ul class="list"><li class="item active">New</li></ul>';
       await flushMutations();
       expect(document.querySelector(".active")!.getAttribute("data-cid")).toBe("nudge-ui-runtime-14");
 
-      // Two copies match the stale path and text; only the refreshed facts single out one element.
       document.body.innerHTML = '<ul class="list"><li class="item">Old</li><li class="item">Old</li><li class="item active">New</li></ul>';
       await flushMutations();
       expect(document.querySelector(".active")!.getAttribute("data-cid")).toBe("nudge-ui-runtime-14");
@@ -263,7 +257,6 @@ describe("runtime identity claims", () => {
       cid: "nudge-ui-runtime-7",
       src: "nudge-ui:unknown:7",
       tagName: "h1",
-      // The page renders the pre-edit text, not the text captured after the preview.
       text: "Charles Smart.",
       props: null,
       ariaLabel: null,

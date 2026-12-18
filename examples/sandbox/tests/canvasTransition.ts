@@ -9,7 +9,6 @@ export async function waitForCanvasTransition(page: Page): Promise<void> {
   });
 }
 
-/** Leaves Focus for the Canvas by unticking View in focus in the toolbar's zoom menu. */
 export async function showCanvas(page: Page): Promise<void> {
   await page.locator('[data-test="canvas-zoom-menu"]').click();
   await page.locator('[data-test="canvas-zoom-focus"]').click();
@@ -23,7 +22,6 @@ export async function clickFrameAction(page: Page, action: Locator): Promise<voi
   await action.click();
 }
 
-/** Duplicates a frame (the first by default) through its more menu. */
 export async function duplicateFrame(page: Page, card: Locator = page.locator(".canvas-card").first()): Promise<void> {
   await waitForCanvasTransition(page);
   await card.hover();
@@ -31,7 +29,6 @@ export async function duplicateFrame(page: Page, card: Locator = page.locator(".
   await page.locator('[data-test^="canvas-card-duplicate-"]').click();
 }
 
-/** Waits until a frame's page has loaded, which is when its Unlink or Duplicate actions become available. */
 export async function waitForFrameReady(card: Locator): Promise<void> {
   await expect(card.locator("iframe")).toBeAttached();
   await expect(card.locator('[data-test^="canvas-card-loading-"], [data-test^="canvas-card-error-"]')).toHaveCount(0);

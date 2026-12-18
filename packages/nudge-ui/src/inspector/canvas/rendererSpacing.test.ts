@@ -83,7 +83,6 @@ describe("spacing view", () => {
     expect(stage.style.width).toBe("200px");
     const planes = stage.querySelectorAll("svg");
     expect(planes).toHaveLength(2);
-    // Paths sit relative to the root: its padding ring at depth 0, the child's margin ring at depth 1.
     expect(planes[0]!.querySelector("path")!.nextElementSibling!.getAttribute("d")).toBe("M0 0H200V100H0Z" + "M8 8H192V92H8Z");
     expect(planes[1]!.querySelector("path")!.getAttribute("d")).toBe("M8 8H192V36H8Z" + "M12 12H188V32H12Z");
 

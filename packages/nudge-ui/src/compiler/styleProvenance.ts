@@ -27,7 +27,6 @@ const REACT_NATIVE_PROPERTIES: Readonly<Record<string, string>> = {
   start: "insetInlineStart",
 };
 
-/** Maps an authored style key to the CSS property name the DOM reports for it. */
 export function cssPropertyForStyleKey(key: string): string {
   if (key.startsWith("--")) return key;
   const standard = REACT_NATIVE_PROPERTIES[key] ?? key;
@@ -35,7 +34,6 @@ export function cssPropertyForStyleKey(key: string): string {
   return /^(webkit|moz|ms|o)-/.test(kebab) ? `-${kebab}` : kebab;
 }
 
-/** Names bound to `StyleSheet.create(...)` anywhere in the module; their members compile to classes, not inline styles. */
 export function compiledStyleSheetNames(ast: Node): Set<string> {
   const names = new Set<string>();
   const visit = (node: Node): void => {
@@ -134,7 +132,6 @@ function collect(
       collect(node.alternate as Node, true, out, code, compiled);
       return;
     case "ArrowFunctionExpression": {
-      // `Pressable` style functions: an expression body is read like any style value, but it varies with state.
       const body = node.body as Node;
       if (body.type === "BlockStatement") out.opaque.push(sourceText(code, node));
       else collect(body, true, out, code, compiled);
@@ -161,7 +158,6 @@ function collect(
   }
 }
 
-/** Reads a JSX `style` attribute; null when it carries no inline style information. */
 export function styleProvenance(
   attrs: readonly Node[],
   code: string,

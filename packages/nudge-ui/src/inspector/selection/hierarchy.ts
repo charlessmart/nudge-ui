@@ -21,16 +21,13 @@ export function computeHierarchy(el: HTMLElement): HTMLElement[] {
   return chain;
 }
 
-/** Direct children listed in the layer tree before the rest collapse into a count. */
 export const NAVIGATOR_CHILD_LIMIT = 50;
 
 export interface TrackedChildren {
   elements: HTMLElement[];
-  /** Tracked children past the limit. */
   hidden: number;
 }
 
-/** An element a delete preview hides is gone from the page as far as the tree is concerned. */
 function isTrackableChild(child: Element, html: typeof HTMLElement | null, svg: typeof SVGElement | null): boolean {
   return Boolean((html && child instanceof html) || (svg && child instanceof svg)) && !isDeletePreview(child);
 }
@@ -40,7 +37,6 @@ function asTrackedElement(element: Element): HTMLElement {
   return element as HTMLElement;
 }
 
-/** The nearest tracked elements below `el` in document order, looking through untracked wrappers. */
 export function computeTrackedChildren(el: HTMLElement, limit = NAVIGATOR_CHILD_LIMIT): TrackedChildren {
   const view = el.ownerDocument.defaultView;
   const constructor = view?.HTMLElement ?? null;
@@ -74,7 +70,6 @@ export function hasTrackedChildren(el: HTMLElement): boolean {
   return visit(el);
 }
 
-/** Any element child the tree could list, whether or not it has identity yet. */
 function hasElementChildren(el: HTMLElement): boolean {
   const view = el.ownerDocument.defaultView;
   const constructor = view?.HTMLElement ?? null;
@@ -86,16 +81,11 @@ function hasElementChildren(el: HTMLElement): boolean {
   return false;
 }
 
-/**
- * Whether a row shows a disclosure control. Built apps answer from identity alone; a live page tags lazily,
- * so there an untagged child still earns one, and opening the row gives that child its identity.
- */
 export function hasExpandableChildren(el: HTMLElement): boolean {
   if (hasTrackedChildren(el)) return true;
   return canTagRuntimeSubtree(el) && hasElementChildren(el);
 }
 
-/** Nearest tracked ancestors, fewer when children also fill the menu. */
 export function computeNavigationParents(hierarchy: readonly HTMLElement[], hasChildren: boolean): HTMLElement[] {
   return hierarchy.slice(1, (hasChildren ? 2 : 4) + 1);
 }

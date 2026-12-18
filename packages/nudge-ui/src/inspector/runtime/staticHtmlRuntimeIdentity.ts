@@ -22,7 +22,6 @@ function domPathSegment(element: Element): string {
   return segment;
 }
 
-/** The element and the ancestors its DOM path describes, outermost first. */
 export function runtimeDomPathElements(element: Element): Element[] {
   const elements: Element[] = [];
   let current: Element | null = element;
@@ -34,7 +33,6 @@ export function runtimeDomPathElements(element: Element): Element[] {
   return elements;
 }
 
-/** Ancestor description so a prompt without source locations still carries searchable ids, classes, and test ids. */
 export function runtimeDomPath(element: Element): string | null {
   const segments = runtimeDomPathElements(element).map(domPathSegment);
   if (segments.length === 0) return null;
@@ -54,7 +52,7 @@ export function normalizeRuntimeTag(value: string): string {
 
 const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
-/** Never pointer targets or structural edit targets; see `EXCLUDED_TAG_NAMES` and the page target. */
+/** Never pointer or structural edit targets. */
 const DOCUMENT_STRUCTURE_TAGS = new Set(["HTML", "HEAD", "BODY"]);
 const EXCLUDED_SUBTREE_TAGS = new Set([
   "SCRIPT",
@@ -100,7 +98,6 @@ function existingAttributeValues(doc: Document, name: string): Set<string> {
   );
 }
 
-/** Fills only missing identity attributes and observes added subtrees; the returned function disconnects the observer. */
 export function installStaticHtmlRuntimeIdentity(doc: Document = document): () => void {
   const ensureIdentity = createIdentityAllocator(doc);
   let disposed = false;
@@ -151,15 +148,12 @@ const LAZY_DESCENDANT_DEPTH = 2;
 
 type IdentityAllocator = (element: Element) => void;
 
-/** Documents whose identity is lazy, so a surface that reveals a subtree can tag it on demand. */
 const lazyAllocators = new WeakMap<Document, IdentityAllocator>();
 
-/** Whether `element`'s document tags elements lazily; untagged children there can gain identity. */
 export function canTagRuntimeSubtree(element: Element): boolean {
   return lazyAllocators.has(element.ownerDocument);
 }
 
-/** Tags children of `root` down to `depth` levels. Idempotent, so revealing the same subtree twice costs only lookups. */
 export function tagRuntimeChildren(root: Element, depth = 1): void {
   const ensureIdentity = lazyAllocators.get(root.ownerDocument);
   if (!ensureIdentity) return;

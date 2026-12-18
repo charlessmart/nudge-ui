@@ -16,7 +16,6 @@ interface PageCardProps {
   documentOwner?: InspectorSession;
 }
 
-/** Connects the live page to the canvas as a card; it renders nothing of its own. */
 export function PageCard({ card, documentOwner }: PageCardProps): null {
   const cardRef = useRef(card);
   cardRef.current = card;

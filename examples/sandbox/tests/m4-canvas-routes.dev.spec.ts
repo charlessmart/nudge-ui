@@ -8,7 +8,6 @@ test("dev: clicking a same-origin link navigates the focused card", async ({ pag
   const board = page.locator('[data-test="canvas-board"]');
   await expect(board.locator(".canvas-card")).toHaveCount(1);
 
-  // Select mode passes clicks to the app; Design mode edits the clicked element.
   await page.locator('[data-test="canvas-tool-select"]').click();
 
   const frame = page.frameLocator(".canvas-card__iframe").first();
@@ -163,7 +162,6 @@ test("dev: hovering a link offers opening it in a new canvas frame", async ({ pa
   const popoverBox = await popover.boundingBox();
   expect(linkBox).not.toBeNull();
   expect(popoverBox).not.toBeNull();
-  // The action sits centered on its link, just above it unless the frame top is close.
   const centerOffset = Math.abs((popoverBox!.x + popoverBox!.width / 2) - (linkBox!.x + linkBox!.width / 2));
   const gapAbove = linkBox!.y - (popoverBox!.y + popoverBox!.height);
   const gapBelow = popoverBox!.y - (linkBox!.y + linkBox!.height);

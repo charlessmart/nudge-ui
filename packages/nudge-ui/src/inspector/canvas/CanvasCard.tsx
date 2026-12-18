@@ -84,14 +84,11 @@ const RESIZE_HANDLES: readonly CanvasResizeHandleDefinition[] = [
   { direction: "left", cursor: "ew-resize", transformOrigin: "left center", label: "Resize card from the left edge" },
 ];
 
-/** How long a frame may take, in visible time, to load its document, and then to answer the renderer handshake. */
 const FRAME_START_TIMEOUT_MS = 60_000;
 const FRAME_HANDSHAKE_TIMEOUT_MS = 15_000;
 
-/** Focus only resizes the width: the frame already fills the board's height. */
 const FOCUS_RESIZE_HANDLES = RESIZE_HANDLES.filter((handle) => handle.direction === "left" || handle.direction === "right");
 
-/** The frame's rendered width and the board's, since focus caps a wider frame at the board. */
 function focusWidths(handle: HTMLElement): { readonly frame: number; readonly board: number } | null {
   const cardElement = handle.parentElement;
   const board = cardElement?.parentElement;
@@ -105,13 +102,11 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
   const flowState = flowStateOf(card.content);
   const flowRevision = flowStateRevision(flowState);
   const flowRevisionRef = useRef(flowRevision);
-  // An edited recipe starts a new frame at the state's own route, wherever the old frame had got to.
   if (flowRevisionRef.current !== flowRevision) {
     flowRevisionRef.current = flowRevision;
     initialUrlRef.current = contentStartUrl(card.content);
   }
   const flows = useFlowsState();
-  // A flow frame shows its stored snapshot unless it is the one live frame (ADR-0057).
   const flowSource = flowState ? flowFrameSource(flows, card.id, flowState) : null;
   const flowMode = flowSource?.mode ?? null;
   // A new document element per recipe and per mode, so a frame never carries a scenario or a renderer across them.
@@ -136,7 +131,6 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
   const isSelected = selectedCardId === card.id;
   const isFocused = focusedCardId === card.id;
   const isFocusPresentationCard = presentation === "focus" && presentationCard;
-  // Read once at mount: a frame of a flow that is just opening slides in, staggered by its column.
   const [entranceColumn] = useState(() => getCardEntrance(card.id));
 
   const disposeDocumentSession = useCallback((): void => {
@@ -158,7 +152,6 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
   const bindDocumentSession = useCallback((): void => {
     const frameDocument = iframeRef.current?.contentDocument;
     if (!documentOwner || !frameDocument) return;
-    // The initial about:blank document is discarded by navigation; a blocked frame's Window may be inaccessible.
     if (frameDocument.URL === "about:blank") return;
     if (documentSessionRef.current?.document === frameDocument) return;
     disposeDocumentSession();
@@ -191,7 +184,6 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     let reloadPending = false;
     const timer = window.setInterval(() => {
       const workspace = getDraftContentsForCard(card.id);
-      // Pending inspector edits still project over preview.html; do not replace that base until they are saved.
       if (checking || isInlineTextEditingActive() || workspace?.changes.length || workspace?.structuralChanges.length) return;
       checking = true;
       const frame = iframeRef.current;
@@ -226,7 +218,6 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     finally { setCreatingIteration(false); }
   }
 
-  /** The controller half of the handshake: announce workspace identity. */
   function sendParentReady(): void {
     if (iframeRef.current) connectFrame(card.id, iframeRef.current).post({ type: "parent-ready" });
   }
@@ -242,7 +233,6 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
       const reconciled = reconcileRuntimeWithDocumentStylesheets(configured, frameDocument);
       if (reconciled !== configured) configureNudgeUiRuntime(reconciled);
     } catch {
-      // Ignore malformed same-origin renderer metadata and keep the last valid runtime.
     }
   }
 
@@ -267,7 +257,6 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
   useEffect(() => {
     return subscribeCanvasRendererMessages(({ frame, message: data }) => {
       if (frame.cardId !== card.id) return;
-      // A renderer that booted after the iframe load event asks for the identity announcement it missed.
       if (data.type === "renderer-hello") {
         sendParentReady();
         return;
@@ -306,7 +295,6 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
 
   useLayoutEffect(() => {
     if (!contentNavigationUrl(card.content)) {
-      // Spent by the frame reporting its URL; forget it so the next navigation there still loads.
       navigationUrlRef.current = undefined;
       return;
     }
@@ -316,14 +304,12 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
   }, [contentNavigationUrl(card.content), loadFrame]);
 
   useLayoutEffect(() => {
-    // A sheet routed to another component in Focus view loads that component's page in place.
     if (sheetComponentId === undefined || sheetComponentIdRef.current === sheetComponentId) return;
     sheetComponentIdRef.current = sheetComponentId;
     loadFrame(componentSheetUrl(sheetComponentId));
   }, [sheetComponentId, loadFrame]);
 
-  // Timed in visible time from when the frame exists, and again from its load event: a hidden tab or a frame waiting its
-  // turn behind others has not failed to load.
+  // Timed in visible time from frame creation and again from load, so hidden or queued frames are not treated as failures.
   useEffect(() => {
     const iframe = iframeRef.current;
     if (loadState !== "loading" || !iframe) return;
@@ -346,7 +332,6 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
       iframe.removeEventListener("load", onLoad);
     };
   }, [loadState, frameKey]);
-  // A late handshake still recovers: the message listener stays installed in the error state.
 
   useEffect(() => {
     const iframe = iframeRef.current;
@@ -354,7 +339,6 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     function onLoad(): void {
       if (getSelectedCardId() === card.id) setSelectedElement(null);
       disposeDocumentSession();
-      // A reload creates a new renderer document; drop the old frame's diagnostics while it handshakes.
       invalidateCanvasPreviewDocument(card.id);
       clearCanvasStructuralProjectionReports(card.id);
       clearCanvasRenderedInstanceProjectionReports(card.id);
@@ -386,7 +370,6 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     e.stopPropagation();
     e.preventDefault();
     const iterationDrag = e.altKey && !!onCreateIteration && card.content.kind !== "component" && loadState === "ready" && !creatingIteration;
-    // Iteration creation history already records where the new frame was dropped.
     const commitMove = iterationDrag ? null : beginCardGeometryChange(card.id);
     let moved = false;
     let iterationId: string | undefined;
@@ -574,7 +557,6 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
         position: "absolute",
         visibility: presentation === "focus" && !presentationCard ? "hidden" : undefined,
         pointerEvents: presentation === "focus" && !presentationCard ? "none" : undefined,
-        // Focus keeps the frame's own width, centred and capped at the board, so leaving focus is a plain zoom out.
         left: isFocusPresentationCard ? 0 : card.x,
         right: isFocusPresentationCard ? 0 : undefined,
         top: isFocusPresentationCard ? 0 : card.y,
@@ -603,7 +585,6 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
         />
       ) : null}
       <div className="canvas-card__frame">
-        {/* A snapshot is static HTML that paints at once; only its inspector is still starting. */}
         {loadState === "loading" && flowMode !== "pending" && flowMode !== "snapshot" ? (
           <div className="canvas-card__loading" data-test={`canvas-card-loading-${card.id}`}>
             Loading preview...

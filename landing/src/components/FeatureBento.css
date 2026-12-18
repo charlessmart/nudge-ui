@@ -71,7 +71,6 @@
   line-height: 1.3;
 }
 
-/* Neutral line-work; the accent is reserved for each card's key element. */
 .landing-bento-wire {
   display: block;
   border: 1px solid var(--landing-bento-wire);
@@ -173,7 +172,6 @@
   transition-delay: var(--landing-bento-delay);
 }
 
-/* Step aside once someone reaches for the real thing. */
 .landing-bento[data-visible="true"] .landing-bento-card--text:hover .landing-bento-text-target::before,
 .landing-bento[data-visible="true"] .landing-bento-card--text:hover .landing-bento-text-tag,
 .landing-bento[data-visible="true"] .landing-bento-card--text:hover .landing-bento-text-pointer {
@@ -240,7 +238,6 @@
   box-shadow: 0 0 0 1px var(--border-medium);
 }
 
-/* Spacing: the hatch shows through wherever padding and gaps are. */
 .landing-bento-layout {
   display: grid;
   width: 100%;

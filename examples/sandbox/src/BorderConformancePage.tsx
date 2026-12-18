@@ -34,7 +34,6 @@ function scopedCss(fixture: ConformanceFixture, targetClass: string): string {
     .replace(/\.subject\b/g, `.${targetClass}`);
 }
 
-/** Decomposed component for structured borders, not the authored shorthand repeated on every face. */
 function fieldDisplayValue(property: string, expected: ConformancePropertyExpectation): string {
   const structure = expected.structure;
   if (structure) {

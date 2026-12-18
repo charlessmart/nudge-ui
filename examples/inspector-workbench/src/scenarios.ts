@@ -7,7 +7,6 @@ export interface Scenario {
   readonly error?: string;
 }
 
-/** Serializable initial states; browser-dependent editor values come from FixtureTargets. */
 export const scenarios: readonly Scenario[] = [
   { id: "typography", title: "Typography", description: "Text, color tokens, border and shadow controls.", target: "text" },
   { id: "flex", title: "Flex layout", description: "Flex direction, alignment, gap, padding and sizing.", target: "flex" },

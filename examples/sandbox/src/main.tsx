@@ -29,7 +29,6 @@ const DevPerfFixturePage = import.meta.env.DEV
 const DevComponentPropsPage = import.meta.env.DEV
   ? lazy(() => import("./ComponentPropsPage").then(({ ComponentPropsPage }) => ({ default: ComponentPropsPage })))
   : null;
-// Dev-only fixture surface the Playwright suite drives the inspector against.
 const DevPlaygroundPage = import.meta.env.DEV
   ? lazy(() => import("./playground/PlaygroundPage").then(({ PlaygroundPage }) => ({ default: PlaygroundPage })))
   : null;

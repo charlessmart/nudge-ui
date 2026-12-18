@@ -12,14 +12,9 @@ import { useBoardCamera } from "../viewStore.ts";
 export interface SketchMarksProps {
   readonly cardId: string;
   readonly host: HTMLElement | null;
-  /**
-   * `card` fills the card's frame, which already follows the board's pan and zoom; `page` covers the inspected page
-   * on the page surface, where there is no card around it.
-   */
   readonly placement: "card" | "page";
 }
 
-/** A frame's marks while the sketch tool is not drawing on it. Only the marks themselves take a click, with the Select tool. */
 export function SketchMarks({ cardId, host, placement }: SketchMarksProps): ReactElement | null {
   useSketchMarksVersion();
   const key = useSketchMarksKey(host, cardId);
@@ -34,7 +29,6 @@ function FrameMarks({ markKey, host, strokes, placement }: {
   readonly strokes: readonly SketchStroke[];
   readonly placement: SketchMarksProps["placement"];
 }): ReactElement {
-  // Board zoom rescales the frame without resizing it.
   const zoom = useBoardCamera().zoom;
   const { viewport } = useSketchViewport(host, true, String(zoom));
   const group = useRef<SVGGElement>(null);
@@ -52,7 +46,6 @@ function FrameMarks({ markKey, host, strokes, placement }: {
         viewBox={`0 0 ${viewport.width} ${viewport.height}`}
         preserveAspectRatio="none"
       >
-        {/* Scrolled with the frame, so marks stay on the content they were drawn over. */}
         <g ref={group}>
           <SketchSvgLayer strokes={strokes} />
           {sketchMarksMovable() ? (

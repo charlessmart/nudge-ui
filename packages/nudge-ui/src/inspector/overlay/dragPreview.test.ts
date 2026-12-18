@@ -13,7 +13,6 @@ function fixture() {
     <div data-cid="Item" data-src="src/App.tsx:3:1" data-test="third" data-nudge-def="src/App.tsx:3:1">Third</div>`;
   document.body.append(list);
   const item = (name: string) => list.querySelector<HTMLElement>(`[data-test="${name}"]`)!;
-  // Vertical list, 20px rows from y = 0.
   ["first", "second", "third"].forEach((name, index) => {
     Object.defineProperty(item(name), "getBoundingClientRect", {
       configurable: true,
@@ -21,7 +20,6 @@ function fixture() {
     });
   });
   Object.defineProperty(list, "getBoundingClientRect", {
-    // Taller than its rows, so a pointer below the last row is inside the list rather than at its edge.
     value: () => ({ left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200 }) as DOMRect,
   });
   return { list, first: item("first"), second: item("second"), third: item("third") };
@@ -52,13 +50,11 @@ describe("startDragPreview", () => {
     expect(second.getAttribute("data-nudge-ui-drag-source")).toBe("home");
     expect(placeholderOf(list)).toBeNull();
     const ghost = ghostOf(document.body)!;
-    // Stand-ins carry no identity, so selection, layers, capture and tests never mistake them for the element.
     expect(ghost.querySelector("[data-cid], [data-src], [data-test]")).toBeNull();
     expect(ghost.hasAttribute("data-cid")).toBe(false);
     expect(ghost.hasAttribute("data-test")).toBe(false);
     expect(ghost.getAttribute("aria-hidden")).toBe("true");
     const thirdCopy = startDragPreview(fixtureItem(list, "third"), { x: 10, y: 50 });
-    // Component definition markers are identity too, or a copy would be matched as the definition site.
     expect(document.querySelectorAll("[data-nudge-def]")).toHaveLength(1);
     thirdCopy.dispose();
     expect(document.querySelector("style#nudge-ui-drag-preview")?.textContent).toContain("visibility: hidden !important");
@@ -85,7 +81,6 @@ describe("startDragPreview", () => {
     expect(attempt.drop).toMatchObject({ parent: list, before: null });
     expect(first.getAttribute("data-nudge-ui-drag-source")).toBe("lifted");
     expect(third.nextElementSibling).toBe(placeholderOf(list));
-    // The element itself stays where it was in the DOM until the drop is recorded.
     expect(second.previousElementSibling).toBe(first);
   });
 
@@ -111,7 +106,6 @@ describe("startDragPreview", () => {
     Object.defineProperty(placeholder, "getBoundingClientRect", {
       value: () => ({ left: 0, top: 40, right: 200, bottom: 60, width: 200, height: 20 }) as DOMRect,
     });
-    // The reflowed layout would put this point before the third row, but it is over the slot already shown.
     pointAt(third);
     expect(preview.update({ x: 10, y: 45 }).drop).toMatchObject({ parent: list, before: null });
     expect(list.lastElementChild).toBe(placeholder);
@@ -139,7 +133,6 @@ describe("startDragPreview", () => {
     const preview = startDragPreview(first, { x: 10, y: 10 });
     pointAt(list);
     const shown = preview.update({ x: 10, y: 55 });
-    // The release lands elsewhere before another move paints; the drop on screen is still the one committed.
     pointAt(second);
 
     const attempt = preview.finish();
@@ -162,7 +155,6 @@ describe("startDragPreview", () => {
     expect(ghost.style.getPropertyValue("height")).toBe("20px");
 
     const placed = [ghost.style.getPropertyValue("left"), ghost.style.getPropertyValue("top")];
-    // Later moves translate the copy, which repaints it without another layout of the page.
     preview.update({ x: 115, y: 125 });
     expect(ghost.style.getPropertyValue("translate")).toBe("100px 100px");
     preview.update({ x: 125, y: 145 });

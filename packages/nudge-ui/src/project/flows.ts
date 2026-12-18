@@ -48,7 +48,6 @@ async function readStatus(root: string): Promise<FlowStateStatus[]> {
   }
 }
 
-/** Every usable flow in the project, plus why any other file could not be used. */
 export async function readFlows(root: string): Promise<FlowsResponse> {
   const flows: FlowDefinition[] = [];
   const errors: { file: string; message: string }[] = [];
@@ -57,7 +56,6 @@ export async function readFlows(root: string): Promise<FlowsResponse> {
   try {
     names = (await readdir(directory)).filter((name) => name.endsWith(".json")).sort();
   } catch {
-    // No flows directory yet: the project simply has not been mapped.
   }
   const seen = new Set<string>();
   for (const name of names) {
@@ -116,13 +114,11 @@ function respond(response: ServerResponse, status: number, content: string, type
 }
 
 export interface FlowsRouteOptions {
-  /** The host's application source revision; snapshots captured under another one are out of date. */
   readonly sourceRevision?: () => string;
-  /** Lets a Vite host add its dev client to snapshot documents, as it does for artifacts. */
   readonly transformHtml?: (html: string) => Promise<string>;
 }
 
-/** Handles only the reserved flows routes. A false return lets the host continue. */
+/** Handles the reserved flows routes; false lets the host continue. */
 export async function handleFlowsRequest(
   request: IncomingMessage,
   response: ServerResponse,

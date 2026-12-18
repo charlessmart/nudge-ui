@@ -116,11 +116,9 @@ export function rememberNudgeUiTabSwitch(value: "off" | "on"): void {
     sessionStorage.setItem(value === "off" ? DIRECT_TAB_SESSION_KEY : FORCED_TAB_SESSION_KEY, "1");
     sessionStorage.removeItem(value === "off" ? FORCED_TAB_SESSION_KEY : DIRECT_TAB_SESSION_KEY);
   } catch {
-    // Storage denial must not prevent the current page from honoring the switch.
   }
 }
 
-/** Leaves the plain page for the editor. `rememberTab` also keeps this tab in the editor when it later loads a plain page. */
 export function openNudgeUi(options: { readonly rememberTab?: boolean } = {}): void {
   if (options.rememberTab) rememberNudgeUiTabSwitch("on");
   window.location.assign(createNudgeUiEditorUrl(window.location.href));
@@ -146,7 +144,6 @@ export type NudgeUiClientEntry =
   | { readonly kind: "bootstrap" }
   | { readonly kind: "direct" }
   | { readonly kind: "redirect"; readonly href: string }
-  /** An automated browser that enters the editor only when the host opts in. */
   | { readonly kind: "automated"; readonly href: string };
 
 export interface NudgeUiClientEntryContext {
@@ -154,16 +151,13 @@ export interface NudgeUiClientEntryContext {
   readonly canvasRenderer: boolean;
   readonly directTab?: boolean;
   readonly forcedTab?: boolean;
-  /** `navigator.webdriver`: Playwright, Puppeteer, Selenium, and headless Chrome. */
   readonly automated?: boolean;
 }
 
-/** Unlinked frames and flow snapshots are captured HTML that only a Canvas frame inspects. */
 export function isCapturedDocumentPath(pathname: string): boolean {
   return pathname.startsWith(`${NUDGE_UI_ARTIFACTS_PATH}/`) || pathname.startsWith(`${NUDGE_UI_FLOW_SNAPSHOTS_PATH}/`);
 }
 
-/** Resolved before any runtime manifest is fetched. */
 export function resolveNudgeUiClientEntry(
   href: string,
   context: NudgeUiClientEntryContext,
@@ -172,8 +166,7 @@ export function resolveNudgeUiClientEntry(
   if (isCapturedDocumentPath(new URL(href).pathname)) return { kind: "direct" };
   const urlSwitch = readNudgeUiQuerySwitch(href);
   if (urlSwitch === "off") return { kind: "direct" };
-  // `?nudge-ui=on` is the editor document's own URL. A development host serves it; a plain document here means
-  // the host ignored the marker, and reloading the same URL would only repeat that document.
+  // `?nudge-ui=on` is the editor URL; reloading a plain document that ignored it would loop.
   if (urlSwitch === "on") return { kind: "direct" };
   if (context.directTab === true) return { kind: "direct" };
   const editorHref = createNudgeUiEditorUrl(href);

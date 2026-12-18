@@ -6,7 +6,6 @@ import { setNudgeUiHostDevFlag } from "../runtime/devFlag.ts";
 import { isInteractionStylesInstalled } from "../overlay/interactionStyles.ts";
 import { NATIVE_INTERACTION_ATTRIBUTE } from "../overlay/clickPolicy.ts";
 
-// jsdom marks every dispatched event untrusted; tests choose which clicks count as a person's.
 const clickPolicy = { userClick: true };
 const acceptsClick = (): boolean => clickPolicy.userClick;
 
@@ -386,7 +385,6 @@ describe("renderer hover scheduling", () => {
     vi.spyOn(child, "getBoundingClientRect").mockReturnValue({
       left: 20, top: 60, width: 100, height: 40, right: 120, bottom: 100,
     } as DOMRect);
-    // The child's margin band is y 36-60, so its handle is centred on y 48 and the pointer is over the parent.
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => parent });
     const postMessage = vi.spyOn(window.parent, "postMessage").mockImplementation(() => undefined);
 
@@ -470,7 +468,6 @@ describe("renderer hover scheduling", () => {
       .map(([message]) => message)
       .filter((message) => typeof message === "object" && message !== null && "type" in message && message.type === "keyboard-shortcut");
     expect(shortcuts).toEqual([expect.objectContaining({ phase: "keydown", code: "Escape" })]);
-    // A suspended renderer leaves deselecting to the controller.
     expect(postMessage.mock.calls.map(([message]) => message)).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ type: "element-deselect" })]),
     );
@@ -561,7 +558,6 @@ describe("renderer hover scheduling", () => {
 
     element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, clientX: 100, clientY: 20 }));
     document.dispatchEvent(new MouseEvent("mousemove", { buttons: 1, bubbles: true, cancelable: true, clientX: 100, clientY: 32 }));
-    // The button came up outside this document, so the next move arrives with no button held.
     document.dispatchEvent(new MouseEvent("mousemove", { buttons: 0, bubbles: true, cancelable: true, clientX: 140, clientY: 60 }));
 
     expect(postMessage.mock.calls.map(([message]) => message)).toEqual(expect.arrayContaining([
@@ -581,7 +577,6 @@ describe("renderer hover scheduling", () => {
     window.dispatchEvent(new MessageEvent("message", {
       origin: window.location.origin,
       source: window.parent,
-      // A card zoomed to 200%: the 8px screen handle is 4 of the frame's px.
       data: {
         type: "resize-target",
         target: { elementId: "r1", cid: "resize-target", src: "src/resize-target.tsx:1:1" },
@@ -600,7 +595,6 @@ describe("renderer hover scheduling", () => {
     };
 
     expect(dragFrom(211, 60)).toMatchObject({ resize: "right" });
-    // Past the zoomed handle's reach, and along the edge away from it, the press moves the element instead.
     expect(dragFrom(215, 60)).toMatchObject({ resize: null });
     expect(dragFrom(209, 20)).toMatchObject({ resize: null });
   });

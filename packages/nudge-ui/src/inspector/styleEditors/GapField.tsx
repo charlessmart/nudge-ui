@@ -19,10 +19,8 @@ export interface GapFieldProps {
   tokenRows: ResolvedProperty[];
   leading?: ReactNode;
   trailing?: ReactNode;
-  /** Replaces the shown value (and ignores the token) while another property overrides the gap, such as `Auto`. */
   displayOverride?: string;
   interceptRaw?: (value: string) => boolean;
-  /** Sizes the suggestion list to its labels instead of the default wide menu. */
   suggestionPopupWidth?: PopupWidth;
   onAfterEdit?: () => void;
 }

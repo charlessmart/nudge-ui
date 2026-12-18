@@ -42,7 +42,6 @@ function isRootOnlySelector(rule: Rule): boolean {
   return parts.length > 0 && parts.every(isRootSelectorPart);
 }
 
-/** A large rule made entirely of custom properties is a theme table; see the policy in `policy.ts`. */
 function isScopedThemeTable(rule: Rule): boolean {
   const declarations = rule.nodes?.filter((node): node is Declaration => node.type === "decl") ?? [];
   return declarations.length >= MIN_THEME_TABLE_DECLARATIONS
@@ -59,7 +58,6 @@ function isAtRule(node: PostcssNode): node is AtRule {
 
 
 function nearestGlobalAncestor(decl: Declaration): boolean {
-  // Global only when a :root rule or global at-rule is reached before any other rule.
   let cur: PostcssNode | undefined = decl.parent;
   while (cur) {
     if (isRule(cur)) {

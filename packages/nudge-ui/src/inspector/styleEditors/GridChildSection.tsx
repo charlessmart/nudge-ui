@@ -32,7 +32,6 @@ export interface GridChildSectionProps {
   editTarget?: EditTarget;
   revision?: number;
   onAfterEdit?: () => void;
-  /** Drops the group rule and title so the fields can sit inside another panel, such as the layout options menu. */
   bare?: boolean;
 }
 

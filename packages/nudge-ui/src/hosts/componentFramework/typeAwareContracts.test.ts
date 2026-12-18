@@ -132,7 +132,6 @@ describe("nudgeUi type-aware project contracts", () => {
           optional: true,
         });
       }, { timeout: 15_000 });
-      // Syntactic output stays authoritative for what only it can see.
       expect((await catalog()).find((entry) => entry.componentId === "src/Card#Local")?.props[0])
         .toMatchObject({ name: "open", defaultValue: false });
     } finally {

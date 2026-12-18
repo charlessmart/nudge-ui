@@ -46,7 +46,6 @@ const state = (snapshots: FlowSnapshotMetadata[], extra: Partial<{ sourceRevisio
 beforeEach(() => {
   for (const card of getCanvasCards()) removeCanvasCard(card.id);
   openFlowCards(flow);
-  // Only the first frame on screen: the board shows x 0-500 at zoom 1.
   placeBoardCamera({ x: 0, y: 0, zoom: 1 });
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 500 });
   Object.defineProperty(window, "innerHeight", { configurable: true, value: 900 });
@@ -59,7 +58,6 @@ describe("snapshot staleness", () => {
     expect(snapshotStaleness(binding, stored(binding), "boot:1")).toBeNull();
     expect(snapshotStaleness({ ...binding, steps: [{ click: { role: "button", name: "Continue" } }] }, stored(binding), "boot:1")).toBe("recipe");
     expect(snapshotStaleness(binding, stored(binding), "boot:2")).toBe("source");
-    // A host that cannot tell about source changes leaves only the recipe to decide.
     expect(snapshotStaleness(binding, stored(binding), undefined)).toBeNull();
   });
 
@@ -74,7 +72,6 @@ describe("capture order", () => {
     const frames = bindings();
     const all = captureCandidates(state([]));
     expect(all.map((candidate) => candidate.binding.stateId).sort()).toEqual(["a", "b", "c"]);
-    // Opening the flow selects its first state; select the last instead.
     selectCard(frames.get("c")!.cardId);
     const order: string[] = [];
     let remaining = captureCandidates(state([]));
@@ -146,7 +143,6 @@ describe("capture runner", () => {
     runner.kick();
     runner.kick();
     expect(order).toEqual(["low"]);
-    // Something more urgent arrives while the first capture runs; it goes next.
     queue.unshift("urgent");
     releases.shift()!();
     await Promise.resolve();

@@ -29,7 +29,6 @@ export interface LayoutSectionProps {
   onAfterEdit?: () => void;
 }
 
-/** The element's box: sizing, how it lays out and pads its children, its margin, and its position when it does more than establish a containing block. */
 export function LayoutSection(props: LayoutSectionProps): ReactElement {
   const { element, selection, entries, tokenRows = [], onAfterEdit } = props;
   const el = element.domElement;
@@ -40,7 +39,6 @@ export function LayoutSection(props: LayoutSectionProps): ReactElement {
   const spacing = projectSpacing(el, selection, tokenRows);
   const spacingProps = { domElement: el, editTarget, selection, entries: allEntries, tokenRows, onAfterEdit: notifyAfterEdit };
   const showPosition = showsPositionControls(el, position);
-  // Margin and inset stay out of the section until they hold a value or are added from the options menu.
   const elements = selection?.domElements ?? [el];
   const marginVisibility = useSpacingVisibility("margin", spacing.margin, elements);
   const insetVisibility = useSpacingVisibility("inset", spacing.inset, elements);
@@ -49,7 +47,6 @@ export function LayoutSection(props: LayoutSectionProps): ReactElement {
     { key: "margin", label: "Add margin", icon: <MarginFieldIcon />, disabled: marginVisibility.visible, onAdd: marginVisibility.show },
     ...(insetKind ? [{ key: "inset", label: "Add inset", disabled: insetVisibility.visible, onAdd: insetVisibility.show }] : []),
   ];
-  // A flex item's fields live in the layout options menu; a grid item's also show here once one is set.
   const childPlacement = isGridChild
     ? { kind: "grid" as const, controls: <GridChildSection {...common} /> }
     : null;
@@ -121,7 +118,6 @@ interface FlexContainerControlsProps {
   onAfterEdit: () => void;
 }
 
-/** Placement grid, gaps, wrap and distribution; direction lives in the layout mode row. */
 function FlexContainerControls({ entries, tokenRows, ...common }: FlexContainerControlsProps): ReactElement {
   const { domElement, selection, revision } = common;
   const [flexDirection] = useComputedLayoutValue(domElement, "flex-direction", "row", revision);

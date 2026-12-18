@@ -56,7 +56,6 @@ export interface ConformanceResult {
   cleanup(): void;
 }
 
-/** Runs a fixture through the same CSSOM resolver the inspector uses; the caller owns assertions. */
 export function runConformanceFixture(
   fixture: ConformanceFixture,
   doc: Document = document,

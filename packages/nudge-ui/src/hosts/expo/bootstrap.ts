@@ -11,7 +11,6 @@ import {
 } from "../../transport/index.ts";
 import { REACT_RENDERER_CAPTURE_SCRIPT } from "../reactRendererCapture.ts";
 
-/** Generated beside other Nudge state; it ignores itself so it never reaches git. */
 export interface ExpoBootstrapPaths {
   readonly directory: string;
   readonly bootstrap: string;
@@ -67,7 +66,6 @@ ${DOCUMENT_HEAD_SCRIPT}
 `;
 }
 
-/** Writes the bootstrap only when its text changed, so Metro does not see a fresh file on every config evaluation. */
 export function writeExpoBootstrap(root: string): string {
   const paths = expoBootstrapPaths(root);
   mkdirSync(paths.directory, { recursive: true });
@@ -80,7 +78,6 @@ function writeIfChanged(path: string, contents: string): void {
   try {
     if (readFileSync(path, "utf8") === contents) return;
   } catch {
-    /* absent: written below */
   }
   writeFileSync(path, contents);
 }
