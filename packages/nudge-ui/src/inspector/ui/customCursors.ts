@@ -105,9 +105,12 @@ const SKETCH_CURSOR_SVG = `<svg width="20" height="20" viewBox="0 0 20 20" fill=
 </defs>
 </svg>`;
 
+/** Screen-pixel reach of the eraser, drawn as the cursor's outer ring. */
+export const ERASER_RADIUS_PX = 8;
+
 const ERASER_CURSOR_SVG = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-<circle cx="10" cy="10" r="7" fill="white" fill-opacity="0.6" stroke="black"/>
-<circle cx="10" cy="10" r="8" stroke="white" stroke-opacity="0.8"/>
+<circle cx="10" cy="10" r="${ERASER_RADIUS_PX - 1}" fill="white" fill-opacity="0.6" stroke="black"/>
+<circle cx="10" cy="10" r="${ERASER_RADIUS_PX}" stroke="white" stroke-opacity="0.8"/>
 </svg>`;
 
 export type CursorImage = "design-select" | "drag" | "sketch" | "eraser" | "comment";

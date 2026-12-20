@@ -26,12 +26,10 @@ import {
 import { isSketchShapeTool, type SketchDrawingTool } from "./drawingTools.ts";
 import type { SketchTextEdit } from "./SketchTextEditor.tsx";
 import { createTextStroke, fitTextStroke, retypeTextStroke } from "./text.ts";
-import { ERASER_CURSOR, SKETCH_CURSOR } from "../ui/customCursors.ts";
+import { ERASER_CURSOR, ERASER_RADIUS_PX, SKETCH_CURSOR } from "../ui/customCursors.ts";
 import { showToast } from "../ui/Toast.tsx";
 
 const TEXT_TOO_LONG = "That line is too long to fit in the sketch. Try shorter lines.";
-/** Screen-pixel eraser reach; must match the cursor ring. */
-const ERASER_RADIUS_PX = 8;
 
 export interface SketchGestureOptions {
   readonly open: boolean;

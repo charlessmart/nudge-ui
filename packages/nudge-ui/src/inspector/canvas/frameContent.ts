@@ -2,6 +2,7 @@ import { applicationTarget, componentsTarget, htmlTarget, type DraftTarget } fro
 import { artifactDocumentUrl } from "../iterations/client.ts";
 import { isHtmlArtifactId } from "../../transport/artifacts.ts";
 import type { FlowScenario, FlowStep } from "../../transport/flows.ts";
+import { NUDGE_UI_COMPONENTS_PATH } from "../../transport/routes.ts";
 
 export interface FlowStateBinding {
   readonly flowId: string;
@@ -20,11 +21,8 @@ export type FrameContent =
   | { kind: "iteration"; artifactId: string; sourceUrl: string }
   | { kind: "component"; componentId: string; name: string };
 
-/** Mirrors NUDGE_UI_COMPONENTS_PATH from the transport routes. */
-const COMPONENTS_PATH = "/__nudge_ui__/components";
-
 export function componentSheetUrl(componentId: string): string {
-  return `${window.location.origin}${COMPONENTS_PATH}?component=${encodeURIComponent(componentId)}`;
+  return `${window.location.origin}${NUDGE_UI_COMPONENTS_PATH}?component=${encodeURIComponent(componentId)}`;
 }
 
 export function componentId(content: FrameContent | undefined): string | undefined {

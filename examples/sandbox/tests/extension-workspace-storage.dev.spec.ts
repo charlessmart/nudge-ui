@@ -46,7 +46,7 @@ async function addNote(page: Page, stored: Map<string, unknown>, note: string): 
 
 async function toggle(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const loaded = (window as Window & { __NUDGE_UI_PAGE_INSPECTOR__?: { toggle(): void } }).__NUDGE_UI_PAGE_INSPECTOR__;
+    const loaded = window.__NUDGE_UI_PAGE_INSPECTOR__;
     if (!loaded) throw new Error("The extension inspector did not start.");
     loaded.toggle();
   });

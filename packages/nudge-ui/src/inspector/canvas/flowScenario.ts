@@ -1,4 +1,5 @@
-// Serialized into the page by hosts, so it must stay self-contained: no imports, module values, or outside helpers.
+// Serialized into the page by hosts, so installFlowScenarioWithPrefix must stay self-contained: no imports, module values, or outside helpers.
+import { FLOW_SCENARIO_NAME_PREFIX } from "../../transport/flows.ts";
 
 export const FLOW_SCENARIO_GLOBAL = "__nudgeUiFlowScenario";
 
@@ -12,8 +13,11 @@ export interface InstalledFlowScenario {
 
 /** Gives a frame the scenario kept in window.name; storage copies on read and unmocked writes are blocked so replay never hits a real backend. */
 export function installFlowScenario(win: Window): void {
+  installFlowScenarioWithPrefix(win, FLOW_SCENARIO_NAME_PREFIX);
+}
+
+function installFlowScenarioWithPrefix(win: Window, prefix: string): void {
   const scope = win as unknown as Record<string, unknown> & Window & typeof globalThis;
-  const prefix = "nudge-ui-flow-state:";
   if (!win.name.startsWith(prefix) || scope.__nudgeUiFlowScenario) return;
   interface Rule { match: string; status?: number; json?: unknown; text?: string; delayMs?: number; hold?: boolean; passthrough?: boolean }
   interface Scenario { seed?: { localStorage?: Record<string, string>; sessionStorage?: Record<string, string> }; network?: Rule[]; allowMutations?: boolean; hideStorage?: string[]; allowRealtime?: boolean }
@@ -221,4 +225,4 @@ export function installFlowScenario(win: Window): void {
   }
 }
 
-export const FLOW_SCENARIO_SCRIPT = `(${installFlowScenario.toString()})(window);`;
+export const FLOW_SCENARIO_SCRIPT = `(${installFlowScenarioWithPrefix.toString()})(window, ${JSON.stringify(FLOW_SCENARIO_NAME_PREFIX)});`;

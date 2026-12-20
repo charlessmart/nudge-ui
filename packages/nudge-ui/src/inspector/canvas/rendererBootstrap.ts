@@ -540,7 +540,7 @@ function installRendererPanProxy(owner: RendererBootstrapOwner): void {
     event.preventDefault();
     const target = event.target;
     if (target instanceof HTMLElement) {
-      // A replayed pointerdown (a flow step) has no active pointer to capture, so the browser
+      // A synthetic pointerdown has no active pointer to capture, so the browser throws. Panning still starts; only the capture is skipped.
       try {
         target.setPointerCapture?.(event.pointerId);
       } catch {

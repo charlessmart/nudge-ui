@@ -394,12 +394,6 @@
   letter-spacing: 0.05em;
 }
 
-/* Doubled class: .editor__title-row, declared later, would otherwise win with space-between. */
-.editor__title-row.selection__name {
-  justify-content: flex-start;
-  gap: var(--space-4);
-}
-
 .selection__linked-icon {
   flex: 0 0 auto;
   color: var(--linked);
@@ -506,6 +500,11 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
+}
+
+.selection__name {
+  justify-content: flex-start;
+  gap: var(--space-4);
 }
 
 .editor__title-row .editor__title {

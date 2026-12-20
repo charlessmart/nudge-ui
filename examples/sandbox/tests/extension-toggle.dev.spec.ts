@@ -46,7 +46,7 @@ test("the extension previews selected states with adopted stylesheets and releas
   await expect(button).toHaveCSS("background-color", "rgb(100, 110, 120)");
   await expect(button).toBeEnabled();
   await page.evaluate(() => {
-    const loaded = (window as Window & { __NUDGE_UI_PAGE_INSPECTOR__?: { toggle(): void } }).__NUDGE_UI_PAGE_INSPECTOR__;
+    const loaded = window.__NUDGE_UI_PAGE_INSPECTOR__;
     if (!loaded) throw new Error("The extension inspector did not start.");
     loaded.toggle();
   });
@@ -81,8 +81,7 @@ test("the extension toggle disables page interception and can restart the inspec
 
   const toggle = async (): Promise<void> => {
     await page.evaluate(() => {
-      // SAFETY: The injected bundle publishes the callback used by the extension icon.
-      const loaded = (window as Window & { __NUDGE_UI_PAGE_INSPECTOR__?: { toggle(): void } }).__NUDGE_UI_PAGE_INSPECTOR__;
+      const loaded = window.__NUDGE_UI_PAGE_INSPECTOR__;
       if (!loaded) throw new Error("The inspector bundle did not publish its extension toggle.");
       loaded.toggle();
     });

@@ -1,7 +1,7 @@
 export const NUDGE_FLOWS_DIRECTORY = "nudge/flows";
 export const NUDGE_FLOWS_STATUS_FILE = ".nudge/flows-status.json";
 export const NUDGE_FLOWS_SNAPSHOT_DIRECTORY = ".nudge/flows-snapshots";
-/** Marks a frame's `window.name` as carrying a scenario. Spelled out again in the serialized head script. */
+/** Marks a frame's `window.name` as carrying a scenario. */
 export const FLOW_SCENARIO_NAME_PREFIX = "nudge-ui-flow-state:";
 
 export interface FlowLocator {

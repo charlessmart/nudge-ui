@@ -69,9 +69,7 @@ export function resolveSelectionTarget(
   if (isElementNode(target) && target.namespaceURI === SVG_NAMESPACE) {
     const svg = target.closest("svg");
     if (svg?.hasAttribute("data-cid")) {
-      // The stack already holds the SVG root as a selection element; reuse that value rather than asserting its type.
-      const trackedSvg: Element = svg;
-      const indexed = stack.find((candidate) => candidate === trackedSvg);
+      const indexed = stack.find((candidate: Element) => candidate === svg);
       if (indexed) return indexed;
     }
   }

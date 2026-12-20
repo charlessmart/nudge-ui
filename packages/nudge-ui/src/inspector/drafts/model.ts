@@ -2,7 +2,7 @@ import { normalizeUrl, normalizedUrlKey } from "../canvas/normalizeUrl.ts";
 import type { ChangeRecord } from "../changes/types.ts";
 import type { StructuralChange } from "../changes/structuralTypes.ts";
 import { isHtmlArtifactId } from "../../transport/artifacts.ts";
-import { NUDGE_UI_ARTIFACTS_PATH } from "../../transport/routes.ts";
+import { NUDGE_UI_ARTIFACTS_PATH, NUDGE_UI_COMPONENTS_PATH } from "../../transport/routes.ts";
 
 export interface DraftContents {
   readonly changes: readonly ChangeRecord[];
@@ -40,8 +40,6 @@ export interface DraftSnapshot {
   readonly drafts: readonly Draft[];
 }
 
-const COMPONENTS_PATH = "/__nudge_ui__/components";
-
 export function applicationTarget(url: string = window.location.href): ApplicationTarget {
   const page = new URL(url, window.location.href);
   page.searchParams.delete("nudge-ui");
@@ -68,7 +66,7 @@ export function componentsTarget(): ComponentsTarget {
 
 export function isComponentsUrl(url: string): boolean {
   const path = new URL(url, window.location.href).pathname;
-  return path === COMPONENTS_PATH || path === `${COMPONENTS_PATH}/`;
+  return path === NUDGE_UI_COMPONENTS_PATH || path === `${NUDGE_UI_COMPONENTS_PATH}/`;
 }
 
 export function documentTarget(url: string): DraftTarget {

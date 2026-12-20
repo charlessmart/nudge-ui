@@ -157,7 +157,7 @@ function isHiddenTextNode(element: HTMLElement, textNode: Text): boolean {
 
 function textNodesFor(element: HTMLElement): Text[] {
   const doc = element.ownerDocument;
-  const walker = doc.createTreeWalker(element, 0x4 /* NodeFilter.SHOW_TEXT */);
+  const walker = doc.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   let node = walker.nextNode();
   while (node) {
