@@ -6,6 +6,7 @@ import { subscribeCanvasRendererMessages } from "../canvas/rendererMessageRouter
 import { measureFrameViewport, toViewportPoint } from "../canvas/frameConnection.ts";
 import { canvasFrameElement, type CanvasFrame } from "../canvas/canvasFrame.ts";
 import { getElementComputedStyle } from "../runtime/domRealm.ts";
+import { createUniqueId } from "../runtime/uniqueId.ts";
 import { captureRenderedInstance } from "../projection/renderedInstance.ts";
 import { IconButton } from "../ui/IconButton.tsx";
 import { TextInput } from "../ui/TextInput.tsx";
@@ -277,7 +278,8 @@ export function CommentsOverlay(): ReactElement | null {
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, [editing]);
-  const anchorLeft = draftAnchor?.left ?? 0;
+  // The corner of a wide element can be under the panel.
+  const anchorLeft = Math.max(boundary.x, Math.min(draftAnchor?.left ?? 0, boundary.x + boundary.width));
   const anchorTop = draftAnchor?.top ?? 0;
   const editorAnchor = useMemo(() => ({
     getBoundingClientRect: () => new DOMRect(anchorLeft, anchorTop, 0, 0),
@@ -296,7 +298,7 @@ export function CommentsOverlay(): ReactElement | null {
         const target = captureRenderedInstance(draft.element);
         if (!target) return null;
         return {
-          id: draft.existing?.id ?? crypto.randomUUID(),
+          id: draft.existing?.id ?? createUniqueId(),
           route: commentRoute(draft.element.ownerDocument),
           target,
           tag: draft.element.tagName.toLowerCase(),
