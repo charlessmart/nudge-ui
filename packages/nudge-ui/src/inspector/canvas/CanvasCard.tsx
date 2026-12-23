@@ -48,7 +48,7 @@ import {
   resizeFocusWidth,
   type CanvasResizeDirection,
 } from "./canvasResize.ts";
-import { followSameDocumentNavigation, getDraftContentsForCard } from "../drafts/store.ts";
+import { getDraftContentsForCard } from "../drafts/store.ts";
 import { removeFrame } from "../workspace/commands.ts";
 import { artifactDocumentUrl } from "../iterations/client.ts";
 import { CanvasCardHeader } from "./CanvasCardHeader.tsx";
@@ -282,7 +282,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
       }
 
       if (data.type === "frame-metadata") {
-        if (data.url && !iterationId(card.content)) followSameDocumentNavigation(card.id, data.url);
+        if (data.url && !iterationId(card.content)) updateCardUrl(card.id, data.url);
         return;
       }
 

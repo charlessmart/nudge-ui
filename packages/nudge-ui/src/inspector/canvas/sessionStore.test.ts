@@ -25,6 +25,7 @@ import {
   addCanvasIteration,
   openComponentSheet,
   duplicateCard,
+  activateIframeWorkspace,
   hydrateCanvasStore,
   removeCanvasCard as removeCanvasCardStore,
   focusCard,
@@ -56,7 +57,11 @@ import {
   clearClipboardHandoff,
   getClipboardHandoffSnapshot,
   recordClipboardHandoff,
+  getClipboardHandoffRecords,
+  hydrateClipboardHandoff,
 } from "../prompt/clipboardHandoff.ts";
+import { handoffChangeFingerprint } from "../prompt/handoffVerification.ts";
+import { changeKey } from "../changes/model.ts";
 
 function localUrl(path: string): string {
   return new URL(path, window.location.href).href;
@@ -134,6 +139,32 @@ describe("sessionStore persistence", () => {
       { id: original.id, x: original.x, y: original.y },
       { id: copy.id, x: 850, y: 650 },
     ]);
+  });
+
+  it("restores a session whose frames were saved with a separate edit URL", () => {
+    const card = activateIframeWorkspace(window.location.href, { width: 800, height: 600 });
+    persistSession();
+    const session = JSON.parse(localStorage.getItem(storageKey(nudgeUiProjectId))!);
+    session.cards[0].content.editUrl = session.cards[0].content.url;
+    localStorage.setItem(storageKey(nudgeUiProjectId), JSON.stringify(session));
+    hydrateCanvasStore([], { x: 0, y: 0, zoom: 1 });
+
+    expect(hydrateSession().restored).toBe(true);
+    expect(getCanvasCards()).toMatchObject([{ id: card!.id }]);
+    persistSession();
+    expect(localStorage.getItem(storageKey(nudgeUiProjectId))).not.toContain("editUrl");
+  });
+
+  it("still recognises copied edits from when each page had its own draft", () => {
+    appendChange(makeElementChange());
+    const [change] = getChangesList();
+    const legacy = (route: string) => ({
+      owner: { draftId: `application:${route}`, draftRevision: 1, target: { kind: "application" as const, route }, frameIds: [] },
+      changes: [{ key: changeKey(change!), fingerprint: handoffChangeFingerprint(change!) }],
+      structuralChanges: [],
+    });
+    hydrateClipboardHandoff({ drafts: [legacy(`${location.origin}/a`), legacy(`${location.origin}/b`)] });
+    expect(getClipboardHandoffRecords("application").changes).toEqual([change]);
   });
 
   it("persists geometry and handoff metadata without duplicating draft intent", () => {

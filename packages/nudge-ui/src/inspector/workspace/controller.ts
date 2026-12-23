@@ -6,7 +6,7 @@ import {
   setCanvasHistoryActivator,
 } from "../canvas/canvasStore.ts";
 import { subscribeCanvasView } from "../canvas/viewStore.ts";
-import { loadComments } from "../comments/store.ts";
+import { loadComments, relocateComments } from "../comments/store.ts";
 import {
   loadDrafts,
   activateDraft,
@@ -15,6 +15,7 @@ import {
   forgetDraft,
   getActiveDraftChanges,
   isDraftLocked,
+  relocateDrafts,
   subscribeDrafts,
 } from "../drafts/store.ts";
 import { applicationTarget, targetKey } from "../drafts/model.ts";
@@ -30,7 +31,7 @@ import {
   resetAutoSave,
 } from "../canvas/sessionStore.ts";
 import { releaseLease } from "../canvas/workspaceLease.ts";
-import { subscribeClipboardHandoff } from "../prompt/clipboardHandoff.ts";
+import { relocateClipboardHandoff, subscribeClipboardHandoff } from "../prompt/clipboardHandoff.ts";
 import { getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
 import { releaseDetachedIterations } from "./timeline.ts";
 
@@ -79,7 +80,10 @@ export function startWorkspaceController() {
   };
   const pagehide = (event: PageTransitionEvent) => {
     flushAutoSave();
-    if (!event.persisted) releaseDetachedIterations();
+    if (event.persisted) return;
+    releaseDetachedIterations();
+    // A page that starts reloading while Nudge boots takes the lease after `beforeunload`; the next load would open blank.
+    if (persistent) releaseLease();
   };
   // Another tab takes over as soon as the person switches to it, so save before they get there.
   const leaving = () => {
@@ -91,6 +95,13 @@ export function startWorkspaceController() {
     document.addEventListener("visibilitychange", leaving);
   }
   window.addEventListener("pagehide", pagehide);
+  const moved = (event: Event) => {
+    const moves = new Map((event as CustomEvent<[string, string][]>).detail);
+    relocateClipboardHandoff(moves);
+    relocateDrafts(moves);
+    relocateComments(moves);
+  };
+  window.addEventListener("nudge-ui:moved", moved);
   return {
     restored: result.restored,
     dispose() {
@@ -104,6 +115,7 @@ export function startWorkspaceController() {
       window.removeEventListener("blur", leaving);
       document.removeEventListener("visibilitychange", leaving);
       window.removeEventListener("pagehide", pagehide);
+      window.removeEventListener("nudge-ui:moved", moved);
       setCanvasHistoryActivator(() => undefined);
       setFrameLifecycle(null);
       resetAutoSave();

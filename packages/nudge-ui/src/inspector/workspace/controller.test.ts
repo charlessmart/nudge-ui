@@ -3,9 +3,10 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { activateIframeWorkspace, getCanvasCards, hydrateCanvasStore } from "../canvas/canvasStore.ts";
 import { acquireLease, enableWriteGuard, hasWriteLease, releaseLease } from "../canvas/workspaceLease.ts";
 import type { ElementChangeRecord } from "../changes/types.ts";
-import { appendChanges, getDraftsSnapshot, getDraftContentsForCard, resetDrafts } from "../drafts/store.ts";
+import { appendChanges, getActiveDraftChanges, getDraftsSnapshot, getDraftContentsForCard, resetDrafts } from "../drafts/store.ts";
 import { configureNudgeUiRuntime, getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
 import { clearComments, getCommentClearRevision, getComments, markCommentsHandedOff, removeComment, saveComment, type ElementComment } from "../comments/store.ts";
+import { getClipboardHandoffRecords, recordClipboardHandoff } from "../prompt/clipboardHandoff.ts";
 import { captureRenderedInstance } from "../projection/renderedInstance.ts";
 import { startWorkspaceController } from "./controller.ts";
 import { configureInspectorStorage, createMirroredStorage } from "../runtime/inspectorStorage.ts";
@@ -162,4 +163,27 @@ it("keeps demo comments in memory without reading or replacing saved project not
 
   expect(getComments()).toEqual([demoNote]);
   expect(localStorage.getItem("nudge-ui:controller-restart:comments:v1")).toBe(stored);
+});
+
+it("releases the editor lock on pagehide, unless the page may come back from the cache", () => {
+  controller = startWorkspaceController();
+  window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }));
+  expect(hasWriteLease()).toBe(true);
+  window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: false }));
+  expect(hasWriteLease()).toBe(false);
+});
+
+it("moves edits, copied edits and notes together when their code moves", () => {
+  controller = startWorkspaceController();
+  const site = '[data-cid="Heading"][data-src="src/Heading.tsx:1:1"]';
+  appendChanges([{ ...change, column: 1, selector: site }]);
+  recordClipboardHandoff(getActiveDraftChanges().changes);
+  saveComment(comment("note"));
+
+  window.dispatchEvent(new CustomEvent("nudge-ui:moved", { detail: [["src/Heading.tsx:1:1", "src/Heading.tsx:3:1"]] }));
+
+  const moved = getActiveDraftChanges();
+  expect(moved.changes).toMatchObject([{ line: 3, selector: site.replace(":1:1", ":3:1") }]);
+  expect(getClipboardHandoffRecords(moved.draftId).changes).toEqual(moved.changes);
+  expect(getComments()).toMatchObject([{ target: { sourceSite: { src: "src/Heading.tsx:3:1" } } }]);
 });

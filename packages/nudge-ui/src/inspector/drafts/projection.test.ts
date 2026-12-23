@@ -64,7 +64,7 @@ it("starts a captured iteration without the source's pending edits", () => {
   const { live } = frames();
   const iteration = addCanvasIteration(live.id, "660e8400-e29b-41d4-a716-446655440000")!;
   expect(getDraftForCard(iteration.id)?.contents.changes).toEqual([]);
-  expect(getDraftForCard(live.id)?.target).toMatchObject({ kind: "application", route: window.location.origin + "/" });
+  expect(getDraftForCard(live.id)?.target).toEqual({ kind: "application" });
   expect(getDraftForCard(iteration.id)?.target.kind).toBe("html");
 });
 

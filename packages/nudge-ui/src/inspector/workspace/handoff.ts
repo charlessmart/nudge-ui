@@ -4,7 +4,7 @@ import { captureHandoffOwner, type HandoffSnapshot } from "../prompt/handoffVeri
 import { htmlIterationImplementationPrompt, htmlIterationPrompt } from "../iterations/prompt.ts";
 import { getCanvasCardLabel, getCanvasCards } from "../canvas/canvasStore.ts";
 import { getCommentsForTarget, markCommentsHandedOff, type ElementComment } from "../comments/store.ts";
-import { applicationTarget } from "../drafts/model.ts";
+import { pageRoute } from "../drafts/model.ts";
 import { prepareHtmlIterationHandoff } from "../iterations/coordinator.ts";
 import { getRegisteredFrames } from "../canvas/projection.ts";
 import { getDraftChanges } from "../drafts/store.ts";
@@ -31,6 +31,11 @@ function flowStateContext(cardId: string | null | undefined): string[] {
   return [`I was viewing its "${binding.label}" state from the "${binding.flowTitle}" flow; the recipe that reaches that state is in ${NUDGE_FLOWS_DIRECTORY}/ under the flow id "${binding.flowId}" and state id "${binding.stateId}".`];
 }
 
+function shownPage(cardId: string | null): string {
+  const content = getCanvasCards().find((card) => card.id === cardId)?.content;
+  return pageRoute(content?.kind === "route" ? content.url : undefined);
+}
+
 async function prepareDraftHandoff(request: HandoffRequest): Promise<Omit<PreparedHandoff, "prompt">> {
   const owner = captureHandoffOwner(request.cardId);
   const target = owner.target;
@@ -51,10 +56,11 @@ export async function prepareHandoff(request: HandoffRequest): Promise<PreparedH
   if (target.kind === "components") {
     return { ...handoff, prompt: generateComponentPrompt(changes, hints, structuralChanges, request.customInstructions, comments) };
   }
-  const generated = generatePrompt([...changes], hints, structuralChanges, request.customInstructions, comments);
+  const page = target.kind === "application" ? shownPage(request.cardId) : undefined;
+  const generated = generatePrompt([...changes], hints, structuralChanges, request.customInstructions, comments, page);
   const prompt = target.kind === "html"
     ? htmlIterationPrompt(target.artifactId, generated, changes.length + structuralChanges.length + comments.length === 0, request.customInstructions)
-    : withPromptContext([`The page I'm working on is ${target.route}.`, ...flowStateContext(request.cardId)], generated);
+    : withPromptContext([`The page I'm working on is ${page}.`, ...flowStateContext(request.cardId)], generated);
   return { ...handoff, prompt };
 }
 
@@ -63,7 +69,7 @@ export async function prepareIterationImplementationPrompt(request: HandoffReque
   const card = cards.find((candidate) => candidate.id === request.cardId);
   if (card?.content.kind !== "iteration") throw new Error("Select an unlinked frame to implement in the app.");
   const label = getCanvasCardLabel(card, cards);
-  const page = applicationTarget(card.content.sourceUrl).route;
+  const page = pageRoute(card.content.sourceUrl);
   const { changes, structuralChanges, comments } = await prepareDraftHandoff(request);
   const instructions = request.customInstructions.trim();
   const generated = changes.length + structuralChanges.length + comments.length > 0

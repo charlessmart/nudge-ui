@@ -3,6 +3,7 @@ import type { InvocationRef, RenderedInstanceRef } from "./editModel.ts";
 export interface StructuralDelete {
   id: string;
   kind: "delete";
+  page?: string;
   target: RenderedInstanceRef;
   route?: string;
   state?: string;
@@ -11,6 +12,7 @@ export interface StructuralDelete {
 export interface StructuralMove {
   id: string;
   kind: "move";
+  page?: string;
   target: RenderedInstanceRef;
   source: {
     parent: RenderedInstanceRef;
@@ -38,6 +40,7 @@ export interface WrappedElement {
 export interface StructuralWrap {
   id: string;
   kind: "wrap";
+  page?: string;
   targets: WrappedElement[];
   parent: RenderedInstanceRef;
   parentTag: string;
@@ -47,6 +50,7 @@ export interface StructuralWrap {
 export interface StructuralUnwrap {
   id: string;
   kind: "unwrap";
+  page?: string;
   target: RenderedInstanceRef;
   targetTag: string;
   children: WrappedElement[];

@@ -107,7 +107,6 @@ function buildSession(): DurableSession {
         ? {
           kind: "route",
           url: c.content.url,
-          ...(c.content.editUrl ? { editUrl: c.content.editUrl } : {}),
           ...(c.content.flowState ? { flowState: c.content.flowState } : {}),
         }
         : { ...c.content },

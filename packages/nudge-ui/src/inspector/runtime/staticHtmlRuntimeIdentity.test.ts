@@ -26,6 +26,16 @@ async function flushMutations(): Promise<void> {
 }
 
 describe("static HTML runtime identity", () => {
+  it("numbers the elements of different pages apart, and a page the same way each time", () => {
+    const number = (page: string) => {
+      document.body.innerHTML = "<p>One</p>";
+      installStaticHtmlRuntimeIdentity(document, page)();
+      return document.querySelector("p")!.dataset.cid;
+    };
+    expect(number("http://localhost/a.html")).toBe(number("http://localhost/a.html"));
+    expect(number("http://localhost/a.html")).not.toBe(number("http://localhost/b.html"));
+  });
+
   it("assigns deterministic document-local pairs while preserving each existing attribute", () => {
     document.body.innerHTML = [
       '<main data-cid="main" data-src="index.html:1:1"><button id="first">First</button></main>',

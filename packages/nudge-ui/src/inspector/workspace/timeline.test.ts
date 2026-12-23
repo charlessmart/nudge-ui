@@ -200,14 +200,14 @@ it("restores a deleted live frame and its edits before undoing the earlier edit"
   expect(undo()).toBe(true);
   expect(getCanvasCards().find((card) => card.id === removed.id)).toEqual(snapshot);
   expect(getSelectedCardId()).toBe(removed.id);
-  expect(getDraftContentsForCard(removed.id)?.changes).toEqual([style]);
+  expect(getDraftContentsForCard(removed.id)?.changes).toMatchObject([style]);
   expect(undo()).toBe(true);
   expect(getDraftContentsForCard(removed.id)?.changes).toEqual([]);
   redo();
   redo();
   expect(getCanvasCards().map((card) => card.id)).toEqual([source.id]);
   undo();
-  expect(getDraftContentsForCard(removed.id)?.changes).toEqual([style]);
+  expect(getDraftContentsForCard(removed.id)?.changes).toMatchObject([style]);
 });
 
 it("keeps a deleted iteration's file and draft available until removal can no longer be undone", () => {

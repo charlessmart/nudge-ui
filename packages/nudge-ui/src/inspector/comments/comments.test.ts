@@ -42,17 +42,16 @@ describe("element comments", () => {
     expect(prompt).toContain(`(page: ${document.location.href})`);
   });
 
-  it("scopes notes to a page or HTML iteration and clears only that target", () => {
+  it("sends and clears the notes of every live page together, and keeps an HTML iteration's notes apart", () => {
     const saved = comment(target());
     const page = { ...saved, id: "page", route: "http://localhost:3000/playground?nudge-ui=on#section" };
     const other = { ...saved, id: "other", route: "http://localhost:3000/examples" };
     const iteration = { ...saved, id: "iteration", route: "http://localhost:3000/__nudge_ui__/artifacts/11111111-1111-1111-1111-111111111111/document.html" };
     for (const note of [page, other, iteration]) saveComment(note);
-    const pageTarget = applicationTarget("http://localhost:3000/playground");
-    expect(getCommentsForTarget(pageTarget)).toEqual([page]);
+    expect(getCommentsForTarget(applicationTarget())).toEqual([page, other]);
     expect(getCommentsForTarget(htmlTarget("11111111-1111-1111-1111-111111111111"))).toEqual([iteration]);
-    clearComments(pageTarget);
-    expect(getComments()).toEqual([other, iteration]);
+    clearComments(applicationTarget());
+    expect(getComments()).toEqual([iteration]);
   });
 
   it("persists notes and their handoff status in local storage", () => {

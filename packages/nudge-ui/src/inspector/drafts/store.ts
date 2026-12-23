@@ -1,6 +1,6 @@
 import { inspectorStorage } from "../runtime/inspectorStorage.ts";
 import { useSyncExternalStore } from "react";
-import { getCanvasCards, selectCard, focusCanvasCards, activateIframeWorkspace, updateCardUrl } from "../canvas/canvasStore.ts";
+import { getCanvasCards, selectCard, focusCanvasCards } from "../canvas/canvasStore.ts";
 import { contentEditTarget, type FrameContent } from "../canvas/frameContent.ts";
 import { canWriteWorkspace } from "../canvas/workspaceLease.ts";
 import { clearPreviewDiagnostics } from "../changes/previewDiagnostics.ts";
@@ -12,7 +12,8 @@ import { cancelInlineTextForClear } from "../inline-text/inlineTextLifecycle.ts"
 import type { StyleRule } from "../projection/managedStylesheet.ts";
 import { sessionTimeline, type HistoryCompanion } from "../workspace/timeline.ts";
 import { createDraftStore, type CommitResult, type DraftChangesSnapshot } from "./draftStore.ts";
-import { applicationTarget, targetFromKey, targetKey, type Draft, type DraftContents, type DraftSnapshot } from "./model.ts";
+import type { SourceMoves } from "./relocate.ts";
+import { pageRoute, targetKey, type Draft, type DraftContents, type DraftSnapshot } from "./model.ts";
 
 const drafts = createDraftStore({
   canWrite: () => canWriteWorkspace(),
@@ -21,6 +22,10 @@ const drafts = createDraftStore({
     read: (key) => inspectorStorage()?.getItem(key) ?? null,
     write: (key, value) => inspectorStorage()?.setItem(key, value),
     remove: (key) => inspectorStorage()?.removeItem(key),
+  },
+  pageOf: (cardId) => {
+    const content = getCanvasCards().find((card) => card.id === cardId)?.content;
+    return content?.kind === "route" ? pageRoute(content.url) : null;
   },
   revealDraft: (draftId, cardId) => revealDraft(draftId, cardId),
   onProjectionEvent: (event) => {
@@ -136,6 +141,10 @@ export function reconcileDraftChanges(
   return drafts.reconcile(id, verifiedKeys, verifiedStructuralIds);
 }
 
+export function relocateDrafts(moves: SourceMoves): void {
+  drafts.relocate(moves);
+}
+
 export function clearActiveDraft(): void {
   if (!drafts.canEdit()) return;
   // A pending blur/composition timer must not be able to append a draft after the canonical set has been cleared.
@@ -178,20 +187,6 @@ export function draftIdForContent(content: FrameContent): string {
   return id;
 }
 
-/** Same-document navigation keeps a draft with pending edits on the new URL; a loaded document uses updateCardUrl. */
-export function followSameDocumentNavigation(cardId: string, url: string): void {
-  const card = getCanvasCards().find((candidate) => candidate.id === cardId);
-  if (card?.content.kind !== "route" || card.content.flowState) {
-    updateCardUrl(cardId, url);
-    return;
-  }
-  const current = draftIdForContent(card.content);
-  const contents = drafts.getDraft(current)?.contents;
-  const pending = !!contents && (contents.changes.length > 0 || contents.structuralChanges.length > 0);
-  const keep = pending && targetKey(applicationTarget(url)) !== current;
-  updateCardUrl(cardId, url, keep ? card.content.editUrl ?? card.content.url : null);
-}
-
 export function draftIdForCard(cardId: string): string | null {
   const card = getCanvasCards().find((candidate) => candidate.id === cardId);
   return card ? draftIdForContent(card.content) : null;
@@ -217,16 +212,8 @@ export function activateDraft(draftId: string, preferredCardId?: string): void {
 
 function revealDraft(draftId: string, preferredCardId: string | undefined): void {
   const cards = getCanvasCards();
-  let frame = cards.find((card) => card.id === preferredCardId && draftIdForContent(card.content) === draftId)
+  const frame = cards.find((card) => card.id === preferredCardId && draftIdForContent(card.content) === draftId)
     ?? cards.find((card) => draftIdForContent(card.content) === draftId);
-  const target = targetFromKey(draftId);
-  if (!frame && target?.kind === "application") {
-    const original = cards.find((card) => card.id === preferredCardId && card.content.kind === "route");
-    if (original) {
-      selectCard(original.id);
-      frame = activateIframeWorkspace(target.route, { width: window.innerWidth, height: window.innerHeight }, { replaceActiveCard: true }) ?? undefined;
-    }
-  }
   if (!frame) return;
   activateDraftForCard(frame.id);
   selectCard(frame.id);

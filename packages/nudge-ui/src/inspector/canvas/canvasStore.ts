@@ -1,5 +1,4 @@
 import type { FrameContent } from "./frameContent.ts";
-import { applicationTarget } from "../drafts/model.ts";
 import { artifactSourceUrl, type HtmlArtifactMetadata } from "../../transport/artifacts.ts";
 import { iterationId, contentSourceUrl, flowRouteUrl, flowStateOf, type FlowStateBinding } from "./frameContent.ts";
 import type { FlowDefinition, FlowState } from "../../transport/flows.ts";
@@ -232,14 +231,12 @@ export function activateIframeWorkspace(
   if (options.replaceActiveCard && active?.content.kind === "route") {
     const oldRoute = normalizeUrl(contentSourceUrl(active.content));
     const changedRoute = !oldRoute || normalizedUrlKey(oldRoute) !== normalizedUrlKey(normalized);
-    const editUrl = changedRoute ? undefined : active.content.editUrl;
     const next = {
       ...active,
       content: {
         kind: "route" as const,
         url: targetHref,
         ...(contentSourceUrl(active.content) !== targetHref ? { navigationUrl: targetHref } : {}),
-        ...(editUrl ? { editUrl } : {}),
       },
       ...(changedRoute ? { title: null, entrance: undefined } : {}),
     };
@@ -364,19 +361,13 @@ export function updateCardTitle(id: string, title: string): void {
   notify();
 }
 
-export function updateCardUrl(id: string, url: string, editUrl?: string | null): void {
+export function updateCardUrl(id: string, url: string): void {
   cards = cards.map((c) => {
     if (c.id !== id || c.content.kind !== "route") return c;
     if (c.content.flowState) return { ...c, content: { kind: "route", url: flowRouteUrl(c.content.flowState), flowState: c.content.flowState } };
-    const kept = editUrl === undefined ? retainedEditUrl(c.content, url) : editUrl ?? undefined;
-    return { ...c, content: { kind: "route", url, ...(kept ? { editUrl: kept } : {}) } };
+    return { ...c, content: { kind: "route", url } };
   });
   notify();
-}
-
-function retainedEditUrl(content: FrameContent & { kind: "route" }, url: string): string | undefined {
-  if (!content.editUrl) return undefined;
-  return applicationTarget(content.url).route === applicationTarget(url).route ? content.editUrl : undefined;
 }
 
 export function navigateCard(id: string, url: string): void {
@@ -394,7 +385,7 @@ export function duplicateCard(sourceId: string): CanvasCard | null {
   const size = { width: openingWidth(lastSize.width), height: lastSize.height };
   const card: CanvasCard = {
     id: `card-${++cardIdCounter}`,
-    content: { kind: "route", url: source.content.url, ...(source.content.editUrl ? { editUrl: source.content.editUrl } : {}) },
+    content: { kind: "route", url: source.content.url },
     entrance: "linked",
     title: source.title,
     x: source.x + source.width + CARD_GAP,

@@ -283,9 +283,15 @@ function inlineSourceLine(rec: ElementChangeRecord): string | null {
   return note ? `  ${note}` : null;
 }
 
-function elementChangeLines(rec: ElementChangeRecord): string[] {
-  return [elementChangeLine(rec), sourceIntentLine(rec), inlineSourceLine(rec), dialectSourceLine(rec)]
-    .filter((line): line is string => line !== null);
+/** Names the page beside an edit that was made somewhere other than the page the prompt opens with. */
+function withPage([line, ...notes]: [string, ...string[]], edit: { page?: string }, shown: string | undefined): string[] {
+  if (shown === undefined || edit.page === undefined || edit.page === shown) return [line, ...notes];
+  return [`${line.replace(/\.$/, "")} (page: ${edit.page}).`, ...notes];
+}
+
+function elementChangeLines(rec: ElementChangeRecord): [string, ...string[]] {
+  const notes = [sourceIntentLine(rec), inlineSourceLine(rec), dialectSourceLine(rec)];
+  return [elementChangeLine(rec), ...notes.filter((line): line is string => line !== null)];
 }
 
 function tokenChangeLine(rec: TokenChangeRecord): string {
@@ -323,7 +329,7 @@ function scopeFor(scope: "source-site" | "rendered-instance"): GroupScope {
 function textBindingLines(change: TextContentChangeRecord, sourceLocation: string | null): string[] {
   const evidence = change.evidence;
   if (!evidence) return [];
-  const location = evidence.callsiteId === sourceLocation ? "" : `, set at ${evidence.callsiteId}`;
+  const location = evidence.callsiteId === sourceLocation ? "" : `, set at ${siteLabel(evidence.callsiteId)}`;
   const count = evidence.mountedCount > 1 ? `; ${evidence.componentName} is rendered ${evidence.mountedCount} times` : "";
   return [`  This text comes from the ${evidence.property} prop of ${evidence.componentName}${location}${count}.`];
 }
@@ -333,7 +339,7 @@ function elementEvidence(group: ElementGroup): EvidenceFields {
 }
 
 function selectedStyleGroupKey(group: ElementGroup): string {
-  const requests = group.changes.map((change) => JSON.stringify(elementChangeLines(change))).sort();
+  const requests = group.changes.map((change) => JSON.stringify([change.page ?? null, elementChangeLines(change)])).sort();
   return JSON.stringify(["selected-styles", requests]);
 }
 
@@ -344,7 +350,7 @@ function selectedItemLine(group: ElementGroup, sourceLocation: string | null, sh
     ? `the one ${kinds.map((kind) => INDICATOR_PHRASES[kind](facts[kind]!)).join(" ")}`
     : "one with no distinguishing details";
   const invocation = group.instanceOverride?.target.locator.invocation;
-  return `  - ${details}${invocation ? ` (component used at ${invocation.callsiteId})` : ""}`;
+  return `  - ${details}${invocation ? ` (component used at ${siteLabel(invocation.callsiteId)})` : ""}`;
 }
 
 function hasExactAuthoredCoordinates(
@@ -363,10 +369,16 @@ function formatSourceLocation(
   policy: SourceCoordinatePolicy | null,
   source: { cid?: string; file: string; line: number; column: number },
 ): string {
+  if (source.line === 0) return source.file;
   if (hasExactAuthoredCoordinates(policy, source.cid, source.file) && source.column > 0) {
     return `${source.file}:${source.line}:${source.column}`;
   }
   return `${source.file}:${source.line}`;
+}
+
+/** An element that left its file keeps only the file; see `LOST_LINE` in the compiler's site moves. */
+function siteLabel(site: string): string {
+  return site.replace(/:0:\d+$/, "");
 }
 
 function isAuthoredSource(src: string): boolean {
@@ -391,7 +403,7 @@ function wrapperName(ref: RenderedInstanceRef, names: WrapNames): string | null 
 }
 
 function refFacts(ref: RenderedInstanceRef): TargetFacts {
-  return evidenceFacts(ref.locator, isAuthoredSource(ref.sourceSite.src) ? ref.sourceSite.src : null);
+  return evidenceFacts(ref.locator, isAuthoredSource(ref.sourceSite.src) ? siteLabel(ref.sourceSite.src) : null);
 }
 
 function refDescription(ref: RenderedInstanceRef, names: WrapNames = new Map()): string {
@@ -402,8 +414,8 @@ function refDescription(ref: RenderedInstanceRef, names: WrapNames = new Map()):
 function containerDescription(ref: RenderedInstanceRef, childrenOf?: InvocationRef, names: WrapNames = new Map()): string {
   const wrapper = wrapperName(ref, names);
   if (wrapper) return wrapper;
-  if (childrenOf) return `the children of the <${childrenOf.componentName}> at ${childrenOf.callsiteId}`;
-  return isAuthoredSource(ref.sourceSite.src) ? `${ref.sourceSite.cid} (${ref.sourceSite.src})` : refDescription(ref, names);
+  if (childrenOf) return `the children of the <${childrenOf.componentName}> at ${siteLabel(childrenOf.callsiteId)}`;
+  return isAuthoredSource(ref.sourceSite.src) ? `${ref.sourceSite.cid} (${siteLabel(ref.sourceSite.src)})` : refDescription(ref, names);
 }
 
 const SITE_PATTERN = /^(.*):(\d+):(\d+)$/;
@@ -417,15 +429,15 @@ function wrappedElementDescription(element: WrappedElement, contextFile: string 
   if (wrapper) return wrapper;
   const site = element.site ? SITE_PATTERN.exec(element.site) : null;
   if (!element.site || !site) return refDescription(element.target, names);
-  return `the <${element.name}> at ${site[1] === contextFile ? `line ${site[2]}` : element.site}`;
+  return `the <${element.name}> at ${site[1] === contextFile && site[2] !== "0" ? `line ${site[2]}` : siteLabel(element.site)}`;
 }
 
 function wrapParentDescription(change: StructuralWrap, names: WrapNames): string {
   const wrapper = wrapperName(change.parent, names);
   if (wrapper) return wrapper;
-  if (change.childrenOf) return `the children of the <${change.childrenOf.componentName}> at ${change.childrenOf.callsiteId}`;
+  if (change.childrenOf) return `the children of the <${change.childrenOf.componentName}> at ${siteLabel(change.childrenOf.callsiteId)}`;
   return isAuthoredSource(change.parent.sourceSite.src)
-    ? `the <${change.parentTag}> (${change.parent.sourceSite.src})`
+    ? `the <${change.parentTag}> (${siteLabel(change.parent.sourceSite.src)})`
     : refDescription(change.parent, names);
 }
 
@@ -499,13 +511,13 @@ function structuralChangeLine(change: Exclude<StructuralChange, StructuralWrap>,
   if (change.kind === "unwrap") {
     const count = change.children.length;
     const parent = wrapperName(change.parent, names)
-      ?? (isAuthoredSource(change.parent.sourceSite.src) ? `the <${change.parentTag}> (${change.parent.sourceSite.src})` : refDescription(change.parent, names));
+      ?? (isAuthoredSource(change.parent.sourceSite.src) ? `the <${change.parentTag}> (${siteLabel(change.parent.sourceSite.src)})` : refDescription(change.parent, names));
     return `- Remove it but keep what's inside: ${count === 1 ? "the element it holds takes" : `the ${count} elements it holds take`} its place, directly inside ${parent}.`;
   }
   if (change.kind === "delete") {
     const invocation = change.target.locator.invocation;
     return invocation
-      ? `- Remove it from the source by deleting the <${invocation.componentName}> at ${invocation.callsiteId}, but keep the other <${invocation.componentName}> usages.`
+      ? `- Remove it from the source by deleting the <${invocation.componentName}> at ${siteLabel(invocation.callsiteId)}, but keep the other <${invocation.componentName}> usages.`
       : "- Remove it from the source.";
   }
   const before = change.destination.before;
@@ -593,6 +605,7 @@ export function generatePrompt(
   structuralChanges: readonly StructuralChange[] = [],
   customInstructions: string = DEFAULT_CUSTOM_INSTRUCTIONS,
   comments: readonly ElementComment[] = getCommentsForTarget(documentTarget(window.location.href)),
+  shownPage?: string,
 ): string {
   const deduplicated = canonicalizeChanges(changes);
   const structuralIntent = canonicalizeStructuralChanges(structuralChanges);
@@ -615,7 +628,7 @@ export function generatePrompt(
   const blocks: string[] = [];
 
   if (tokenChanges.length > 0) {
-    blocks.push(["Site-wide design tokens:", ...tokenChanges.map(tokenChangeLine)].join("\n"));
+    blocks.push(["Site-wide design tokens:", ...tokenChanges.flatMap((change) => withPage([tokenChangeLine(change)], change, shownPage))].join("\n"));
   }
 
   const groups = new Map<string, PromptGroup>();
@@ -646,7 +659,7 @@ export function generatePrompt(
       group.rendered = evidence.mountedCount;
       addFacts(group.facts, evidenceFacts({ props: evidence.props, ariaLabel: evidence.ariaLabel, text: evidence.beforeText }));
     }
-    group.lines.push(componentChangeLine(change));
+    group.lines.push(...withPage([componentChangeLine(change)], change, shownPage));
   }
 
   const selectedSets = new Map<string, ElementGroup[]>();
@@ -666,7 +679,7 @@ export function generatePrompt(
       group.heading = "The whole page (its body element):";
       group.intro = ["These are page-wide styles that everything inherits, so please change the global stylesheet or root layout that styles the body, not a single component."];
       for (const change of element.changes) {
-        group.lines.push(...elementChangeLines(change));
+        group.lines.push(...withPage(elementChangeLines(change), change, shownPage));
       }
       continue;
     }
@@ -693,7 +706,7 @@ export function generatePrompt(
         "Make these changes to each of them:",
       ];
       for (const change of element.changes) {
-        group.lines.push(...elementChangeLines(change));
+        group.lines.push(...withPage(elementChangeLines(change), change, shownPage));
       }
       continue;
     }
@@ -706,7 +719,7 @@ export function generatePrompt(
     if (!runtimeCreated) addFacts(group.facts, { source: formatSourceLocation(coordinatePolicy, element) });
     addFacts(group.facts, evidenceFacts(elementEvidence(element)));
     for (const change of element.changes) {
-      group.lines.push(...elementChangeLines(change));
+      group.lines.push(...withPage(elementChangeLines(change), change, shownPage));
     }
   }
 
@@ -723,7 +736,7 @@ export function generatePrompt(
     });
     if (change.scope) scopeGroup(group, scopeFor(change.scope));
     addFacts(group.facts, evidenceFacts({ ...target, text: target.beforeText }, sourceLocation));
-    group.lines.push(`- Change the text from ${quoted(change.before)} to ${quoted(change.after)}.`);
+    group.lines.push(...withPage([`- Change the text from ${quoted(change.before)} to ${quoted(change.after)}.`], change, shownPage));
     if (change.authoredAs === "expression") group.lines.push("  It's an expression in the code, so keep it and update its logic.");
     group.lines.push(...textBindingLines(change, sourceLocation));
   }
@@ -734,20 +747,20 @@ export function generatePrompt(
       const name = wrapNames.get(change.id)!;
       const group = groupFor(wrapGroupKey(change.id));
       group.heading = wrapHeading(name);
-      group.lines.push(wrapLine(change, wrapNames));
+      group.lines.push(...withPage([wrapLine(change, wrapNames)], change, shownPage));
       group.lines.push(...wrapperStyleLines(name, wrapperStyles.get(change.id) ?? []));
       continue;
     }
     const ref = change.target;
     const wrapId = wrapIdOfRef(ref);
     if (wrapId !== null && wrapNames.has(wrapId)) {
-      groupFor(wrapGroupKey(wrapId)).lines.push(structuralChangeLine(change, wrapNames));
+      groupFor(wrapGroupKey(wrapId)).lines.push(...withPage([structuralChangeLine(change, wrapNames)], change, shownPage));
       continue;
     }
     const group = groupFor(refPromptKey(ref), change.kind === "unwrap" ? change.targetTag : ref.locator.tagName);
     addFacts(group.facts, refFacts(ref));
     group.ordinal ??= ref.locator.occurrence;
-    group.lines.push(structuralChangeLine(change, wrapNames));
+    group.lines.push(...withPage([structuralChangeLine(change, wrapNames)], change, shownPage));
   }
 
   for (const comment of comments) {

@@ -3,6 +3,19 @@ export const RUNTIME_UNKNOWN_SOURCE_PREFIX = "nudge-ui:unknown:";
 export const RUNTIME_ELEMENT_CID_PREFIX = "nudge-ui-runtime-";
 export const RUNTIME_EVIDENCE_MAX_LENGTH = 120;
 
+/** Static pages number their elements from 1, so each page needs its own prefix to share one list of edits. */
+export function pageIdentityScope(page: string): string {
+  let hash = 0;
+  for (const character of page) hash = (Math.imul(hash, 31) + character.codePointAt(0)!) | 0;
+  return `p${(hash >>> 0).toString(36)}-`;
+}
+
+/** Rewrites ids saved before pages had their own prefix. */
+export function scopeRuntimeIds<T>(value: T, page: string): T {
+  const unscoped = new RegExp(`(${RUNTIME_ELEMENT_CID_PREFIX}|${RUNTIME_UNKNOWN_SOURCE_PREFIX})(\\d+)(?![\\w-])`, "g");
+  return JSON.parse(JSON.stringify(value).replace(unscoped, `$1${pageIdentityScope(page)}$2`)) as T;
+}
+
 export function boundRuntimeEvidence(value: string | null): string | null {
   return value === null ? null : value.slice(0, RUNTIME_EVIDENCE_MAX_LENGTH);
 }
@@ -98,8 +111,8 @@ function existingAttributeValues(doc: Document, name: string): Set<string> {
   );
 }
 
-export function installStaticHtmlRuntimeIdentity(doc: Document = document): () => void {
-  const ensureIdentity = createIdentityAllocator(doc);
+export function installStaticHtmlRuntimeIdentity(doc: Document = document, page?: string): () => void {
+  const ensureIdentity = createIdentityAllocator(doc, page === undefined ? "" : pageIdentityScope(page));
   let disposed = false;
 
   function scanSubtree(node: Node): void {

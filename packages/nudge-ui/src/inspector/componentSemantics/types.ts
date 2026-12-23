@@ -44,6 +44,7 @@ export interface ComponentChangeRecord {
   authoredAs: AuthoredPropKind;
   scope?: ComponentChangeScope;
   evidence?: ComponentInvocationEvidence;
+  page?: string;
 }
 
 export type { ComponentInvocationMeta };

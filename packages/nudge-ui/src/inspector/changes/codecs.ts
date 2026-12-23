@@ -19,6 +19,7 @@ import type {
   TextProjectionTarget,
 } from "./editModel.ts";
 import {
+  isPageValue,
   isRenderedInstanceOverride,
   isStyleRuleContextValue,
   isTextContentChangeValue,
@@ -65,6 +66,7 @@ export interface SerializableElementChange {
   state?: NonNullable<ElementChangeRecord["state"]>;
   preservedStates?: NonNullable<ElementChangeRecord["preservedStates"]>;
   variantScope?: VariantScope;
+  page?: string;
 }
 
 export interface SerializableTokenChange {
@@ -80,6 +82,7 @@ export interface SerializableTokenChange {
   context: StyleRuleContext;
   contextLabel: string;
   source: { file: string; line: number; component: string };
+  page?: string;
 }
 
 export interface SerializableComponentChange {
@@ -91,6 +94,7 @@ export interface SerializableComponentChange {
   authoredAs: ComponentChangeRecord["authoredAs"];
   scope?: EditScope;
   evidence?: ComponentInvocationEvidence;
+  page?: string;
 }
 
 export interface SerializableTextContentChange {
@@ -104,6 +108,7 @@ export interface SerializableTextContentChange {
   authoredAs: TextContentChangeRecord["authoredAs"];
   scope?: EditScope;
   evidence?: TextBindingEvidence;
+  page?: string;
 }
 
 export type SerializableChange =
@@ -113,7 +118,7 @@ export type SerializableChange =
   | SerializableTextContentChange;
 
 export function isSerializableChange(value: unknown): value is SerializableChange {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value) || !isPageValue(value.page)) return false;
   if (value.kind === "token") return isSerializableTokenChangeValue(value);
   if (value.kind === "component-prop") return isSerializableComponentChangeValue(value);
   if (value.kind === "text-content") return isTextContentChangeValue(value);
@@ -125,7 +130,7 @@ export function isSerializableElementChangeValue(value: unknown): value is Seria
     || !hasOnlyKeys(value, [
       "kind", "cid", "file", "line", "column", "selector", "property",
       "sourceProperty", "sourceAuthoredValue", "inlineSource", "oldToken", "newToken", "rawValue",
-      "oldRawValue", "source", "runtimeEvidence", "sourceEvidence", "scope", "sourceInstanceCount", "instanceOverride", "state", "preservedStates", "variantScope",
+      "oldRawValue", "source", "runtimeEvidence", "sourceEvidence", "scope", "sourceInstanceCount", "instanceOverride", "state", "preservedStates", "variantScope", "page",
     ])
     || (value.kind !== undefined && value.kind !== "element")
     || typeof value.cid !== "string"
@@ -162,7 +167,7 @@ export function isSerializableTokenChangeValue(value: unknown): value is Seriali
   return isRecord(value)
     && hasOnlyKeys(value, [
       "kind", "tokenName", "file", "line", "selector", "property", "rawValue",
-      "oldRawValue", "important", "context", "contextLabel", "source",
+      "oldRawValue", "important", "context", "contextLabel", "source", "page",
     ])
     && value.kind === "token"
     && typeof value.tokenName === "string"
@@ -180,7 +185,7 @@ export function isSerializableTokenChangeValue(value: unknown): value is Seriali
 
 export function isSerializableComponentChangeValue(value: unknown): value is SerializableComponentChange {
   if (!isRecord(value)
-    || !hasOnlyKeys(value, ["kind", "target", "property", "before", "after", "authoredAs", "scope", "evidence"])
+    || !hasOnlyKeys(value, ["kind", "target", "property", "before", "after", "authoredAs", "scope", "evidence", "page"])
     || value.kind !== "component-prop"
     || !isComponentTargetValue(value.target)
     || typeof value.property !== "string"
@@ -240,6 +245,7 @@ export function serializeElementChange(change: ElementChangeRecord): Serializabl
     state: change.state,
     ...(change.preservedStates?.length ? { preservedStates: [...change.preservedStates] } : {}),
     ...(change.variantScope && change.scope !== "rendered-instance" ? { variantScope: cloneVariantScope(change.variantScope) } : {}),
+    ...pageField(change),
   };
 }
 
@@ -258,6 +264,7 @@ export function serializeTokenChange(change: TokenChangeRecord): SerializableTok
     context: wrappers ? { wrappers: wrappers.map((wrapper) => ({ ...wrapper })) } : {},
     contextLabel: change.contextLabel ?? "",
     source: change.source,
+    ...pageField(change),
   };
 }
 
@@ -273,6 +280,7 @@ export function serializeComponentChange(change: ComponentChangeRecord): Seriali
     authoredAs: change.authoredAs,
     scope: change.scope,
     evidence: change.evidence ? { ...change.evidence } : undefined,
+    ...pageField(change),
   };
 }
 
@@ -300,6 +308,7 @@ export function serializeTextContentChange(change: TextContentChangeRecord): Ser
     authoredAs: change.authoredAs,
     scope: change.scope,
     evidence: change.evidence ? { ...change.evidence } : undefined,
+    ...pageField(change),
   };
 }
 
@@ -336,6 +345,7 @@ export function deserializeElementChange(serialized: SerializableElementChange):
     ...(serialized.preservedStates?.length ? { preservedStates: [...serialized.preservedStates] } : {}),
     ...(serialized.variantScope && serialized.scope !== "rendered-instance"
       ? { variantScope: cloneVariantScope(serialized.variantScope) } : {}),
+    ...pageField(serialized),
   };
 }
 
@@ -353,6 +363,7 @@ export function deserializeTokenChange(serialized: SerializableTokenChange): Tok
     context: serialized.context ?? {},
     contextLabel: serialized.contextLabel ?? "",
     source: serialized.source,
+    ...pageField(serialized),
   };
 }
 
@@ -368,6 +379,7 @@ export function deserializeComponentChange(serialized: SerializableComponentChan
     authoredAs: serialized.authoredAs,
     scope: serialized.scope,
     evidence: serialized.evidence ? { ...serialized.evidence } : undefined,
+    ...pageField(serialized),
   };
 }
 
@@ -395,6 +407,7 @@ export function deserializeTextContentChange(serialized: SerializableTextContent
     authoredAs: serialized.authoredAs,
     scope: serialized.scope,
     evidence: serialized.evidence ? { ...serialized.evidence } : undefined,
+    ...pageField(serialized),
   };
 }
 
@@ -571,4 +584,8 @@ function isNonNegativeSafeInteger(value: unknown): value is number {
 
 function cloneVariantScope(scope: VariantScope): VariantScope {
   return { componentName: scope.componentName, props: { ...scope.props } };
+}
+
+function pageField({ page }: { page?: string }): { page?: string } {
+  return page === undefined ? {} : { page };
 }

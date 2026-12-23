@@ -9,9 +9,9 @@ export interface DraftContents {
   readonly structuralChanges: readonly StructuralChange[];
 }
 
+/** One shared draft for every live page: the same code renders at many URLs, and a source edit changes all of them. */
 export interface ApplicationTarget {
   readonly kind: "application";
-  readonly route: string;
 }
 
 export interface HtmlTarget {
@@ -27,7 +27,7 @@ export interface ComponentsTarget {
 
 export type DraftTarget = ApplicationTarget | HtmlTarget | ComponentsTarget;
 
-/** A draft's ID is its target key, so every frame showing the same page or iteration edits one draft. */
+/** A draft's ID is its target key, so every live frame edits one draft, and so does every frame of one iteration. */
 export interface Draft {
   readonly id: string;
   readonly target: DraftTarget;
@@ -40,12 +40,16 @@ export interface DraftSnapshot {
   readonly drafts: readonly Draft[];
 }
 
-export function applicationTarget(url: string = window.location.href): ApplicationTarget {
+export function applicationTarget(): ApplicationTarget {
+  return { kind: "application" };
+}
+
+/** Names a live page without its hash, its query order or Nudge's own switch. */
+export function pageRoute(url: string = window.location.href): string {
   const page = new URL(url, window.location.href);
   page.searchParams.delete("nudge-ui");
   page.searchParams.sort();
-  const normalized = normalizeUrl(page.href)!;
-  return { kind: "application", route: normalizedUrlKey(normalized) };
+  return normalizedUrlKey(normalizeUrl(page.href)!);
 }
 
 export function htmlTarget(artifactId: string): HtmlTarget {
@@ -72,30 +76,31 @@ export function isComponentsUrl(url: string): boolean {
 export function documentTarget(url: string): DraftTarget {
   if (isComponentsUrl(url)) return componentsTarget();
   const artifactId = artifactIdFromUrl(url);
-  return artifactId ? htmlTarget(artifactId) : applicationTarget(url);
+  return artifactId ? htmlTarget(artifactId) : applicationTarget();
 }
 
 export function targetKey(target: DraftTarget): string {
-  if (target.kind === "components") return "components";
-  return target.kind === "application" ? `application:${target.route}` : `html:${target.artifactId}`;
+  return target.kind === "html" ? `html:${target.artifactId}` : target.kind;
 }
 
 export function targetFromKey(key: string): DraftTarget | null {
   if (key === "components") return componentsTarget();
-  if (key.startsWith("html:")) return htmlTarget(key.slice("html:".length));
-  if (!key.startsWith("application:")) return null;
-  const target: DraftTarget = { kind: "application", route: key.slice("application:".length) };
-  return isDraftTarget(target) ? target : null;
+  if (key === "application") return applicationTarget();
+  return key.startsWith("html:") ? htmlTarget(key.slice("html:".length)) : null;
 }
 
 export function isDraftTarget(value: unknown): value is DraftTarget {
   if (!value || typeof value !== "object") return false;
   const target = value as Record<string, unknown>;
-  if (target.kind === "application") {
-    if (typeof target.route !== "string") return false;
-    try { return applicationTarget(target.route).route === target.route; } catch { return false; }
-  }
+  if (target.kind === "application") return target.route === undefined || pageOfOldTarget(value) !== null;
   if (target.kind === "components") return true;
   return target.kind === "html" && isHtmlArtifactId(target.artifactId)
     && target.path === `.nudge/artifacts/${target.artifactId}/document.html`;
+}
+
+/** Live drafts used to be stored one per page, with the page's route in the target. */
+export function pageOfOldTarget(target: unknown): string | null {
+  const { kind, route } = target as { kind?: unknown; route?: unknown };
+  if (kind !== "application" || typeof route !== "string") return null;
+  try { return pageRoute(route) === route ? route : null; } catch { return null; }
 }

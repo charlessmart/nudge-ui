@@ -146,11 +146,14 @@ export function getPreviewDiagnostic(
 }
 
 export function getAnyPreviewDiagnostic(changeKey: string): PreviewDiagnostic | undefined {
+  let missing: PreviewDiagnostic | undefined;
   for (const logicalDocument of activeSessions.keys()) {
     const diagnostic = getPreviewDiagnostic(changeKey, logicalDocument);
-    if (diagnostic) return diagnostic;
+    // Frames can show different pages, so an element missing from one of them says nothing about the others.
+    if (diagnostic?.result.reason === "target-missing") missing ??= diagnostic;
+    else if (diagnostic) return diagnostic;
   }
-  return undefined;
+  return missing;
 }
 
 export function subscribePreviewDiagnostics(listener: () => void): () => void {

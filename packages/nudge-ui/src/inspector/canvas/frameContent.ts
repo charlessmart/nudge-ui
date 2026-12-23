@@ -1,4 +1,4 @@
-import { applicationTarget, componentsTarget, htmlTarget, type DraftTarget } from "../drafts/model.ts";
+import { applicationTarget, componentsTarget, htmlTarget, pageRoute, type DraftTarget } from "../drafts/model.ts";
 import { artifactDocumentUrl } from "../iterations/client.ts";
 import { isHtmlArtifactId } from "../../transport/artifacts.ts";
 import type { FlowScenario, FlowStep } from "../../transport/flows.ts";
@@ -17,7 +17,7 @@ export interface FlowStateBinding {
 }
 
 export type FrameContent =
-  | { kind: "route"; url: string; navigationUrl?: string; editUrl?: string; flowState?: FlowStateBinding }
+  | { kind: "route"; url: string; navigationUrl?: string; flowState?: FlowStateBinding }
   | { kind: "iteration"; artifactId: string; sourceUrl: string }
   | { kind: "component"; componentId: string; name: string };
 
@@ -50,11 +50,7 @@ export function contentDocumentUrl(content: FrameContent): string {
 
 export function contentEditTarget(content: FrameContent): DraftTarget {
   if (content.kind === "component") return componentsTarget();
-  return content.kind === "route" ? applicationTarget(content.editUrl ?? content.url) : htmlTarget(content.artifactId);
-}
-
-export function contentEditUrl(content: FrameContent): string | undefined {
-  return content.kind === "route" ? content.editUrl : undefined;
+  return content.kind === "route" ? applicationTarget() : htmlTarget(content.artifactId);
 }
 
 export function getLinkedFrameIds(
@@ -63,10 +59,10 @@ export function getLinkedFrameIds(
 ): readonly string[] {
   const active = frames.find((frame) => frame.id === activeId);
   if (active?.content.kind !== "route") return [];
-  const route = applicationTarget(active.content.url).route;
+  const route = pageRoute(active.content.url);
   if (active.content.flowState) return [];
   const matching = frames.filter((frame) => frame.content.kind === "route" && !frame.content.flowState
-    && applicationTarget(frame.content.url).route === route);
+    && pageRoute(frame.content.url) === route);
   return matching.length > 1 ? matching.map((frame) => frame.id) : [];
 }
 
@@ -82,10 +78,6 @@ export function isFrameContent(value: unknown, origin: string): value is FrameCo
   try { if (new URL(url).origin !== origin) return false; } catch { return false; }
   if (content.kind === "iteration") return isHtmlArtifactId(content.artifactId);
   if (content.flowState !== undefined && !isFlowStateBinding(content.flowState)) return false;
-  if (content.editUrl !== undefined) {
-    if (typeof content.editUrl !== "string") return false;
-    try { if (new URL(content.editUrl).origin !== origin) return false; } catch { return false; }
-  }
   return content.kind === "route" && content.navigationUrl === undefined;
 }
 

@@ -56,18 +56,18 @@ afterEach(() => {
 });
 
 describe("draft identity", () => {
-  it("shares one draft between frames that show the same page", () => {
+  it("shares one draft between live frames, whichever page they show", () => {
     edit("home", "red");
-    expect(draftIdForCard("linked")).toBe(draftIdForCard("home"));
-    expect(getDraftContentsForCard("linked")?.changes).toMatchObject([{ rawValue: "red" }]);
+    for (const frame of ["linked", "about"]) {
+      expect(draftIdForCard(frame)).toBe(draftIdForCard("home"));
+      expect(getDraftContentsForCard(frame)?.changes).toMatchObject([{ rawValue: "red" }]);
+    }
   });
 
-  it("keeps page and iteration edits independent", () => {
+  it("keeps live and iteration edits independent", () => {
     edit("home", "red");
-    edit("about", "green");
     edit("iteration", "blue");
     expect(getDraftContentsForCard("home")?.changes).toMatchObject([{ rawValue: "red" }]);
-    expect(getDraftContentsForCard("about")?.changes).toMatchObject([{ rawValue: "green" }]);
     expect(getDraftContentsForCard("iteration")?.changes).toMatchObject([{ rawValue: "blue" }]);
   });
 });
@@ -93,7 +93,7 @@ describe("draft persistence", () => {
   });
 
   it("omits empty drafts from storage", () => {
-    activateDraftForCard("about");
+    activateDraftForCard("iteration");
     edit("home", "red");
     persistDrafts();
     const stored = JSON.parse(localStorage.getItem("nudge-ui-drafts:project:v2")!);

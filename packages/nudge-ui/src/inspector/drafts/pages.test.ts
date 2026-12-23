@@ -1,20 +1,19 @@
 // @vitest-environment jsdom
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { activateIframeWorkspace, hydrateCanvasStore, updateCardUrl } from "../canvas/canvasStore.ts";
+import { activateIframeWorkspace, getCanvasCards, hydrateCanvasStore, removeCanvasCard, selectCard, updateCardUrl } from "../canvas/canvasStore.ts";
 import type { ElementChangeRecord } from "../changes/types.ts";
 import {
   activateDraftForCard,
   appendChanges,
   getActiveDraftChanges,
   getDraftContentsForCard,
-  getDraftForCard,
   loadDrafts,
   redo,
   resetDrafts,
   undo,
 } from "./store.ts";
 import { startWorkspaceController } from "../workspace/controller.ts";
-import { applicationTarget } from "./model.ts";
+import { pageRoute } from "./model.ts";
 import { addLinkedFrame } from "../workspace/commands.ts";
 import { captureHandoffOwner, verifyAndReconcileHandoff } from "../prompt/handoffVerification.ts";
 import { configureNudgeUiRuntime, getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
@@ -39,51 +38,74 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("shares a page's changes across breakpoints and keeps another page independent", () => {
-  const first = activateIframeWorkspace(window.location.origin + "/playground", { width: 800, height: 600 })!;
+const page = (path: string) => window.location.origin + path;
+const open = (path: string) => activateIframeWorkspace(page(path), { width: 800, height: 600 })!;
+
+it("shares one list of changes across breakpoints and pages, and remembers where each was made", () => {
+  const first = open("/playground");
   loadDrafts("pages", { persistent: false });
   activateDraftForCard(first.id);
   appendChanges([change("red")]);
   const linked = addLinkedFrame(first.id)!;
-  const other = activateIframeWorkspace(window.location.origin + "/examples", { width: 800, height: 600 })!;
+  const other = open("/examples");
   activateDraftForCard(other.id);
-  expect(getActiveDraftChanges().changes).toEqual([]);
-  appendChanges([change("blue")]);
-  activateDraftForCard(linked.id);
-  expect(getActiveDraftChanges().changes).toMatchObject([{ rawValue: "red" }]);
-  expect(getDraftForCard(first.id)?.id).toBe(getDraftForCard(linked.id)?.id);
-  expect(getDraftContentsForCard(other.id)?.changes).toMatchObject([{ rawValue: "blue" }]);
+  expect(getActiveDraftChanges().changes).toMatchObject([{ rawValue: "red", page: page("/playground") }]);
+  appendChanges([{ ...change("4px"), property: "gap" }]);
+  for (const card of [first, linked, other]) {
+    expect(getDraftContentsForCard(card.id)?.changes).toMatchObject([
+      { property: "color", page: page("/playground") },
+      { property: "gap", page: page("/examples") },
+    ]);
+  }
 });
 
-it("retains the sent page's changes when its only frame navigates elsewhere", async () => {
-  const first = activateIframeWorkspace(window.location.origin + "/playground", { width: 800, height: 600 })!;
+it("names the page of the latest edit when another page changes the same property", () => {
+  const first = open("/playground");
+  loadDrafts("pages", { persistent: false });
+  activateDraftForCard(first.id);
+  appendChanges([change("red")]);
+  activateDraftForCard(open("/examples").id);
+  appendChanges([change("blue")]);
+  expect(getActiveDraftChanges().changes).toMatchObject([{ rawValue: "blue", page: page("/examples") }]);
+});
+
+it("retains sent changes when their only frame navigates elsewhere", async () => {
+  const first = open("/playground");
   controller = startWorkspaceController();
   appendChanges([change("red")]);
-  const owner = captureHandoffOwner(first.id);
-  const handoff = { owner, changes: [change("red")], structuralChanges: [] };
-  updateCardUrl(first.id, window.location.origin + "/examples");
-  appendChanges([change("blue")]);
+  const handoff = { owner: captureHandoffOwner(first.id), changes: [...getActiveDraftChanges().changes], structuralChanges: [] };
+  updateCardUrl(first.id, page("/examples"));
   expect(await verifyAndReconcileHandoff(handoff)).toBe(0);
-  expect(getDraftContentsForCard(first.id)?.changes).toMatchObject([{ rawValue: "blue" }]);
-  updateCardUrl(first.id, window.location.origin + "/playground");
   expect(getDraftContentsForCard(first.id)?.changes).toMatchObject([{ rawValue: "red" }]);
 });
 
 it("uses query values as page identity while ignoring hashes and the editor parameter", () => {
-  expect(applicationTarget("http://localhost/examples?b=2&a=1&nudge-ui=editor#section"))
-    .toEqual(applicationTarget("http://localhost/examples?a=1&b=2"));
-  expect(applicationTarget("http://localhost/examples?a=1"))
-    .not.toEqual(applicationTarget("http://localhost/examples?a=2"));
+  expect(pageRoute("http://localhost/examples?b=2&a=1&nudge-ui=editor#section"))
+    .toBe(pageRoute("http://localhost/examples?a=1&b=2"));
+  expect(pageRoute("http://localhost/examples?a=1")).not.toBe(pageRoute("http://localhost/examples?a=2"));
 });
 
-it("returns a navigated frame to its original page when undoing that page's edit", () => {
-  const first = activateIframeWorkspace(window.location.origin + "/playground", { width: 800, height: 600 })!;
+it("undoes and redoes another page's edit without navigating the frame back", () => {
+  const first = open("/playground");
   controller = startWorkspaceController();
   appendChanges([change("red")]);
-  updateCardUrl(first.id, window.location.origin + "/examples");
+  updateCardUrl(first.id, page("/examples"));
   expect(undo()).toBe(true);
-  expect(getDraftForCard(first.id)?.target).toMatchObject({ route: window.location.origin + "/playground" });
   expect(getDraftContentsForCard(first.id)?.changes).toHaveLength(0);
   expect(redo()).toBe(true);
   expect(getDraftContentsForCard(first.id)?.changes).toMatchObject([{ rawValue: "red" }]);
+  expect(getCanvasCards()).toHaveLength(1);
+  expect(getCanvasCards()[0]!.content).toEqual({ kind: "route", url: page("/examples") });
+});
+
+it("applies undo when the frame the edit was made in is gone", () => {
+  const first = open("/playground");
+  const other = open("/examples");
+  selectCard(first.id);
+  controller = startWorkspaceController();
+  appendChanges([change("red")]);
+  removeCanvasCard(first.id);
+  expect(undo()).toBe(true);
+  expect(getDraftContentsForCard(other.id)?.changes).toHaveLength(0);
+  expect(getCanvasCards()[0]!.content).toMatchObject({ url: page("/examples") });
 });

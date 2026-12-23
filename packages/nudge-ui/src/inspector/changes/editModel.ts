@@ -36,6 +36,10 @@ export function isInvocationRef(value: unknown): value is InvocationRef {
     && typeof value.componentName === "string" && value.componentName.length > 0 && value.componentName.length <= 256;
 }
 
+export function isPageValue(value: unknown): value is string | undefined {
+  return value === undefined || (typeof value === "string" && value.length <= 4096);
+}
+
 export interface RenderedInstanceOverride {
   id: string;
   target: RenderedInstanceRef;
@@ -121,6 +125,7 @@ export interface TextContentChangeRecord {
   authoredAs: "literal" | "expression" | "unknown";
   scope?: TextProjectionScope;
   evidence?: TextBindingEvidence;
+  page?: string;
 }
 
 export function isTextProjectionTargetValue(value: unknown): value is TextProjectionTarget {
@@ -157,7 +162,8 @@ export function isTextProjectionTargetValue(value: unknown): value is TextProjec
 
 export function isTextContentChangeValue(value: unknown): value is TextContentChangeRecord {
   if (!isRecord(value)
-    || !hasOnlyKeys(value, ["kind", "id", "target", "source", "selector", "before", "after", "authoredAs", "scope", "evidence"])) {
+    || !hasOnlyKeys(value, ["kind", "id", "target", "source", "selector", "before", "after", "authoredAs", "scope", "evidence", "page"])
+    || !isPageValue(value.page)) {
     return false;
   }
   if (value.kind !== "text-content"

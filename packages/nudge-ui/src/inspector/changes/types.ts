@@ -61,10 +61,13 @@ export interface ElementChangeRecord {
   preservedStates?: Array<"hover" | "active" | "focus" | "focus-visible" | "disabled">;
   /** Limits a source-site edit to the component variant it names; absent edits apply to every variant. */
   variantScope?: VariantScope;
+  /** The live page this was edited on; one list holds the edits of every page. */
+  page?: string;
 }
 
 export interface TokenChangeRecord {
   kind: "token";
+  page?: string;
   tokenName: string;
   file: string;
   line: number;

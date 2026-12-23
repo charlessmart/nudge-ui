@@ -4,7 +4,9 @@ import { isRenderedInstanceRef, type RenderedInstanceRef } from "../changes/edit
 import { useCanvasCards, useFocusedCardId, useSelectedCardId } from "../canvas/canvasStore.ts";
 import { canWriteWorkspace } from "../canvas/workspaceLease.ts";
 import { contentEditTarget } from "../canvas/frameContent.ts";
-import { documentTarget, targetKey, type DraftTarget } from "../drafts/model.ts";
+import { documentTarget, pageRoute, targetKey, type DraftTarget } from "../drafts/model.ts";
+import { relocateRef, type SourceMoves } from "../drafts/relocate.ts";
+import { scopeRuntimeIds } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import { getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
 
 export interface ElementComment {
@@ -37,6 +39,11 @@ function isComment(value: unknown): value is ElementComment {
     && typeof item.handedOff === "boolean" && isRenderedInstanceRef(item.target);
 }
 
+function withPageScopedIds(comment: ElementComment): ElementComment {
+  if (documentTarget(comment.route).kind !== "application") return comment;
+  return { ...comment, target: scopeRuntimeIds(comment.target, pageRoute(comment.route)) };
+}
+
 export function getComments(): readonly ElementComment[] {
   const key = storageKey();
   const demo = getNudgeUiRuntimeConfig().demo === true;
@@ -45,7 +52,7 @@ export function getComments(): readonly ElementComment[] {
     loadedDemo = demo;
     try {
       const saved: unknown = demo ? [] : JSON.parse(inspectorStorage()?.getItem(key) ?? "[]");
-      comments = Array.isArray(saved) ? saved.filter(isComment) : [];
+      comments = Array.isArray(saved) ? saved.filter(isComment).map(withPageScopedIds) : [];
     } catch {
       comments = [];
     }
@@ -121,6 +128,13 @@ export function restoreComments(restored: readonly ElementComment[]): void {
   const current = getComments();
   const ids = new Set(current.map((comment) => comment.id));
   publish([...current, ...restored.filter((comment) => !ids.has(comment.id))]);
+}
+
+export function relocateComments(moves: SourceMoves): void {
+  const current = getComments();
+  const next = current.map((comment) => documentTarget(comment.route).kind === "html" ? comment
+    : { ...comment, target: relocateRef(comment.target, moves) });
+  if (JSON.stringify(next) !== JSON.stringify(current)) publish(next);
 }
 
 /** Marks only exact id+note matches, so an edited note is not marked handed off. */

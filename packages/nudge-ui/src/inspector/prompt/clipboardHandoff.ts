@@ -10,7 +10,9 @@ import {
   verifyAndReconcileHandoff,
   type HandoffOwner,
 } from "./handoffVerification.ts";
-import { isDraftTarget } from "../drafts/model.ts";
+import { isDraftTarget, pageOfOldTarget, targetKey } from "../drafts/model.ts";
+import { adoptPageEdit } from "../drafts/oldPageDrafts.ts";
+import { relocateChange, relocateStructuralChange, type SourceMoves } from "../drafts/relocate.ts";
 
 export interface ClipboardHandoffFingerprint {
   readonly key: string;
@@ -79,13 +81,54 @@ export function recordClipboardHandoff(changes: readonly ChangeRecord[], structu
   notify();
 }
 
+/** A fingerprint is the sent record as JSON, so the record can be read back, changed and fingerprinted again. */
+function rewriteFingerprints(
+  draft: ClipboardDraftHandoff,
+  rewriteChange: (change: ChangeRecord) => ChangeRecord,
+  rewriteStructure: (change: StructuralChange) => StructuralChange,
+): ClipboardDraftHandoff {
+  const records = <T>(entries: readonly ClipboardHandoffFingerprint[], rewrite: (record: T) => T): T[] =>
+    entries.flatMap((entry) => {
+      try { return [rewrite(JSON.parse(entry.fingerprint) as T)]; } catch { return []; }
+    });
+  return fingerprintSnapshot(draft.owner, records(draft.changes, rewriteChange), records(draft.structuralChanges, rewriteStructure));
+}
+
+function foldFingerprints(
+  older: readonly ClipboardHandoffFingerprint[] = [],
+  newer: readonly ClipboardHandoffFingerprint[],
+): ClipboardHandoffFingerprint[] {
+  return [...new Map([...older, ...newer].map((entry) => [entry.key, entry])).values()];
+}
+
+/** Runs before the drafts themselves move, because a sent edit that no longer matches its checkpoint is forgotten. */
+export function relocateClipboardHandoff(moves: SourceMoves): void {
+  for (const [id, draft] of checkpoints) {
+    checkpoints.set(id, rewriteFingerprints(draft, (change) => relocateChange(change, moves), (change) => relocateStructuralChange(change, moves)));
+  }
+}
+
 export function getClipboardHandoffSnapshot(): ClipboardHandoffSnapshot | null {
   return checkpoints.size ? structuredClone({ drafts: [...checkpoints.values()] }) : null;
 }
 
 export function hydrateClipboardHandoff(value: ClipboardHandoffSnapshot | null): void {
   checkpoints.clear();
-  for (const draft of value?.drafts ?? []) checkpoints.set(draft.owner.draftId, structuredClone(draft));
+  for (const draft of value?.drafts ?? []) {
+    const page = pageOfOldTarget(draft.owner.target);
+    if (page === null) {
+      checkpoints.set(draft.owner.draftId, structuredClone(draft));
+      continue;
+    }
+    const owner: HandoffOwner = { ...draft.owner, draftId: targetKey(draft.owner.target), target: { kind: "application" } };
+    const adopted = rewriteFingerprints({ ...draft, owner }, (change) => adoptPageEdit(change, page), (change) => adoptPageEdit(change, page));
+    const folded = checkpoints.get(owner.draftId);
+    checkpoints.set(owner.draftId, {
+      owner,
+      changes: foldFingerprints(folded?.changes, adopted.changes),
+      structuralChanges: foldFingerprints(folded?.structuralChanges, adopted.structuralChanges),
+    });
+  }
   reconciledCounts.clear();
   notify();
 }

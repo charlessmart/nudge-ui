@@ -12,6 +12,7 @@ import type { HistoryCompanion, Timeline } from "../workspace/timeline.ts";
 import {
   applicationTarget,
   isDraftTarget,
+  pageOfOldTarget,
   targetFromKey,
   targetKey,
   type Draft,
@@ -19,6 +20,8 @@ import {
   type DraftSnapshot,
   type DraftTarget,
 } from "./model.ts";
+import { adoptPageEdit, foldPageDrafts } from "./oldPageDrafts.ts";
+import { relocateContents, type SourceMoves } from "./relocate.ts";
 
 export interface DraftChangesSnapshot extends DraftContents {
   readonly draftId: string;
@@ -51,6 +54,8 @@ export interface DraftStoreSeams {
   canWrite(): boolean;
   readonly timeline: Timeline;
   readonly storage: DraftStorage;
+  /** The live page a frame shows, or null for any other content. */
+  pageOf(cardId: string): string | null;
   revealDraft(draftId: string, cardId?: string): void;
   onProjectionEvent(event: DraftProjectionEvent): void;
 }
@@ -67,6 +72,8 @@ export interface DraftStore {
   isLocked(id?: string): boolean;
   lock(id: string): () => void;
   activate(id: string, cardId?: string): void;
+  /** Follows source positions that moved while edits were pending, in the drafts and in their undo steps. */
+  relocate(moves: SourceMoves): void;
 
   commitChanges(incoming: readonly ChangeRecord[]): CommitResult;
   revertChange(change: ChangeRecord): boolean;
@@ -152,7 +159,7 @@ function isPersistedDrafts(value: unknown, projectId: string): value is Persiste
   if (candidate.schemaVersion !== 2 || candidate.projectId !== projectId || !Array.isArray(candidate.drafts)) return false;
   const targets = new Set<string>();
   for (const draft of candidate.drafts) {
-    if (!draft || !isDraftTarget(draft.target) || targets.has(targetKey(draft.target))
+    if (!draft || !isDraftTarget(draft.target) || targets.has(pageOfOldTarget(draft.target) ?? targetKey(draft.target))
       || !Number.isSafeInteger(draft.revision) || draft.revision < 1
       || !draft.contents || !Array.isArray(draft.contents.changes) || !draft.contents.changes.every(isSerializableChange)
       || !Array.isArray(draft.contents.structuralChanges) || !draft.contents.structuralChanges.every(isStructuralChange)) return false;
@@ -160,7 +167,7 @@ function isPersistedDrafts(value: unknown, projectId: string): value is Persiste
       .filter((change: SerializableChange) => change.kind === "text-content")
       .map((change: SerializableChange) => "id" in change ? change.id : "");
     if (new Set(textIds).size !== textIds.length) return false;
-    targets.add(targetKey(draft.target));
+    targets.add(pageOfOldTarget(draft.target) ?? targetKey(draft.target));
   }
   return true;
 }
@@ -251,12 +258,21 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
     return seams.canWrite() && !locked.has(id);
   }
 
+  /** Records keep their page until they are edited again, so only the ones this commit wrote take the current page. */
+  function stampPage(draft: DraftState, next: DraftContents): DraftContents {
+    const page = draft.id === targetKey(applicationTarget()) && draft.activateCardId ? seams.pageOf(draft.activateCardId) : null;
+    if (page === null) return next;
+    const kept = new Set<ChangeRecord | StructuralChange>([...draft.contents.changes, ...draft.contents.structuralChanges]);
+    const stamp = <T extends ChangeRecord | StructuralChange>(record: T): T => kept.has(record) ? record : { ...record, page };
+    return { changes: next.changes.map(stamp), structuralChanges: next.structuralChanges.map(stamp) };
+  }
+
   function commitActive(next: DraftContents, event: DraftProjectionEvent = { kind: "edit" }, companion?: HistoryCompanion): boolean {
     if (!canEdit()) return false;
     return mutate(() => {
       const draft = draftState();
       const before = draft.contents;
-      replaceContents(draft, next);
+      replaceContents(draft, stampPage(draft, next));
       seams.timeline.recordEdit({
         draftId: draft.id,
         focus: { draftId: draft.id, ...(draft.activateCardId ? { cardId: draft.activateCardId } : {}) },
@@ -266,6 +282,20 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
       }, companion ? () => false : sameDraftContents);
       project(event);
       return true;
+    });
+  }
+
+  function relocate(moves: SourceMoves): void {
+    mutate(() => {
+      for (const draft of drafts.values()) {
+        // An iteration is a saved copy of the page, so its elements keep the positions they were captured with.
+        if (targetFromKey(draft.id)?.kind === "html") continue;
+        seams.timeline.pruneDraftHistory(draft.id, (contents) => relocateContents(contents, moves), () => false);
+        const next = relocateContents(draft.contents, moves);
+        if (next === draft.contents) continue;
+        replaceContents(draft, next);
+        if (draft.id === activeId()) project({ kind: "edit" });
+      }
     });
   }
 
@@ -365,11 +395,14 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
     if (!isPersistedDrafts(stored, projectId)) return;
     for (const draft of stored.drafts) {
       const state = draftState(targetKey(draft.target));
-      state.contents = frozenContents({
-        changes: draft.contents.changes.map(deserializeChange),
-        structuralChanges: draft.contents.structuralChanges,
-      });
-      state.revision = draft.revision;
+      const page = pageOfOldTarget(draft.target);
+      const adopt = <T extends ChangeRecord | StructuralChange>(record: T): T => page === null ? record : adoptPageEdit(record, page);
+      const contents: DraftContents = {
+        changes: draft.contents.changes.map((change) => adopt(deserializeChange(change))),
+        structuralChanges: draft.contents.structuralChanges.map(adopt),
+      };
+      state.contents = frozenContents(foldPageDrafts(state.contents, contents));
+      state.revision = Math.max(state.revision, draft.revision);
     }
   }
 
@@ -401,6 +434,7 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
       locked.add(id);
       return () => { locked.delete(id); };
     },
+    relocate,
     activate,
 
     commitChanges(incoming) {
@@ -475,7 +509,7 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
           restore();
         } catch {
           resetContents();
-          }
+        }
         contentsChanged();
         project({ kind: "switch" });
       });

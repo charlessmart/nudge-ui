@@ -1,7 +1,7 @@
 import { draftIdForCard, getActiveDraftChanges, getDraftChanges, reconcileDraftChanges } from "../drafts/store.ts";
 import { getCanvasCards } from "../canvas/canvasStore.ts";
 import { getRegisteredFrames, getCanvasCardIdForDocument } from "../canvas/projection.ts";
-import { applicationTarget, targetFromKey, targetKey, type DraftTarget } from "../drafts/model.ts";
+import { applicationTarget, pageRoute, targetFromKey, type DraftTarget } from "../drafts/model.ts";
 import { changeKey, tokenReference } from "../changes/model.ts";
 import { selectorForManagedChange } from "../changes/managedStyleProjection.ts";
 import {
@@ -78,12 +78,13 @@ function stableSerialized(value: unknown): string {
   return JSON.stringify(stableJsonValue(value));
 }
 
+/** The page an edit was made on is context for the reader; the same request from another page is still the same request. */
 export function handoffChangeFingerprint(change: ChangeRecord): string {
-  return stableSerialized(change);
+  return stableSerialized({ ...change, page: undefined });
 }
 
 export function handoffStructuralFingerprint(change: StructuralChange): string {
-  return stableSerialized(change);
+  return stableSerialized({ ...change, page: undefined });
 }
 
 function requestedStyleValue(change: PreviewableChangeRecord): string {
@@ -429,7 +430,7 @@ export function documentBelongsToHandoff(doc: Document, owner: HandoffOwner): bo
   if (owner.target.kind !== "application") return true;
   const content = getCanvasCards().find((card) => card.id === id)?.content;
   return content?.kind === "route"
-    && targetKey(applicationTarget(doc.location.href)) === targetKey(applicationTarget(content.url));
+    && pageRoute(doc.location.href) === pageRoute(content.url);
 }
 
 function handoffDocument(owner: HandoffOwner): Document | null {

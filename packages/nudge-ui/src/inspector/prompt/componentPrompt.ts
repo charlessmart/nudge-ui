@@ -156,7 +156,7 @@ function groupByComponent(changes: readonly ElementChangeRecord[]): ComponentEdi
 
 function elementLabel(component: ComponentEdit, element: ElementPart): string {
   const tag = element.tag ? `<${element.tag}>` : "element";
-  const where = element.file === component.file ? `line ${element.line}` : `${element.file}:${element.line}`;
+  const where = element.line === 0 ? element.file : element.file === component.file ? `line ${element.line}` : `${element.file}:${element.line}`;
   return `the ${tag} on ${where}`;
 }
 

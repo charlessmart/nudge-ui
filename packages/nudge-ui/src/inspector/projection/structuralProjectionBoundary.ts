@@ -1,4 +1,4 @@
-import { isInvocationRef, isRenderedInstanceRef } from "../changes/editModel.ts";
+import { isInvocationRef, isPageValue, isRenderedInstanceRef } from "../changes/editModel.ts";
 import type {
   StructuralChange,
   StructuralDelete,
@@ -25,7 +25,7 @@ export function isStructuralProjectionReport(value: unknown): value is Structura
 export function isStructuralDelete(value: unknown): value is StructuralDelete {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
-  if (!hasOnlyKeys(candidate, ["id", "kind", "target", "route", "state"])) return false;
+  if (!hasOnlyKeys(candidate, ["id", "kind", "page", "target", "route", "state"])) return false;
   return candidate.kind === "delete"
     && typeof candidate.id === "string"
     && (candidate.route === undefined || isRoute(candidate.route))
@@ -50,7 +50,7 @@ function isRoute(value: unknown): boolean {
 export function isStructuralMove(value: unknown): value is StructuralMove {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
-  if (!hasOnlyKeys(candidate, ["id", "kind", "target", "source", "destination", "presentation"]) || candidate.kind !== "move"
+  if (!hasOnlyKeys(candidate, ["id", "kind", "page", "target", "source", "destination", "presentation"]) || candidate.kind !== "move"
     || typeof candidate.id !== "string" || !isRenderedInstanceRef(candidate.target)) return false;
   if (!candidate.source || typeof candidate.source !== "object"
     || !candidate.destination || typeof candidate.destination !== "object"
@@ -87,7 +87,7 @@ function isWrappedElement(value: unknown): value is WrappedElement {
 export function isStructuralWrap(value: unknown): value is StructuralWrap {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
-  if (!hasOnlyKeys(candidate, ["id", "kind", "targets", "parent", "parentTag", "childrenOf"])) return false;
+  if (!hasOnlyKeys(candidate, ["id", "kind", "page", "targets", "parent", "parentTag", "childrenOf"])) return false;
   return candidate.kind === "wrap"
     && typeof candidate.id === "string" && candidate.id.length > 0
     && Array.isArray(candidate.targets)
@@ -101,7 +101,7 @@ export function isStructuralWrap(value: unknown): value is StructuralWrap {
 export function isStructuralUnwrap(value: unknown): value is StructuralUnwrap {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
-  if (!hasOnlyKeys(candidate, ["id", "kind", "target", "targetTag", "children", "parent", "parentTag"])) return false;
+  if (!hasOnlyKeys(candidate, ["id", "kind", "page", "target", "targetTag", "children", "parent", "parentTag"])) return false;
   return candidate.kind === "unwrap"
     && typeof candidate.id === "string" && candidate.id.length > 0
     && isRenderedInstanceRef(candidate.target)
@@ -118,7 +118,8 @@ function isTagName(value: unknown): boolean {
 }
 
 export function isStructuralChange(value: unknown): value is StructuralChange {
-  return isStructuralDelete(value) || isStructuralMove(value) || isStructuralWrap(value) || isStructuralUnwrap(value);
+  return (isStructuralDelete(value) || isStructuralMove(value) || isStructuralWrap(value) || isStructuralUnwrap(value))
+    && isPageValue(value.page);
 }
 
 function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {

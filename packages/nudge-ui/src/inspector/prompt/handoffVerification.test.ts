@@ -195,7 +195,7 @@ describe("handoff verification", () => {
     });
 
     expect(await verifyAndReconcileHandoff(handoff)).toBe(0);
-    expect(getChangesList()).toEqual([sent]);
+    expect(getChangesList()).toMatchObject([sent]);
   });
 
   it("preserves a newer value for the same change key", async () => {
@@ -247,7 +247,7 @@ describe("handoff verification", () => {
     window.history.replaceState({}, "", "/other");
 
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
-    expect(getStructuralChanges()).toEqual([change]);
+    expect(getStructuralChanges()).toMatchObject([change]);
   });
 
   it("keeps a structural delete when the same route has different navigation state", async () => {
@@ -262,7 +262,7 @@ describe("handoff verification", () => {
     window.history.replaceState({ panel: "open" }, "", "/authored#second");
 
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
-    expect(getStructuralChanges()).toEqual([change]);
+    expect(getStructuralChanges()).toMatchObject([change]);
   });
 
   it("keeps a structural delete when the same route renders a different state", async () => {
@@ -278,7 +278,7 @@ describe("handoff verification", () => {
     document.body.append(addItem("0.2"));
 
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
-    expect(getStructuralChanges()).toEqual([change]);
+    expect(getStructuralChanges()).toMatchObject([change]);
   });
 
   it("reconciles a nested delete when the surrounding rendered view is unchanged", async () => {
@@ -338,7 +338,7 @@ describe("handoff verification", () => {
     target.dataset.src = "src/App.tsx:15:5";
 
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
-    expect(getStructuralChanges()).toEqual([change]);
+    expect(getStructuralChanges()).toMatchObject([change]);
   });
 
   it("keeps a structural delete whose element the source still renders", async () => {
@@ -350,7 +350,7 @@ describe("handoff verification", () => {
     const handoff = snapshot([], getStructuralChanges());
 
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
-    expect(getStructuralChanges()).toEqual([change]);
+    expect(getStructuralChanges()).toMatchObject([change]);
     expect(isDeletePreview(target)).toBe(true);
   });
   it("reconciles an unwrap only once the source renders what it held directly in its parent", async () => {
@@ -367,7 +367,7 @@ describe("handoff verification", () => {
     const handoff = snapshot([], getStructuralChanges());
 
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(0);
-    expect(getStructuralChanges()).toEqual([change]);
+    expect(getStructuralChanges()).toMatchObject([change]);
 
     document.body.replaceChildren(tagged("section", "src/Pricing.tsx:40:5",
       tagged("h2", "src/Pricing.tsx:41:5", "Plans"), tagged("p", "src/Pricing.tsx:42:5", "Billed yearly")));

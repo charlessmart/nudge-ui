@@ -7,6 +7,8 @@ import {
   getPreviewDiagnosticRevision,
   subscribePreviewDiagnostics,
 } from "../changes/previewDiagnostics.ts";
+import { pageRoute } from "../drafts/model.ts";
+import { getCanvasCards } from "./canvasStore.ts";
 import { isVerificationPending } from "./staleChangeDetector.ts";
 
 interface Props {
@@ -41,6 +43,14 @@ export function StaleChangeIndicator({ change }: Props): ReactElement | null {
   }
 
   if (result.reason === "target-missing") {
+    const { page } = change;
+    if (page !== undefined && !getCanvasCards().some(({ content }) => content.kind === "route" && pageRoute(content.url) === page)) {
+      return (
+        <span className="changes__diagnostic" data-test="stale-other-page" title={page}>
+          Made on another page
+        </span>
+      );
+    }
     return (
       <span className="changes__stale" data-test="stale-missing">
         Source missing — this edit may be stale

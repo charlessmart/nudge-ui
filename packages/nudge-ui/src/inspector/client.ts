@@ -4,8 +4,9 @@ import {
   type NudgeUiClientManifest,
   type NudgeUiRuntimeConfig,
 } from "./clientManifest.ts";
-import { installStaticHtmlRuntimeIdentity } from "./runtime/staticHtmlRuntimeIdentity.ts";
+import { installLazyRuntimeIdentity, installStaticHtmlRuntimeIdentity } from "./runtime/staticHtmlRuntimeIdentity.ts";
 import { reconcileRuntimeWithDocumentStylesheets } from "./runtime/documentStylesheetOrder.ts";
+import { pageRoute } from "./drafts/model.ts";
 import { mountClosedNudge } from "./shell/closedNudge.tsx";
 import { isCanvasRenderer } from "./canvas/roleDetection.ts";
 import {
@@ -72,6 +73,7 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
   }
 
   const runtimeDocument = editorDocument ? findEditorPreviewDocument : () => document;
+  if (canvasRenderer && payload.document?.runtimeIdentity !== "static-html") installLazyRuntimeIdentity(document);
   configureNudgeUiRuntime(prepareRuntime(payload, runtimeDocument()));
   bootstrapNudgeUi(createMountElement());
   subscribeToManifestReloads(payload, manifestUrl, runtimeDocument);
@@ -172,7 +174,7 @@ function prepareRuntime(
   }
   if (runtimeDocument && manifest.document?.runtimeIdentity === "static-html"
     && !identityPreparedDocuments.has(runtimeDocument)) {
-    installStaticHtmlRuntimeIdentity(runtimeDocument);
+    installStaticHtmlRuntimeIdentity(runtimeDocument, pageRoute(runtimeDocument.location.href));
     identityPreparedDocuments.add(runtimeDocument);
   }
   return runtimeDocument && manifest.document?.stylesheetOrder === "browser"

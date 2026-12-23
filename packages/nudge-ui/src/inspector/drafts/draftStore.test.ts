@@ -5,6 +5,7 @@ import type { StructuralDelete } from "../changes/structuralTypes.ts";
 import { changeKey } from "../changes/model.ts";
 import { createTimeline } from "../workspace/timeline.ts";
 import { createDraftStore, type DraftProjectionEvent, type DraftStoreSeams } from "./draftStore.ts";
+import { pageIdentityScope } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import { applicationTarget, htmlTarget, targetKey } from "./model.ts";
 
 const OTHER_DRAFT = targetKey(htmlTarget("00000000-0000-4000-8000-000000000001"));
@@ -37,6 +38,7 @@ function setup(storage = new Map<string, string>(), onProject?: DraftStoreSeams[
   const lease = { writable: true };
   const timeline = createTimeline();
   const projections: DraftProjectionEvent["kind"][] = [];
+  const pages = new Map<string, string>();
   const reveals: Array<[string, string | undefined]> = [];
   const store = createDraftStore({
     canWrite: () => lease.writable,
@@ -46,13 +48,14 @@ function setup(storage = new Map<string, string>(), onProject?: DraftStoreSeams[
       write: (key, value) => { storage.set(key, value); },
       remove: (key) => { storage.delete(key); },
     },
+    pageOf: (cardId) => pages.get(cardId) ?? null,
     revealDraft: (draftId, cardId) => { reveals.push([draftId, cardId]); },
     onProjectionEvent: (event) => {
       projections.push(event.kind);
       onProject?.(event);
     },
   });
-  return { store, storage, lease, timeline, projections, reveals };
+  return { store, storage, lease, timeline, projections, reveals, pages };
 }
 
 describe("draft history", () => {
@@ -324,5 +327,101 @@ describe("draft persistence", () => {
     reader.load("project");
 
     expect(observed).toEqual([[1, 1]]);
+  });
+});
+
+describe("one list for the live app", () => {
+  const LIVE = targetKey(applicationTarget());
+  const KEY = "nudge-ui-drafts:project:v2";
+  const at = (line: number, property = "color"): ElementChangeRecord => ({
+    ...styleChange(property, "red"), line, column: 3, selector: `[data-cid="Button"][data-src="src/Button.tsx:${line}:3"]`,
+    source: { file: "src/Button.tsx", line, component: "Button" },
+  });
+  const stored = (route: string, contents: object, revision = 1) =>
+    ({ target: { kind: "application", route }, revision, contents: { changes: [], structuralChanges: [], ...contents } });
+  const load = (...drafts: object[]) => {
+    const harness = setup(new Map([[KEY, JSON.stringify({ schemaVersion: 2, projectId: "project", drafts })]]));
+    harness.store.load("project");
+    return harness;
+  };
+
+  it("stamps each edit with the page it was made on, and not the iterations", () => {
+    const { store, pages } = setup();
+    pages.set("card-a", "http://localhost/a").set("card-b", "http://localhost/b");
+    store.activate(LIVE, "card-a");
+    store.commitChanges([styleChange("color", "red")]);
+    store.activate(LIVE, "card-b");
+    store.commitStructuralChange(structuralDelete);
+    expect(store.getActive()).toMatchObject({
+      changes: [{ page: "http://localhost/a" }], structuralChanges: [{ page: "http://localhost/b" }],
+    });
+    store.activate(OTHER_DRAFT, "card-a");
+    store.commitChanges([styleChange("color", "red")]);
+    expect(store.getActive().changes[0]).not.toHaveProperty("page");
+  });
+
+  it("follows a moved element in the draft and in its undo steps", () => {
+    const { store } = setup();
+    store.commitChanges([at(4)]);
+    store.commitChanges([at(4, "gap")]);
+    store.activate(OTHER_DRAFT);
+    store.commitChanges([at(4)]);
+    store.activate(LIVE);
+    store.relocate(new Map([["src/Button.tsx:4:3", "src/Button.tsx:5:3"]]));
+
+    expect(store.get(OTHER_DRAFT).changes).toEqual([at(4)]);
+    store.undo();
+    store.activate(LIVE);
+    expect(store.getActive().changes).toEqual([at(5), at(5, "gap")]);
+    expect(store.undo()).toBe(true);
+    expect(store.getActive().changes).toEqual([at(5)]);
+    expect(store.redo()).toBe(true);
+    expect(store.getActive().changes).toEqual([at(5), at(5, "gap")]);
+  });
+
+  it("folds the drafts that used to be stored per page into one", () => {
+    const { store } = load(
+      stored("http://localhost/a", { changes: [styleChange("color", "red"), styleChange("gap", "4px")] }, 3),
+      stored("http://localhost/b", { changes: [styleChange("color", "blue")], structuralChanges: [structuralDelete] }),
+      { target: htmlTarget("00000000-0000-4000-8000-000000000001"), revision: 1, contents: { changes: [styleChange("color", "green")], structuralChanges: [] } },
+    );
+    expect(store.get(LIVE)).toMatchObject({
+      revision: 3,
+      changes: [
+        { property: "gap", rawValue: "4px", page: "http://localhost/a" },
+        { property: "color", rawValue: "blue", page: "http://localhost/b" },
+      ],
+      structuralChanges: [{ id: "delete-button", page: "http://localhost/b" }],
+    });
+    expect(store.get(OTHER_DRAFT).changes).toMatchObject([{ rawValue: "green" }]);
+
+    store.persist();
+    const reloaded = store.get(LIVE);
+    store.load("project");
+    expect(store.get(LIVE).changes).toEqual(reloaded.changes);
+  });
+
+  it("gives edits to one instance from two pages the same instance id", () => {
+    const instance = (id: string, property: string): ElementChangeRecord => ({
+      ...styleChange(property, "red"), scope: "rendered-instance", instanceOverride: { id, target: structuralDelete.target },
+    });
+    const { store } = load(
+      stored("http://localhost/a", { changes: [instance("one", "color")] }),
+      stored("http://localhost/b", { changes: [instance("two", "gap")] }),
+    );
+    expect(store.get(LIVE).changes).toMatchObject([{ instanceOverride: { id: "one" } }, { property: "gap", instanceOverride: { id: "one" } }]);
+  });
+
+  it("keeps the numbered elements of two static pages apart when folding them", () => {
+    const numbered = (value: string): ElementChangeRecord => ({
+      ...styleChange("color", value), cid: "nudge-ui-runtime-5", selector: '[data-cid="nudge-ui-runtime-5"][data-src="nudge-ui:unknown:5"]',
+    });
+    const { store } = load(
+      stored("http://localhost/a.html", { changes: [numbered("red")] }),
+      stored("http://localhost/b.html", { changes: [numbered("blue")] }),
+    );
+    const { changes } = store.get(LIVE);
+    expect(changes).toMatchObject([{ rawValue: "red" }, { rawValue: "blue" }]);
+    expect((changes[0] as ElementChangeRecord).cid).toBe(`nudge-ui-runtime-${pageIdentityScope("http://localhost/a.html")}5`);
   });
 });
