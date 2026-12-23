@@ -21,6 +21,10 @@ export interface RenderedInstanceRef {
     elementId?: string | null;
     /** Present only when evidence alone cannot tell identical outputs apart. */
     invocation?: InvocationRef;
+    /** Where the components it is the root of are used, nearest first. All uses of a shared component draw their element from the same line. */
+    callsites?: readonly string[];
+    /** Nothing else on the page came from the same line, so its line and call sites identify it on every page, whatever it says there. */
+    unique?: true;
   };
 }
 
@@ -58,7 +62,7 @@ export function isRenderedInstanceRef(value: unknown): value is RenderedInstance
     || typeof source.cid !== "string"
     || typeof source.src !== "string"
     || !isRecord(locator)
-    || !hasOnlyKeys(locator, ["kind", "occurrence", "props", "text", "ariaLabel", "tagName", "domPath", "elementId", "invocation"])) return false;
+    || !hasOnlyKeys(locator, ["kind", "occurrence", "props", "text", "ariaLabel", "tagName", "domPath", "elementId", "invocation", "callsites", "unique"])) return false;
   return locator.kind === "evidence"
     && isNonNegativeSafeInteger(locator.occurrence)
     && (typeof locator.props === "string" || locator.props === null)
@@ -67,7 +71,9 @@ export function isRenderedInstanceRef(value: unknown): value is RenderedInstance
     && (locator.tagName === undefined || typeof locator.tagName === "string")
     && (locator.domPath === undefined || typeof locator.domPath === "string" || locator.domPath === null)
     && (locator.elementId === undefined || typeof locator.elementId === "string" || locator.elementId === null)
-    && (locator.invocation === undefined || isInvocationRef(locator.invocation));
+    && (locator.invocation === undefined || isInvocationRef(locator.invocation))
+    && (locator.callsites === undefined || (Array.isArray(locator.callsites) && locator.callsites.every((site) => typeof site === "string")))
+    && (locator.unique === undefined || locator.unique === true);
 }
 
 export function isRenderedInstanceOverride(value: unknown): value is RenderedInstanceOverride {

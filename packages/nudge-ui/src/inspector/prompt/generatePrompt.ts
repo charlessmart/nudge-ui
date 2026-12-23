@@ -542,6 +542,7 @@ function renderedInstanceKey(ref: RenderedInstanceRef): string {
     locator.text,
     locator.ariaLabel ?? null,
     locator.invocation?.callsiteId ?? null,
+    locator.callsites ?? null,
   ]);
 }
 

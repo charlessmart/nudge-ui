@@ -8,10 +8,10 @@ import {
   subscribeActiveDraftChanges,
 } from "../drafts/store.ts";
 import {
-  captureRenderedInstance,
   captureStructuralTarget,
-  matchesRenderedInstanceEvidence,
+  isStillElementOf,
   resolveRenderedInstance,
+  type ResolutionResult,
 } from "./renderedInstance.ts";
 import type { RenderedInstanceRef } from "../changes/editModel.ts";
 import { isElementChange } from "../changes/types.ts";
@@ -228,9 +228,9 @@ interface AppliedMove {
   kind: "move";
   status: StructuralProjectionStatus;
   element: HTMLElement;
-  target: RenderedInstanceRef;
   fromParent: HTMLElement;
   fromBefore: Node | null;
+  anchor: HTMLElement | null;
   expectedParent: HTMLElement;
   expectedBefore: HTMLElement | null;
   reason?: StructuralProjectionReason;
@@ -274,7 +274,8 @@ interface DocumentProjectionState {
   observer: MutationObserver | null;
   hiddenObserver: MutationObserver | null;
   validationQueued: boolean;
-  dissolvedWrappers: Map<string, HTMLElement>;
+  /** What a replay is replacing. Empty outside a replay. */
+  replaced: ReadonlyMap<string, AppliedStructuralChange>;
 }
 
 interface CanvasReports {
@@ -419,10 +420,10 @@ export function createStructuralMove(
   const { sourceParent: sourceParentElement, destinationParent } = legality;
   const beforeElement = shownElementFrom(legality.before) as HTMLElement | null;
 
-  const target = captureRenderedInstance(element);
-  const sourceParent = captureRenderedInstance(sourceParentElement);
-  const parent = captureRenderedInstance(destinationParent);
-  const before = beforeElement ? captureRenderedInstance(beforeElement) : null;
+  const target = captureStructuralTarget(element);
+  const sourceParent = captureStructuralTarget(sourceParentElement);
+  const parent = captureStructuralTarget(destinationParent);
+  const before = beforeElement ? captureStructuralTarget(beforeElement) : null;
   if (!target || !sourceParent || !parent || (beforeElement && !before)) return null;
   const sourceChildren = Array.from(sourceParentElement.children).filter((child) => !isDeletePreview(child));
   const destinationChildren = Array.from(destinationParent.children).filter((child) => !isDeletePreview(child));
@@ -606,7 +607,7 @@ function getDocumentState(doc: Document): DocumentProjectionState {
   state = {
     applied: new Map(),
     appliedOrder: [],
-    dissolvedWrappers: new Map(),
+    replaced: new Map(),
     snapshot: [],
     snapshotKey: null,
     observer: null,
@@ -652,25 +653,25 @@ function hasRevealedDelete(state: DocumentProjectionState): boolean {
   return false;
 }
 
-function everyRefResolves(doc: Document, change: StructuralChange | undefined): boolean {
-  return change !== undefined && structuralRefs(change).every((ref) => resolveRenderedInstance(doc, ref).status === "resolved");
-}
-
-/** The framework rebuilt the element, so the edit has to find its replacement. */
+/** The framework rebuilt an edited element, or now shows other code in it, so the edit has to find its own element again. */
 function isDetached(doc: Document, state: DocumentProjectionState, changeId: string, local: AppliedStructuralChange): boolean {
-  switch (local.kind) {
-    case "unresolved": return false;
-    case "move": return !local.element.isConnected;
-    case "delete": return !local.preview.element.isConnected;
-    case "wrap":
-    case "unwrap": {
-      const outer = local.kind === "wrap" ? local.wrapper : local.preview.element;
-      if (!outer.isConnected) return true;
-      // An app may also drop one of the elements for good; the rest then keep their preview.
-      return local.expectedChildren.some((child) => !child.isConnected)
-        && everyRefResolves(doc, state.snapshot.find((change) => change.id === changeId));
-    }
+  const change = state.snapshot.find((candidate) => candidate.id === changeId);
+  // An app may also drop one of several elements for good. The rest then keep their preview.
+  const wasRebuilt = (children: readonly Element[], refs: readonly WrappedElement[], elements: readonly HTMLElement[]): boolean =>
+    children.some((child) => !child.isConnected)
+      && refs.every(({ target }, index) => resolveRenderedInstance(doc, target, elements[index]).status === "resolved");
+  if (local.kind === "delete" && change?.kind === "delete") return !isStillElementOf(local.preview.element, change.target);
+  if (local.kind === "move" && change?.kind === "move") return !isStillElementOf(local.element, change.target);
+  if (local.kind === "unwrap" && change?.kind === "unwrap") {
+    return !isStillElementOf(local.preview.element, change.target)
+      || wasRebuilt(local.expectedChildren, change.children, local.expectedChildren);
   }
+  if (local.kind === "wrap" && change?.kind === "wrap") {
+    return !local.wrapper.isConnected
+      || !change.targets.some(({ target }) => local.elements.some((element) => isStillElementOf(element, target)))
+      || wasRebuilt(local.expectedChildren, change.targets, local.elements);
+  }
+  return false;
 }
 
 /** Every replay redoes all structural edits, so an edit whose elements are on another page must not ask for one on each mutation. */
@@ -806,13 +807,11 @@ function rebuildForSnapshot(
     if (local.status === "overridden" && activeIds.has(id)) retainedOverrides.set(id, local);
   }
 
-  state.dissolvedWrappers = new Map();
   for (const id of [...state.appliedOrder].reverse()) {
     const local = state.applied.get(id);
-    if (!local || !shouldRestore(local)) continue;
-    restoreApplied(local);
-    if (local.kind === "wrap" && activeIds.has(id)) state.dissolvedWrappers.set(id, local.wrapper);
+    if (local && shouldRestore(local)) restoreApplied(local);
   }
+  state.replaced = state.applied;
   state.applied = retainedOverrides;
   state.appliedOrder = [];
   state.snapshot = cloneSnapshot(snapshot);
@@ -823,7 +822,7 @@ function rebuildForSnapshot(
     if (retained?.status === "overridden") continue;
     applyChangeToDocument(doc, state, change);
   }
-  state.dissolvedWrappers.clear();
+  state.replaced = new Map();
 
   for (const local of state.applied.values()) {
     if (local.kind === "move" && local.status === "applied") {
@@ -857,21 +856,18 @@ function createWrapperElement(doc: Document, wrapId: string): HTMLElement {
   return wrapper;
 }
 
-function takeDissolvedWrapper(doc: Document, state: DocumentProjectionState, wrapId: string): HTMLElement | null {
-  const wrapper = state.dissolvedWrappers.get(wrapId);
-  state.dissolvedWrappers.delete(wrapId);
-  return wrapper && !wrapper.isConnected && wrapper.ownerDocument === doc && wrapper.childElementCount === 0 ? wrapper : null;
+/** Reusing the emptied wrapper keeps the selection on it. */
+function emptiedWrapper(doc: Document, replaced: AppliedStructuralChange | undefined): HTMLElement | null {
+  if (replaced?.kind !== "wrap") return null;
+  const { wrapper } = replaced;
+  return !wrapper.isConnected && wrapper.ownerDocument === doc && wrapper.childElementCount === 0 ? wrapper : null;
 }
 
 function applyWrapToDocument(doc: Document, state: DocumentProjectionState, change: StructuralWrap): void {
-  const parent = resolveRenderedInstance(doc, change.parent);
-  if (parent.status !== "resolved") {
-    storeUnresolved(state, change.id, parent.status, "source-parent");
-    return;
-  }
+  const replaced = state.replaced.get(change.id);
   const elements: HTMLElement[] = [];
-  for (const { target } of change.targets) {
-    const resolved = resolveRenderedInstance(doc, target);
+  for (const [index, { target }] of change.targets.entries()) {
+    const resolved = resolveRenderedInstance(doc, target, replaced?.kind === "wrap" ? replaced.elements[index] : null);
     if (resolved.status !== "resolved") {
       storeUnresolved(state, change.id, resolved.status, "target");
       return;
@@ -883,11 +879,11 @@ function applyWrapToDocument(doc: Document, state: DocumentProjectionState, chan
     storeUnresolved(state, change.id, "missing", legality.reason);
     return;
   }
-  if (legality.parent !== parent.element) {
+  if (!isStillElementOf(legality.parent, change.parent)) {
     storeUnresolved(state, change.id, "missing", "source-parent");
     return;
   }
-  const wrapper = takeDissolvedWrapper(doc, state, change.id) ?? createWrapperElement(doc, change.id);
+  const wrapper = emptiedWrapper(doc, replaced) ?? createWrapperElement(doc, change.id);
   const nextSiblings = legality.elements.map((element) => element.nextSibling);
   legality.parent.insertBefore(wrapper, legality.elements[0]!);
   wrapper.append(...legality.elements);
@@ -905,14 +901,10 @@ function applyWrapToDocument(doc: Document, state: DocumentProjectionState, chan
 }
 
 function applyUnwrapToDocument(doc: Document, state: DocumentProjectionState, change: StructuralUnwrap): void {
-  const target = resolveRenderedInstance(doc, change.target);
+  const replaced = state.replaced.get(change.id);
+  const target = resolveRenderedInstance(doc, change.target, replaced?.kind === "unwrap" ? replaced.preview.element : null);
   if (target.status !== "resolved") {
     storeUnresolved(state, change.id, target.status, "target");
-    return;
-  }
-  const parent = resolveRenderedInstance(doc, change.parent);
-  if (parent.status !== "resolved") {
-    storeUnresolved(state, change.id, parent.status, "source-parent");
     return;
   }
   const legality = getStructuralUnwrapLegality(target.element);
@@ -920,7 +912,7 @@ function applyUnwrapToDocument(doc: Document, state: DocumentProjectionState, ch
     storeUnresolved(state, change.id, "missing", legality.reason);
     return;
   }
-  if (legality.parent !== parent.element) {
+  if (!isStillElementOf(legality.parent, change.parent)) {
     storeUnresolved(state, change.id, "missing", "source-parent");
     return;
   }
@@ -937,6 +929,19 @@ function applyUnwrapToDocument(doc: Document, state: DocumentProjectionState, ch
   state.appliedOrder.push(change.id);
 }
 
+/** The anchor or the moved element shows which parent is meant. Only a move to the end of another parent has to find it by its text. */
+function resolveDestinationParent(
+  doc: Document,
+  { source, destination }: StructuralMove,
+  sourceParent: HTMLElement,
+  before: HTMLElement | null,
+): ResolutionResult {
+  const known = before ? before.parentElement
+    : JSON.stringify(source.parent) === JSON.stringify(destination.parent) ? sourceParent : null;
+  if (!known) return resolveRenderedInstance(doc, destination.parent);
+  return isStillElementOf(known, destination.parent) ? { status: "resolved", element: known } : { status: "missing" };
+}
+
 function applyChangeToDocument(doc: Document, state: DocumentProjectionState, change: StructuralChange): void {
   if (change.kind === "wrap") {
     applyWrapToDocument(doc, state, change);
@@ -946,7 +951,9 @@ function applyChangeToDocument(doc: Document, state: DocumentProjectionState, ch
     applyUnwrapToDocument(doc, state, change);
     return;
   }
-  const target = resolveRenderedInstance(doc, change.target);
+  const replaced = state.replaced.get(change.id);
+  const target = resolveRenderedInstance(doc, change.target, replaced?.kind === "delete" ? replaced.preview.element
+    : replaced?.kind === "move" ? replaced.element : null);
   if (target.status !== "resolved") {
     storeUnresolved(state, change.id, target.status, "target");
     return;
@@ -958,23 +965,20 @@ function applyChangeToDocument(doc: Document, state: DocumentProjectionState, ch
     return;
   }
 
-  const sourceParent = resolveRenderedInstance(doc, change.source.parent);
-  if (sourceParent.status !== "resolved") {
-    storeUnresolved(state, change.id, sourceParent.status, "source-parent");
+  const sourceParent = target.element.parentElement;
+  if (!sourceParent || !isStillElementOf(sourceParent, change.source.parent)) {
+    storeUnresolved(state, change.id, "missing", "source-parent");
     return;
   }
-  const parent = resolveRenderedInstance(doc, change.destination.parent);
-  if (parent.status !== "resolved") {
-    storeUnresolved(state, change.id, parent.status, "destination-parent");
-    return;
-  }
-  const before = change.destination.before ? resolveRenderedInstance(doc, change.destination.before) : null;
+  const before = change.destination.before
+    ? resolveRenderedInstance(doc, change.destination.before, replaced?.kind === "move" ? replaced.anchor : null) : null;
   if (before && before.status !== "resolved") {
     storeUnresolved(state, change.id, before.status, "anchor");
     return;
   }
-  if (target.element.parentElement !== sourceParent.element) {
-    storeUnresolved(state, change.id, "missing", "source-parent");
+  const parent = resolveDestinationParent(doc, change, sourceParent, before?.element ?? null);
+  if (parent.status !== "resolved") {
+    storeUnresolved(state, change.id, parent.status, "destination-parent");
     return;
   }
   const legality = getStructuralMoveLegality(target.element, {
@@ -992,9 +996,9 @@ function applyChangeToDocument(doc: Document, state: DocumentProjectionState, ch
     kind: "move",
     status: "applied",
     element: target.element,
-    target: change.target,
     fromParent,
     fromBefore,
+    anchor: before?.element ?? null,
     expectedParent: legality.destinationParent,
     expectedBefore: target.element.nextElementSibling as HTMLElement | null,
   });
@@ -1024,10 +1028,8 @@ function validationStatus(doc: Document, state: DocumentProjectionState, changeI
       ? "applied"
       : "overridden";
   }
-  return local.element.isConnected
-    && local.element.parentElement === local.expectedParent
+  return local.element.parentElement === local.expectedParent
     && local.element.nextElementSibling === local.expectedBefore
-    && matchesRenderedInstanceEvidence(local.element, local.target)
     ? "applied"
     : "overridden";
 }

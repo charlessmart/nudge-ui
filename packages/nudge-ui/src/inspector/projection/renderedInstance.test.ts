@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { registerComponentRuntimeAdapter } from "../componentSemantics/adapterRegistry.ts";
+import { configureNudgeUiRuntime, getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
 import {
   applyRenderedInstanceProjection,
   captureRenderedInstance,
+  captureStructuralTarget,
   getRenderedInstanceProjectionReports,
   instanceSelector,
   resetRenderedInstanceState,
@@ -128,16 +131,91 @@ describe("rendered instance resolver", () => {
     expect(document.querySelectorAll("[data-projection-instance]")).toHaveLength(1);
   });
 
-  it("reports in-place evidence changes as overridden", async () => {
+  it("stays on its element when the text there changes, also while another edit is added", async () => {
     const target = add("0.1");
+    const other = add("0.2");
     const override: RenderedInstanceOverride = { id: "override-42", target: captureRenderedInstance(target)! };
     applyRenderedInstanceProjection(document, [override]);
 
     target.firstChild!.nodeValue = "changed";
     await Promise.resolve();
     await Promise.resolve();
+    expect(getRenderedInstanceProjectionReports(document)).toEqual([{ overrideId: "override-42", status: "applied" }]);
+
+    applyRenderedInstanceProjection(document, [override, { id: "override-43", target: captureRenderedInstance(other)! }]);
+    expect([target, other].map((element) => element.getAttribute("data-projection-instance"))).toEqual(["override-42", "override-43"]);
+  });
+
+  it("reports an override when the element now shows another item and its own is elsewhere", async () => {
+    const target = add("0.1");
+    const other = add("0.2");
+    applyRenderedInstanceProjection(document, [{ id: "override-42", target: captureRenderedInstance(target)! }]);
+
+    target.firstChild!.nodeValue = "0.0";
+    other.firstChild!.nodeValue = "0.1";
+    await Promise.resolve();
+    await Promise.resolve();
 
     expect(getRenderedInstanceProjectionReports(document))
       .toEqual([{ overrideId: "override-42", status: "overridden" }]);
+  });
+});
+
+describe("elements of a shared component", () => {
+  let unregister = () => {};
+  const usedAt = (el: HTMLElement, ...callsites: string[]) => {
+    el.dataset.usedAt = callsites.join(" ");
+    return el;
+  };
+
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    unregister = registerComponentRuntimeAdapter({
+      framework: "react",
+      inspect: () => [],
+      replaceOverrides: () => undefined,
+      rootInvocations: (el) => (el.dataset.usedAt?.split(" ") ?? []).map((callsiteId) => ({ callsiteId, componentName: "Button" })),
+    });
+  });
+  afterEach(() => unregister());
+
+  it("does not mistake one with the same words in another file for the edited one", () => {
+    const cancel = usedAt(add("Cancel"), "src/Invite.tsx:6:3");
+    const ref = captureRenderedInstance(cancel)!;
+    cancel.remove();
+
+    usedAt(add("Cancel"), "src/Delete.tsx:6:3");
+    expect(resolveRenderedInstance(document, ref)).toEqual({ status: "missing" });
+    const back = usedAt(add("Cancel"), "src/Invite.tsx:9:3");
+    expect(resolveRenderedInstance(document, ref)).toEqual({ status: "resolved", element: back });
+  });
+
+  it("finds it while an outer component also renders something else, which hides that component's call site", () => {
+    const cancel = usedAt(add("Cancel"), "src/CancelButton.tsx:2:3", "src/Invite.tsx:6:3");
+    const ref = captureRenderedInstance(cancel)!;
+    usedAt(cancel, "src/CancelButton.tsx:2:3");
+    expect(resolveRenderedInstance(document, ref)).toEqual({ status: "resolved", element: cancel });
+  });
+
+  it("finds the only one on a page by where it is used, whatever it says", () => {
+    const send = usedAt(add("Send"), "src/Thread.tsx:9:3");
+    const ref = captureStructuralTarget(send)!;
+    send.textContent = "Working";
+    expect(resolveRenderedInstance(document, ref)).toEqual({ status: "resolved", element: send });
+    usedAt(send, "src/Thread.tsx:12:3");
+    expect(resolveRenderedInstance(document, ref)).toEqual({ status: "missing" });
+  });
+
+  it("needs its words when the host does not report moved code, because another element can be on its line", () => {
+    const config = getNudgeUiRuntimeConfig();
+    configureNudgeUiRuntime({ ...config, host: "nextjs-react" });
+    try {
+      const heading = add("Plans");
+      const ref = captureStructuralTarget(heading)!;
+      heading.textContent = "Starter";
+      expect(resolveRenderedInstance(document, ref)).toEqual({ status: "missing" });
+    } finally {
+      configureNudgeUiRuntime(config);
+    }
   });
 });

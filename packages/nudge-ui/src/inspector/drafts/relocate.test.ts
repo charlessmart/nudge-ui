@@ -10,7 +10,7 @@ const moves = new Map([[FROM, TO]]);
 
 const ref = (src: string): RenderedInstanceRef => ({
   sourceSite: { cid: "Box", src },
-  locator: { kind: "evidence", occurrence: 0, props: null, text: FROM, invocation: { callsiteId: src, componentName: "Box" } },
+  locator: { kind: "evidence", occurrence: 0, props: null, text: FROM, invocation: { callsiteId: src, componentName: "Box" }, callsites: [src, "src/Other.tsx:1:1"] },
 });
 
 const style: ElementChangeRecord = {

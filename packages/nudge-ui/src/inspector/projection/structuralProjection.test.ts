@@ -171,7 +171,7 @@ describe("structural delete projection", () => {
     first.textContent = "changed";
 
     expect(applyStructuralProjection(document, [change]))
-      .toEqual([{ changeId: "move-1", status: "missing", reason: "source-parent" }]);
+      .toEqual([{ changeId: "move-1", status: "missing", reason: "anchor" }]);
     expect(Array.from(parent.children).map((el) => el.textContent)).toEqual(["changed", "0.2"]);
   });
 
@@ -352,23 +352,24 @@ describe("structural delete projection", () => {
     expect(source.children).toHaveLength(0);
   });
 
-  it("reports an ambiguous parent without changing the source sibling order", () => {
-    const parent = document.createElement("section");
-    parent.dataset.cid = "List";
-    parent.dataset.src = "src/App.tsx:5:1";
-    document.body.append(parent);
-    const first = add("0.1");
-    const second = add("0.2");
-    parent.append(first, second);
-    const change = createStructuralMove(second, { parent, before: first }, "move-1")!;
+  it("reports an ambiguous destination without moving the element", () => {
+    const source = document.createElement("section");
+    source.dataset.cid = "Source";
+    source.dataset.src = "src/App.tsx:5:1";
+    const destination = document.createElement("aside");
+    destination.dataset.cid = "List";
+    destination.dataset.src = "src/App.tsx:9:1";
+    destination.textContent = "Empty";
+    document.body.append(source, destination);
+    const item = add("0.1");
+    source.append(item);
+    const change = createStructuralMove(item, { parent: destination, before: null }, "move-1")!;
     resetStructuralDeleteProjection();
-    const duplicateParent = parent.cloneNode(false) as HTMLElement;
-    duplicateParent.textContent = parent.textContent;
-    document.body.append(duplicateParent);
+    destination.after(destination.cloneNode(true));
 
     expect(applyStructuralProjection(document, [change]))
-      .toEqual([{ changeId: "move-1", status: "ambiguous", reason: "source-parent" }]);
-    expect(Array.from(parent.children).map((el) => el.textContent)).toEqual(["0.1", "0.2"]);
+      .toEqual([{ changeId: "move-1", status: "ambiguous", reason: "destination-parent" }]);
+    expect(item.parentElement).toBe(source);
   });
 
   it("reverts a projected delete by rebuilding this document from the canonical snapshot", () => {
@@ -506,7 +507,10 @@ describe("structural delete projection", () => {
     expect(getStructuralProjectionReports(document)).toEqual([{ changeId: "delete-1", status: "applied" }]);
   });
 
-  it("reports a move as overridden when React changes its evidence in place", async () => {
+  it.each([
+    ["text", (element: HTMLElement) => { element.firstChild!.nodeValue = "updated"; }],
+    ["tracked props", (element: HTMLElement) => { element.dataset.cprops = '{"id":"updated"}'; }],
+  ])("keeps a move, and can still take it back, when React changes the element's %s in place", async (_, update) => {
     const parent = document.createElement("section");
     parent.dataset.cid = "List";
     parent.dataset.src = "src/App.tsx:5:1";
@@ -514,31 +518,15 @@ describe("structural delete projection", () => {
     const first = add("0.1");
     const second = add("0.2");
     parent.append(first, second);
-    const change = createStructuralMove(second, { parent, before: first }, "move-1")!;
-    applyStructuralProjection(document, [change]);
+    createStructuralMove(second, { parent, before: first }, "move-1");
 
-    second.firstChild!.nodeValue = "updated";
+    update(second);
     await Promise.resolve();
     await Promise.resolve();
+    expect(getStructuralProjectionReports(document)).toEqual([{ changeId: "move-1", status: "applied" }]);
+    expect(Array.from(parent.children)).toEqual([second, first]);
 
-    expect(getStructuralProjectionReports(document)).toEqual([{ changeId: "move-1", status: "overridden", reason: "react-override" }]);
-  });
-
-  it("reports a move as overridden when React changes its tracked props in place", async () => {
-    const parent = document.createElement("section");
-    parent.dataset.cid = "List";
-    parent.dataset.src = "src/App.tsx:5:1";
-    document.body.append(parent);
-    const first = add("0.1");
-    const second = add("0.2");
-    parent.append(first, second);
-    const change = createStructuralMove(second, { parent, before: first }, "move-1")!;
-    applyStructuralProjection(document, [change]);
-
-    second.dataset.cprops = '{"id":"updated"}';
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(getStructuralProjectionReports(document)).toEqual([{ changeId: "move-1", status: "overridden", reason: "react-override" }]);
+    applyStructuralProjection(document, []);
+    expect(Array.from(parent.children)).toEqual([first, second]);
   });
 });

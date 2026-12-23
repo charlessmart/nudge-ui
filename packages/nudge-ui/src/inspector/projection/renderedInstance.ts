@@ -3,6 +3,8 @@ import { getActiveDraftChanges, getDraftChanges } from "../drafts/store.ts";
 import { inspectRootInvocations } from "../componentSemantics/adapterRegistry.ts";
 import { escapeAttrValue } from "./cssEscapes.ts";
 import { isNudgeUiDev } from "../runtime/devFlag.ts";
+import { getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
+import { parseDataSrc } from "../selection/resolveSelection.ts";
 import { relocateSourceSite, sourceSiteSelector } from "../selection/sourceSite.ts";
 import { isRenderedInstanceOverride } from "../changes/editModel.ts";
 import type { RenderedInstanceOverride, RenderedInstanceRef, SourceSiteRef } from "../changes/editModel.ts";
@@ -74,6 +76,20 @@ function candidates(doc: Document, sourceSite: SourceSiteRef): HTMLElement[] {
   }
 }
 
+function rootCallsites(el: HTMLElement): string[] {
+  return (inspectRootInvocations(el) ?? []).map(({ callsiteId }) => callsiteId);
+}
+
+/** The list ends early while an outer component also renders something else, so only the part both have has to agree. */
+function callsitesAgree(el: HTMLElement, { locator }: RenderedInstanceRef, agree: (site: string, expected: string) => boolean): boolean {
+  const expected = locator.callsites;
+  return !expected || rootCallsites(el).every((site, index) => index >= expected.length || agree(site, expected[index]!));
+}
+
+function isSameFile(site: string, expected: string): boolean {
+  return parseDataSrc(site)?.file === parseDataSrc(expected)?.file;
+}
+
 export function captureRenderedInstance(el: HTMLElement): RenderedInstanceRef | null {
   const cid = el.getAttribute("data-cid") ?? "";
   const src = el.getAttribute("data-src") ?? "";
@@ -84,6 +100,7 @@ export function captureRenderedInstance(el: HTMLElement): RenderedInstanceRef | 
   if (isWrapperSource(src)) {
     return { sourceSite, locator: { kind: "evidence", occurrence: 0, props: null, text: null, ariaLabel: null } };
   }
+  const callsites = rootCallsites(el);
   return {
     sourceSite,
     locator: {
@@ -97,12 +114,23 @@ export function captureRenderedInstance(el: HTMLElement): RenderedInstanceRef | 
         domPath: runtimeDomPath(el),
         elementId: boundRuntimeEvidence(el.id || null),
       } : {}),
+      ...(callsites.length > 0 ? { callsites } : {}),
     },
   };
 }
 
-export function resolveRenderedInstance(doc: Document, ref: RenderedInstanceRef): ResolutionResult {
+/** `current` is the element an edit is already on. It keeps the edit when its text changes. */
+export function resolveRenderedInstance(doc: Document, ref: RenderedInstanceRef, current?: HTMLElement | null): ResolutionResult {
   const sourceCandidates = candidates(doc, ref.sourceSite);
+  const found = resolveByEvidence(sourceCandidates, ref);
+  if (found.status === "resolved") return found;
+  if (current && isStillElementOf(current, ref)) return { status: "resolved", element: current };
+  const [only] = sourceCandidates;
+  return ref.locator.unique && only && sourceCandidates.length === 1 && callsitesAgree(only, ref, Object.is)
+    ? { status: "resolved", element: only } : found;
+}
+
+function resolveByEvidence(sourceCandidates: readonly HTMLElement[], ref: RenderedInstanceRef): ResolutionResult {
   if (isWrapperSource(ref.sourceSite.src)) {
     if (sourceCandidates.length === 0) return { status: "missing" };
     return sourceCandidates.length === 1 ? { status: "resolved", element: sourceCandidates[0]! } : { status: "ambiguous" };
@@ -111,10 +139,8 @@ export function resolveRenderedInstance(doc: Document, ref: RenderedInstanceRef)
   if (!invocation && sourceCandidates.length > 1 && props === null && text === null && ariaLabel === null) {
     return { status: "ambiguous" };
   }
-  let matchingEvidence = sourceCandidates.filter((element) =>
-    element.getAttribute("data-cprops") === props
-    && normalizedText(element) === text
-    && element.getAttribute("aria-label") === ariaLabel);
+  // Only the file, because most hosts do not report the new line of a call site.
+  let matchingEvidence = sourceCandidates.filter((element) => hasEvidence(element, ref) && callsitesAgree(element, ref, isSameFile));
   if (invocation) {
     const scoped: HTMLElement[] = [];
     for (const element of matchingEvidence) {
@@ -136,30 +162,51 @@ export function resolveMovedRenderedInstance(doc: Document, ref: RenderedInstanc
   const sourceSite = relocateSourceSite(doc, ref.sourceSite, (element) =>
     element.getAttribute("data-cprops") === props && element.getAttribute("aria-label") === ariaLabel);
   if (!sourceSite) return exact;
-  const moved = resolveRenderedInstance(doc, { ...ref, sourceSite });
+  const moved = resolveRenderedInstance(doc, { sourceSite, locator: { ...ref.locator, unique: undefined } });
   return moved.status === "missing" ? { status: "ambiguous" } : moved;
 }
 
 export function captureStructuralTarget(el: HTMLElement): RenderedInstanceRef | null {
   const ref = captureRenderedInstance(el);
-  if (!ref || resolveRenderedInstance(el.ownerDocument, ref).status !== "ambiguous") return ref;
-  for (const invocation of inspectRootInvocations(el) ?? []) {
-    const scoped: RenderedInstanceRef = { ...ref, locator: { ...ref.locator, invocation } };
-    const resolved = resolveRenderedInstance(el.ownerDocument, scoped);
-    if (resolved.status === "resolved" && resolved.element === el) return scoped;
+  if (!ref) return null;
+  const { src } = ref.sourceSite;
+  const keepsItsLine = isRuntimeGeneratedSource(src) || (!isWrapperSource(src) && followsMovedCode());
+  if (keepsItsLine && candidates(el.ownerDocument, ref.sourceSite).length === 1) {
+    return { ...ref, locator: { ...ref.locator, unique: true } };
   }
-  return ref;
+  const evidence = { ...ref.locator, callsites: undefined };
+  if (resolveRenderedInstance(el.ownerDocument, { ...ref, locator: evidence }).status !== "ambiguous") return ref;
+  const invocation = inspectRootInvocations(el)?.find((candidate) => {
+    const resolved = resolveRenderedInstance(el.ownerDocument, { ...ref, locator: { ...evidence, invocation: candidate } });
+    return resolved.status === "resolved" && resolved.element === el;
+  });
+  return invocation ? { ...ref, locator: { ...ref.locator, invocation } } : ref;
+}
+
+function isAtSourceSite(el: HTMLElement, { sourceSite }: RenderedInstanceRef): boolean {
+  return (el.getAttribute("data-cid") ?? "") === sourceSite.cid && (el.getAttribute("data-src") ?? "") === sourceSite.src;
+}
+
+function hasEvidence(el: HTMLElement, { locator }: RenderedInstanceRef): boolean {
+  return el.getAttribute("data-cprops") === locator.props
+    && normalizedText(el) === locator.text
+    && el.getAttribute("aria-label") === (locator.ariaLabel ?? null);
 }
 
 export function matchesRenderedInstanceEvidence(el: HTMLElement, ref: RenderedInstanceRef): boolean {
-  const { props, text, ariaLabel = null } = ref.locator;
-  const sameSite = (el.getAttribute("data-cid") ?? "") === ref.sourceSite.cid
-    && (el.getAttribute("data-src") ?? "") === ref.sourceSite.src;
-  if (isWrapperSource(ref.sourceSite.src)) return sameSite;
-  return sameSite
-    && el.getAttribute("data-cprops") === props
-    && normalizedText(el) === text
-    && el.getAttribute("aria-label") === ariaLabel;
+  return isAtSourceSite(el, ref) && (isWrapperSource(ref.sourceSite.src) || hasEvidence(el, ref));
+}
+
+/** Without that report, a save can put an edited element on another line and another element on its line. */
+function followsMovedCode(): boolean {
+  return getNudgeUiRuntimeConfig().host === "vite-react";
+}
+
+/** Its text can change while it shows the same code. On another line it shows other code, which the framework does when it reuses an element. */
+export function isStillElementOf(el: HTMLElement, ref: RenderedInstanceRef): boolean {
+  if (!el.isConnected) return false;
+  return isAtSourceSite(el, ref)
+    || (!followsMovedCode() && !isWrapperSource(ref.sourceSite.src) && el.getAttribute("data-cid") === ref.sourceSite.cid && hasEvidence(el, ref));
 }
 
 export function buildRenderedInstanceOverride(el: HTMLElement): RenderedInstanceOverride | null {
@@ -241,13 +288,13 @@ function validationStatus(doc: Document, applied: AppliedProjection): DocumentPr
   if (applied.status === "overridden") return "overridden";
   if (!applied.element
     || applied.element.getAttribute(PROJECTION_ATTR) !== applied.override.id) return "overridden";
-  const resolved = resolveRenderedInstance(doc, applied.override.target);
+  const resolved = resolveRenderedInstance(doc, applied.override.target, applied.element);
   return resolved.status === "resolved" && resolved.element === applied.element ? "applied" : "overridden";
 }
 
 /** The element is not on the page yet, or the framework rebuilt it and the edit has to find its replacement. */
 function attach(doc: Document, applied: AppliedProjection): DocumentProjectionStatus {
-  const resolved = resolveRenderedInstance(doc, applied.override.target);
+  const resolved = resolveRenderedInstance(doc, applied.override.target, applied.element);
   applied.element = resolved.status === "resolved" ? resolved.element : null;
   applied.element?.setAttribute(PROJECTION_ATTR, applied.override.id);
   return resolved.status === "resolved" ? "applied" : resolved.status;
@@ -315,10 +362,11 @@ export function applyRenderedInstanceProjection(
   for (const marker of Array.from(doc.querySelectorAll<HTMLElement>(`[${PROJECTION_ATTR}]`))) {
     marker.removeAttribute(PROJECTION_ATTR);
   }
-  state.applied.clear();
+  const previous = state.applied;
+  state.applied = new Map();
   state.snapshotKey = key;
   for (const override of overrides) {
-    const applied: AppliedProjection = { override, element: null, status: "missing" };
+    const applied: AppliedProjection = { override, element: previous.get(override.id)?.element ?? null, status: "missing" };
     applied.status = attach(doc, applied);
     state.applied.set(override.id, applied);
   }

@@ -16,10 +16,14 @@ function movedInvocation(invocation: InvocationRef, moves: SourceMoves): Invocat
 }
 
 export function relocateRef(ref: RenderedInstanceRef, moves: SourceMoves): RenderedInstanceRef {
-  const { invocation } = ref.locator;
+  const { invocation, callsites } = ref.locator;
   return {
     sourceSite: { ...ref.sourceSite, src: movedSite(ref.sourceSite.src, moves) },
-    locator: invocation ? { ...ref.locator, invocation: movedInvocation(invocation, moves) } : ref.locator,
+    locator: {
+      ...ref.locator,
+      ...(invocation ? { invocation: movedInvocation(invocation, moves) } : {}),
+      ...(callsites ? { callsites: callsites.map((site) => movedSite(site, moves)) } : {}),
+    },
   };
 }
 

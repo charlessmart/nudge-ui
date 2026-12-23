@@ -63,6 +63,21 @@ describe("text projection identity and diagnostics", () => {
     resetTextProjectionState();
   });
 
+  it("leaves other code in a reused element alone, and writes the new wording again when its own code is back", async () => {
+    const element = appendCopy("Original");
+    applyTextContentProjection(document, [makeChange()]);
+    const show = async (text: string, src: string) => {
+      element.dataset.src = src;
+      element.firstChild!.nodeValue = text;
+      await flushMutationValidation();
+      return element.textContent;
+    };
+
+    expect(await show("Working on it", "src/Copy.tsx:9:3")).toBe("Working on it");
+    expect(await show("Original", "src/Copy.tsx:8:3")).toBe("Updated");
+    expect(getTextProjectionReports(document)).toEqual([{ changeId: "text-1", status: "applied" }]);
+  });
+
   it("writes the new wording again when the framework replaces the element", async () => {
     const element = appendCopy("Original");
     const change = makeChange();
@@ -454,7 +469,7 @@ describe("text projection identity and diagnostics", () => {
     element.dataset.src = "src/Other.tsx:1:1";
     await flushMutationValidation();
     expect(getTextProjectionReports(document)).toEqual([
-      { changeId: "text-1", status: "overridden" },
+      { changeId: "text-1", status: "missing" },
     ]);
 
     applyTextContentProjection(document, []);

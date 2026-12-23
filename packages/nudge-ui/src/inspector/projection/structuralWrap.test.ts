@@ -19,6 +19,7 @@ import { unwrapRejection, wrapElements, wrapperLayoutStyles } from "../overlay/s
 import { isDeletePreview } from "./deletePreview.ts";
 import { setStyle } from "../tokens/editActions.ts";
 import type { ElementChangeRecord } from "../changes/types.ts";
+import { configureNudgeUiRuntime, getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
 
 function tracked<K extends keyof HTMLElementTagNameMap>(tag: K, src: string, text = ""): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
@@ -60,17 +61,17 @@ describe("structural wraps", () => {
       kind: "wrap",
       targets: [
         {
-          target: { sourceSite: { cid: "Pricing", src: "src/pages/Pricing.tsx:42:7" }, locator: { kind: "evidence", occurrence: 0, props: null, text: "Starter", ariaLabel: null } },
+          target: { sourceSite: { cid: "Pricing", src: "src/pages/Pricing.tsx:42:7" }, locator: { kind: "evidence", occurrence: 0, props: null, text: "Starter", ariaLabel: null, unique: true } },
           name: "article",
           site: "src/pages/Pricing.tsx:42:7",
         },
         {
-          target: { sourceSite: { cid: "Pricing", src: "src/pages/Pricing.tsx:45:7" }, locator: { kind: "evidence", occurrence: 0, props: null, text: "Pro", ariaLabel: null } },
+          target: { sourceSite: { cid: "Pricing", src: "src/pages/Pricing.tsx:45:7" }, locator: { kind: "evidence", occurrence: 0, props: null, text: "Pro", ariaLabel: null, unique: true } },
           name: "article",
           site: "src/pages/Pricing.tsx:45:7",
         },
       ],
-      parent: { sourceSite: { cid: "Pricing", src: "src/pages/Pricing.tsx:40:5" }, locator: { kind: "evidence", occurrence: 0, props: null, text: "PlansStarterProBilled yearly", ariaLabel: null } },
+      parent: { sourceSite: { cid: "Pricing", src: "src/pages/Pricing.tsx:40:5" }, locator: { kind: "evidence", occurrence: 0, props: null, text: "PlansStarterProBilled yearly", ariaLabel: null, unique: true } },
       parentTag: "section",
     });
     expect(isStructuralChange(change)).toBe(true);
@@ -419,5 +420,116 @@ describe("structural edits after the framework rebuilds the page", () => {
     observer.disconnect();
     expect(moved).toBe(0);
     expect(wrapperIn(section)).not.toBeNull();
+  });
+
+  describe("when an element moves to another line", () => {
+    const shiftTo = (line: number, element: HTMLElement, text = element.textContent) => {
+      element.dataset.src = `src/pages/Pricing.tsx:${line}:7`;
+      element.textContent = text;
+    };
+
+    it("lets go of an element that now shows other code, and takes it back with its own", async () => {
+      const { section, heading, note } = pricing();
+      createStructuralWrap([heading], { id: "wrap-1" });
+      createStructuralDelete(note, "delete-1");
+
+      shiftTo(60, heading, "No plans yet");
+      shiftTo(61, note, "Ask us");
+      await settle();
+      expect(wrapperIn(section)).toBeNull();
+      expect(shown(section)).toEqual(["No plans yet", "Starter", "Pro", "Ask us"]);
+
+      shiftTo(41, heading, "Plans");
+      shiftTo(48, note, "Billed yearly");
+      await settle();
+      expect(wrapperIn(section)!.textContent).toBe("Plans");
+      expect(shown(section)).toEqual(["Plans", "Starter", "Pro"]);
+    });
+
+    it("keeps the edits when the host does not report moved code", async () => {
+      const config = getNudgeUiRuntimeConfig();
+      configureNudgeUiRuntime({ ...config, host: "nextjs-react" });
+      try {
+        const { section, heading, first, second, note } = pricing();
+        createStructuralWrap([heading], { id: "wrap-1" });
+        createStructuralDelete(note, "delete-1");
+
+        [heading, first, second, note].forEach((element, index) => shiftTo(50 + index, element));
+        await settle();
+        createStructuralDelete(first, "delete-2");
+        expect(wrapperIn(section)!.textContent).toBe("Plans");
+        expect(shown(section)).toEqual(["Plans", "Pro"]);
+      } finally {
+        configureNudgeUiRuntime(config);
+      }
+    });
+  });
+
+  describe("when text on the page changed since the edit", () => {
+    const list = (...names: string[]) => {
+      const parent = tracked("ul", "src/Threads.tsx:3:5");
+      const items = names.map((name) => tracked("li", "src/Threads.tsx:4:7", name));
+      parent.append(...items);
+      document.body.append(parent);
+      applyStructuralProjection(document, getStructuralChanges());
+      return { parent, items };
+    };
+
+    it("applies to what the same line draws on another page, if it drew one element", async () => {
+      const { section, heading, note } = pricing();
+      createStructuralWrap([heading], { id: "wrap-1" });
+      createStructuralDelete(note, "delete-1");
+      applyStructuralProjection(document, getStructuralChanges());
+
+      section.remove();
+      const next = pricing();
+      next.heading.textContent = "Team plans";
+      next.note.textContent = "Billed monthly";
+      await settle();
+
+      expect(wrapperIn(next.section)!.textContent).toBe("Team plans");
+      expect(shown(next.section)).toEqual(["Team plans", "Starter", "Pro"]);
+    });
+
+    it("leaves another page alone if the line drew several", async () => {
+      const { parent, items } = list("One", "Two");
+      createStructuralDelete(items[1]!, "delete-1");
+      parent.remove();
+      const next = list("Three");
+      await settle();
+      expect(shown(next.parent)).toEqual(["Three"]);
+    });
+
+    it("keeps a delete, a move and an unwrap in place while another edit is made", () => {
+      const { parent, items: [one, two, three, four] } = list("One", "Two", "Three", "Four");
+      two!.replaceChildren(tracked("b", "src/Threads.tsx:5:9", "Two"));
+      createStructuralDelete(one!, "delete-1");
+      createStructuralMove(four!, { parent, before: three! }, "move-1");
+      createStructuralUnwrap(two!, "unwrap-1");
+      const before = shown(parent);
+      expect(before).toEqual(["Two", "Four", "Three"]);
+
+      one!.append(", 1 min ago");
+      four!.append(", 1 min ago");
+      three!.append(", 1 min ago");
+      const other = list("Elsewhere").items[0]!;
+      createStructuralDelete(other, "delete-2");
+
+      expect(shown(parent)).toEqual(["Two", "Four, 1 min ago", "Three, 1 min ago"]);
+    });
+
+    it("keeps a wrap in one of several cards when text elsewhere in that card changes", () => {
+      const { items } = list("", "");
+      const [card, other] = items.map((item, index) => {
+        const title = tracked("h3", "src/Threads.tsx:5:9", `Card ${index}`);
+        const age = tracked("small", "src/Threads.tsx:6:9", "now");
+        item.append(title, age);
+        return { item, title, age };
+      });
+      createStructuralWrap([card!.title], { id: "wrap-1" });
+      card!.age.textContent = "1 min ago";
+      createStructuralDelete(other!.title, "delete-1");
+      expect(wrapperIn(card!.item)!.textContent).toBe("Card 0");
+    });
   });
 });
