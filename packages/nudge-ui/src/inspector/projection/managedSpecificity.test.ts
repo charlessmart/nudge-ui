@@ -178,6 +178,25 @@ describe("managed rule specificity", () => {
     });
   });
 
+  it("raises earlier edits again when the next edit is written", () => {
+    siteCss(".landing.open a.button { color: red; }");
+    const color = { selector: TARGET, declarations: { color: "blue" } };
+    applyRules([color]);
+    const page = document.querySelector<HTMLStyleElement>('[data-test="site"]')!.sheet!;
+    page.insertRule(".landing a.button { color: green; }");
+    applyRules([color, { selector: TARGET, declarations: { width: "1px" } }]);
+    expect(getManagedSheetText()).toContain(`${TARGET}${BOOST} { color: blue; }`);
+
+    document.querySelector(".landing")!.classList.add("open");
+    applyRules([color, { selector: TARGET, declarations: { width: "2px" } }]);
+    expect(getManagedSheetText()).toContain(`${TARGET}${BOOST}${BOOST} { color: blue; }`);
+
+    document.body.innerHTML = '<div id="late"><a data-cid="Button" data-src="src/App.tsx:1:1"></a></div>';
+    page.insertRule("#late a { color: green; }");
+    applyRules([color, { selector: TARGET, declarations: { width: "3px" } }]);
+    expect(getManagedSheetText()).toContain(`${TARGET}:not(#nudge-ui-boost) { color: blue; }`);
+  });
+
   it("wins over an important author rule for the same property", () => {
     siteCss(".landing a.button { color: red !important; }");
     applyRules([{ selector: TARGET, declarations: { color: "blue" } }]);
