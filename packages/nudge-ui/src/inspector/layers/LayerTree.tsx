@@ -21,7 +21,9 @@ function useTreeRevision(doc: Document | null): void {
         setRevision((revision) => revision + 1);
       });
     });
-    observer.observe(body, { childList: true, subtree: true });
+    // Elements join the tree when they get an identity, also when that happens long after they appeared.
+    observer.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-cid"] });
+    tagRuntimeChildren(body);
     return () => {
       observer.disconnect();
       if (scheduled) view.cancelAnimationFrame(scheduled);

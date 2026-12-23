@@ -14,7 +14,7 @@ import { StaleChangeIndicator } from "../canvas/StaleChangeIndicator.tsx";
 import { IconButton } from "../ui/IconButton.tsx";
 import { portalContainer } from "../ui/portalContainer.ts";
 import { Tooltip } from "../ui/Tooltip.tsx";
-import { presentChange, type ChangePresentation } from "../changes/presentation.ts";
+import { elementLabel, presentChange, type ChangePresentation } from "../changes/presentation.ts";
 import {
   getStructuralChanges,
   getStructuralChangeDiagnostics,
@@ -36,6 +36,7 @@ import {
   subscribeTextProjectionDiagnostics,
 } from "../projection/textProjection.ts";
 import { countPromptChanges } from "../prompt/generatePrompt.ts";
+import type { RenderedInstanceRef } from "../changes/editModel.ts";
 import { isWrapperRef, WRAPPER_LABEL } from "../changes/wrapperIdentity.ts";
 
 interface Group {
@@ -63,10 +64,14 @@ function groupChanges(changes: ChangeRecord[]): Group[] {
   return Array.from(map.values());
 }
 
+function refLabel({ sourceSite, locator }: RenderedInstanceRef): string {
+  return elementLabel(sourceSite.cid, locator);
+}
+
 function structuralParentLabel(change: Extract<StructuralChange, { kind: "move" }>, side: "source" | "destination"): string {
   const parent = side === "source" ? change.source.parent : change.destination.parent;
   const tag = side === "source" ? change.presentation.sourceParentTag : change.presentation.destinationParentTag;
-  return isWrapperRef(parent) ? WRAPPER_LABEL : `${parent.sourceSite.cid} (${tag})`;
+  return isWrapperRef(parent) ? WRAPPER_LABEL : `${refLabel(parent)} (${tag})`;
 }
 
 function structuralParentIdentityKey(ref: Extract<StructuralChange, { kind: "move" }>["source"]["parent"]): string {
@@ -93,7 +98,7 @@ function structuralRowText(change: StructuralChange): StructuralRowText {
   if (change.kind === "wrap") {
     const count = change.targets.length;
     return {
-      cid: change.parent.sourceSite.cid,
+      cid: refLabel(change.parent),
       target: WRAPPER_LABEL,
       action: "Added",
       operation: "Wrap in DOM",
@@ -102,7 +107,7 @@ function structuralRowText(change: StructuralChange): StructuralRowText {
     };
   }
   if (change.kind === "unwrap") {
-    const cid = change.target.sourceSite.cid;
+    const cid = refLabel(change.target);
     const count = change.children.length;
     return {
       cid,
@@ -114,10 +119,10 @@ function structuralRowText(change: StructuralChange): StructuralRowText {
     };
   }
   if (change.kind === "delete") {
-    const cid = change.target.sourceSite.cid;
+    const cid = refLabel(change.target);
     return { cid, target: cid, action: "Deleted", operation: "Delete from DOM", before: "Visible", after: "Removed" };
   }
-  const cid = change.target.sourceSite.cid;
+  const cid = refLabel(change.target);
   const sameParent = structuralParentIdentityKey(change.source.parent) === structuralParentIdentityKey(change.destination.parent);
   return {
     cid,
@@ -150,7 +155,7 @@ function structuralDiagnosticText(diagnostic: StructuralChangeDiagnostic): strin
 
 function changeTargetLabel(change: ChangeRecord, presentation: ChangePresentation): string {
   if (isComponentChange(change)) return change.target.componentName;
-  if (isTextContentChange(change)) return change.target.sourceSite.cid;
+  if (isTextContentChange(change)) return elementLabel(change.target.sourceSite.cid, change.target);
   if (isTokenChange(change)) return change.tokenName;
   return presentation.groupLabel;
 }

@@ -18,6 +18,7 @@ import {
   normalizeRuntimeTag,
   normalizeRuntimeText,
 } from "../runtime/staticHtmlRuntimeIdentity.ts";
+import { packagePartOf } from "../runtime/packagePart.ts";
 import { getSourceCoordinatePolicy, type SourceCoordinatePolicy } from "../runtime/runtimeConfig.ts";
 import { DEFAULT_CUSTOM_INSTRUCTIONS } from "./promptSettings.ts";
 import { stylingDialect } from "../../css/dialects/index.ts";
@@ -100,6 +101,14 @@ function nounFor(tag: string | undefined): string {
   if (!normalized) return "element";
   if (/^h[1-6]$/.test(normalized)) return `${normalized} heading`;
   return ELEMENT_NOUNS.get(normalized) ?? `${normalized} element`;
+}
+
+/** What is at an element's position in the code can be the tag of a package's component, so the noun has to say that. */
+function nounAt(cid: string, tag: string | undefined): string {
+  const fromPackage = packagePartOf(cid);
+  if (!fromPackage) return nounFor(tag);
+  const component = `${fromPackage.component} component`;
+  return fromPackage.part ? `${nounFor(tag)} inside the ${component}` : component;
 }
 
 /** Rendered copy is quoted and escaped so it stays on one line and cannot pass for prompt structure. */
@@ -408,7 +417,7 @@ function refFacts(ref: RenderedInstanceRef): TargetFacts {
 
 function refDescription(ref: RenderedInstanceRef, names: WrapNames = new Map()): string {
   return wrapperName(ref, names)
-    ?? `the ${[nounFor(ref.locator.tagName), ...targetDetails(refFacts(ref), ref.locator.occurrence)].join(" ")}`;
+    ?? `the ${[nounAt(ref.sourceSite.cid, ref.locator.tagName), ...targetDetails(refFacts(ref), ref.locator.occurrence)].join(" ")}`;
 }
 
 function containerDescription(ref: RenderedInstanceRef, childrenOf?: InvocationRef, names: WrapNames = new Map()): string {
@@ -633,13 +642,13 @@ export function generatePrompt(
   }
 
   const groups = new Map<string, PromptGroup>();
-  function groupFor(key: string, tag?: string): PromptGroup {
+  function groupFor(key: string, tag?: string, cid = ""): PromptGroup {
     let group = groups.get(key);
     if (!group) {
       group = { noun: "element", scope: "default", facts: {}, intro: [], lines: [] };
       groups.set(key, group);
     }
-    if (tag) group.noun = nounFor(tag);
+    if (tag || packagePartOf(cid)) group.noun = nounAt(cid, tag);
     return group;
   }
   function scopeGroup(group: PromptGroup, scope: GroupScope): void {
@@ -714,7 +723,7 @@ export function generatePrompt(
     const linked = !element.instanceOverride && !runtimeCreated && first.scope !== "rendered-instance"
       && (element.changes.some((change) => (change.sourceInstanceCount ?? 1) > 1)
         || first.scope === "source-site" && first.sourceInstanceCount === undefined);
-    const group = groupFor(key, tag);
+    const group = groupFor(key, tag, element.cid);
     if (linked) scopeGroup(group, "all");
     else if (element.instanceOverride) scopeGroup(group, "one");
     if (!runtimeCreated) addFacts(group.facts, { source: formatSourceLocation(coordinatePolicy, element) });
@@ -731,7 +740,7 @@ export function generatePrompt(
     const key = elementPromptKey(target.sourceSite.cid, target.sourceSite.src, scope, {
       kind: "evidence", occurrence: target.occurrence, props: target.props, text: target.beforeText, ariaLabel: target.ariaLabel,
     });
-    const group = groupFor(key, target.tagName);
+    const group = groupFor(key, target.tagName, target.sourceSite.cid);
     const sourceLocation = runtimeCreated ? null : formatSourceLocation(coordinatePolicy, {
       cid: target.sourceSite.cid, ...change.source,
     });
@@ -758,7 +767,7 @@ export function generatePrompt(
       groupFor(wrapGroupKey(wrapId)).lines.push(...withPage([structuralChangeLine(change, wrapNames)], change, shownPage));
       continue;
     }
-    const group = groupFor(refPromptKey(ref), change.kind === "unwrap" ? change.targetTag : ref.locator.tagName);
+    const group = groupFor(refPromptKey(ref), change.kind === "unwrap" ? change.targetTag : ref.locator.tagName, ref.sourceSite.cid);
     addFacts(group.facts, refFacts(ref));
     group.ordinal ??= ref.locator.occurrence;
     group.lines.push(...withPage([structuralChangeLine(change, wrapNames)], change, shownPage));
@@ -771,7 +780,7 @@ export function generatePrompt(
       groupFor(wrapGroupKey(commentWrapId)).lines.push(`- My note on it (page: ${comment.route}): ${quoted(comment.note)}`);
       continue;
     }
-    const group = groupFor(refPromptKey(ref), comment.tag);
+    const group = groupFor(refPromptKey(ref), comment.tag, ref.sourceSite.cid);
     let source: string | null = null;
     if (isAuthoredSource(ref.sourceSite.src)) {
       const parsed = /^(.*):(\d+):(\d+)$/.exec(ref.sourceSite.src);

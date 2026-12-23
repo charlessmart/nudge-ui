@@ -10,6 +10,7 @@ import {
 } from "./types.ts";
 import { formatInspectorLabel } from "../ui/labels.ts";
 import type { EditScope } from "../editScope.ts";
+import { RUNTIME_ELEMENT_CID_PREFIX } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import { isPageTargetCid } from "../selection/pageTarget.ts";
 import { WRAPPER_CID, WRAPPER_LABEL } from "./wrapperIdentity.ts";
 
@@ -23,6 +24,15 @@ export interface ChangePresentation {
   after: string;
   scope?: EditScope;
   evidence?: string;
+}
+
+/** The code's name for an element, or for one whose code is unknown the name that Layers gives it. */
+export function elementLabel(cid: string, evidence?: { readonly tagName?: string; readonly domPath?: string | null }): string {
+  if (isPageTargetCid(cid)) return "Page";
+  if (cid === WRAPPER_CID) return WRAPPER_LABEL;
+  if (!cid.startsWith(RUNTIME_ELEMENT_CID_PREFIX)) return cid;
+  const own = evidence?.domPath?.split(" > ").at(-1)?.replace(/\[[^\]]*\]/, "").split(".").slice(0, 3).join(".");
+  return own || evidence?.tagName || "Element";
 }
 
 export function presentChange(change: ChangeRecord): ChangePresentation {
@@ -72,7 +82,7 @@ export function presentChange(change: ChangeRecord): ChangePresentation {
         change.target.props ?? "",
         change.target.ariaLabel ?? "",
       ].join("\u0000"),
-      groupLabel: `${change.source.component || change.target.sourceSite.cid} · Rendered text`,
+      groupLabel: `${elementLabel(change.source.component || change.target.sourceSite.cid, change.target)} · Rendered text`,
       file: change.source.file,
       property: "text-content",
       propertyLabel: "Rendered text",
@@ -92,7 +102,7 @@ export function presentChange(change: ChangeRecord): ChangePresentation {
       change.selector,
       change.scope ?? "source-site",
     ].join("\u0000"),
-    groupLabel: isPageTargetCid(change.cid) ? "Page" : change.cid === WRAPPER_CID ? WRAPPER_LABEL : change.cid,
+    groupLabel: elementLabel(change.cid, change.runtimeEvidence),
     file: change.file,
     property: change.property,
     propertyLabel: formatInspectorLabel(change.property),

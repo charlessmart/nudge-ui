@@ -12,7 +12,9 @@ import { configureSystemFontSource, type SystemFontSource } from "./runtime/syst
 import { configureTabCaptureSource, type TabCaptureSource } from "./sketch/tabCapture.ts";
 import { preferAdoptedStylesheets } from "./runtime/ownedStylesheets.ts";
 import { enableInspectionPerformanceDiagnostics } from "./inspection/performanceDiagnostics.ts";
+import { installSourceMarks } from "./runtime/sourceMarks.ts";
 import { installLazyRuntimeIdentity } from "./runtime/staticHtmlRuntimeIdentity.ts";
+import { describeSelectionAgain } from "./selection/selectionStore.ts";
 import { stylesheetText } from "./tokens/resolution/crossOriginStylesheets.ts";
 import { createTokenInventory } from "../css/token-inventory/inventory.ts";
 import type { InventoryDiagnostic, StylesheetArtifact } from "../css/token-inventory/types.ts";
@@ -188,20 +190,29 @@ function createMount(): HTMLElement {
   return mount;
 }
 
+function installIdentity(): () => void {
+  const stopIdentity = installLazyRuntimeIdentity(document);
+  const marks = installSourceMarks(document, { onMarked: describeSelectionAgain });
+  return () => {
+    marks.dispose();
+    stopIdentity();
+  };
+}
+
 function mountPageInspector(): () => void {
   let mount: HTMLElement | null = null;
-  let removeIdentityListeners: (() => void) | null = null;
+  let stopIdentity: (() => void) | null = null;
   const enable = (): void => {
     setNudgeUiHostDevFlag(true);
-    removeIdentityListeners = installLazyRuntimeIdentity(document);
+    stopIdentity = installIdentity();
     mount = createMount();
     bootstrapNudgeUi(mount);
     setInspectorOpen(true);
   };
   const disable = (target: HTMLElement): void => {
     unmountInspector();
-    removeIdentityListeners?.();
-    removeIdentityListeners = null;
+    stopIdentity?.();
+    stopIdentity = null;
     releaseLease();
     setInspectorOpen(false);
     setNudgeUiHostDevFlag(false);

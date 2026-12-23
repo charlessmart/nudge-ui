@@ -1155,6 +1155,17 @@ describe("generatePrompt", () => {
       for (const dropped of ["cta", "Start now", "variant"]) expect(out).not.toContain(dropped);
     });
 
+    it("says when the tag at an element's position is a package's component", () => {
+      const inTextArea = (cid: string, tagName: string) => generatePrompt([rec({
+        cid, file: "src/PromptBox.tsx", line: 13, column: 8, property: "color", rawValue: "red",
+        sourceEvidence: { ...evidence, tagName, elementId: null, text: null, ariaLabel: null, props: null },
+      })]);
+
+      expect(inTextArea("<TextArea> › textarea", "textarea"))
+        .toContain("The text area inside the TextArea component in src/PromptBox.tsx:13:8 located at main > button.cta:\n");
+      expect(inTextArea("<TextArea>", "div")).toContain("The TextArea component in src/PromptBox.tsx:13:8 located at main > button.cta:\n");
+    });
+
     it("uses the element ID and text for runtime-created elements, then labels, props, and DOM paths", () => {
       expect(generatePrompt([runtimeRec(evidence)])).toContain('The button with the id "cta" that says "Get started":\n');
       expect(generatePrompt([runtimeRec({ ...evidence, elementId: null })]))

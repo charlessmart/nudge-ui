@@ -238,6 +238,13 @@ export function refreshSelectedElement(el: SelectedElement): void {
   publishSelection(refreshed, primary);
 }
 
+/** For elements that have just got the names that the panel shows. */
+export function describeSelectionAgain(renamed: ReadonlySet<Element>): void {
+  const selected = getSelectedElements();
+  if (!selected.some(({ domElement }) => renamed.has(domElement))) return;
+  setSelectedElements(selected.flatMap(({ domElement }) => resolveSelectionFromElement(domElement) ?? []));
+}
+
 function applyStep(newIndex: number): void {
   if (newIndex < 0 || newIndex >= chain.length) return;
   if (newIndex === index) return;

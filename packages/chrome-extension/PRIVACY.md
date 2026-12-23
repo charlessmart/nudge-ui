@@ -1,6 +1,6 @@
 # Nudge UI Chrome extension: privacy policy
 
-Last updated: 2026-10-28
+Last updated: 2026-12-24
 
 Nudge UI is a visual inspector for editing a web page's CSS. It runs on a tab
 only when you click its toolbar button or press its keyboard shortcut.
@@ -11,6 +11,10 @@ When you activate Nudge UI on a tab, it reads that page's DOM, computed styles,
 stylesheets, and images in your browser so it can show and preview edits. This
 happens locally. The extension requests no host permissions and does not touch
 tabs you have not activated it on.
+
+On a React app that runs in development, it also reads that app's scripts and
+source maps from your development server. They tell it which line of your code
+an element comes from.
 
 When you press **Screenshot** in the sketch bar, Nudge UI takes a picture of the
 visible tab and copies it to your clipboard. The picture is not kept.
