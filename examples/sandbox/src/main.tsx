@@ -35,6 +35,9 @@ const DevPlaygroundPage = import.meta.env.DEV
 const DevSettingsPage = import.meta.env.DEV
   ? lazy(() => import("./ds/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })))
   : null;
+const DevThreadsPage = import.meta.env.DEV
+  ? lazy(() => import("./threads/ThreadsPage").then(({ ThreadsPage }) => ({ default: ThreadsPage })))
+  : null;
 const DevRawCssComponentsPage = import.meta.env.DEV
   ? lazy(() => import("./ExamplesRawCssComponentsPage").then(({ ExamplesRawCssComponentsPage }) => ({ default: ExamplesRawCssComponentsPage })))
   : null;
@@ -54,6 +57,13 @@ function Route() {
     return DevSettingsPage ? (
       <Suspense fallback={<main className="settings-page">Loading settings…</main>}>
         <DevSettingsPage />
+      </Suspense>
+    ) : <App />;
+  }
+  if (import.meta.env.DEV && window.location.pathname.startsWith("/threads/")) {
+    return DevThreadsPage ? (
+      <Suspense fallback={<main className="conformance-page">Loading threads…</main>}>
+        <DevThreadsPage />
       </Suspense>
     ) : <App />;
   }
