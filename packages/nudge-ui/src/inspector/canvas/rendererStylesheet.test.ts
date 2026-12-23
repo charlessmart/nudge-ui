@@ -340,6 +340,78 @@ describe("handleReplaceStyles", () => {
     expect(document.querySelector('[data-projection-instance="override-1"]')?.textContent).toBe("Two");
   });
 
+  describe("when a save moved code", () => {
+    const buttons = (...items: [line: number, text: string][]) => items
+      .map(([line, text]) => `<button data-cid="Item" data-src="src/App.tsx:${line}:3">${text}</button>`).join("");
+    const edited = () => Array.from(document.querySelectorAll("button"))
+      .filter((button) => getComputedStyle(button).color === "rgb(0, 0, 255)").map((button) => button.textContent);
+    const moves: [string, string][] = [["src/App.tsx:5:3", "src/App.tsx:6:3"], ["src/App.tsx:6:3", "src/App.tsx:7:3"]];
+    const editLines = (revision: number, lines: number[], sourceMoves?: [string, string][]) => handleReplaceStyles(makeMsg({
+      css: lines.map((line) => `[data-cid="Item"][data-src="src/App.tsx:${line}:3"] { color: blue; }`).join(""),
+      revision,
+      ...(sourceMoves ? { sourceMoves } : {}),
+    }), TEST_PROJECT, TEST_WORKSPACE, TEST_CARD_ID);
+    /** What React does for a new first item of the same type: it reuses the elements and leaves their unchanged positions alone. */
+    const addItemAbove = async () => {
+      const [first, second] = document.querySelectorAll("button");
+      first!.textContent = "New";
+      second!.textContent = "One";
+      document.body.insertAdjacentHTML("beforeend", buttons([7, "Two"]));
+      await Promise.resolve();
+    };
+
+    beforeEach(() => {
+      document.body.innerHTML = buttons([5, "One"], [6, "Two"]);
+      editLines(1, [6]);
+    });
+
+    it("keeps the edit on its element before, during and after the page's update", async () => {
+      expect(editLines(2, [7], moves)).toBe(true);
+      expect(edited()).toEqual(["Two"]);
+      expect(getLastAppliedRevision()).toBe(1);
+
+      await addItemAbove();
+      expect(edited()).toEqual(["Two"]);
+      expect(getLastAppliedRevision()).toBe(2);
+    });
+
+    it("shows an edit made in the meantime with the update", async () => {
+      editLines(2, [7], moves);
+      editLines(3, [6, 7]);
+      expect(edited()).toEqual(["Two"]);
+      await addItemAbove();
+      expect(edited()).toEqual(["One", "Two"]);
+    });
+
+    it.each([
+      ["the page already shows the new code", [[6, "One"], [7, "Two"]], moves, 7],
+      ["nothing on the page moved", [[20, "One"], [21, "Two"]], moves, 21],
+      ["two elements traded places", [[5, "One"], [6, "Two"]], [["src/App.tsx:5:3", "src/App.tsx:6:3"], ["src/App.tsx:6:3", "src/App.tsx:5:3"]], 6],
+    ] as [string, [number, string][], [string, string][], number][])("applies at once when %s", (_name, page, sourceMoves, line) => {
+      document.body.innerHTML = buttons(...page);
+      editLines(2, [line], sourceMoves);
+      expect(getLastAppliedRevision()).toBe(2);
+      expect(edited()).toEqual(["Two"]);
+    });
+
+    it("stops waiting when no update comes", () => {
+      vi.useFakeTimers();
+      try {
+        editLines(2, [5], moves);
+        expect(edited()).toEqual(["Two"]);
+        vi.advanceTimersByTime(5_000);
+        expect(edited()).toEqual(["One"]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("rejects moves that are not pairs of positions", () => {
+      const result = validateReplaceStyles({ ...makeMsg(), sourceMoves: [["src/App.tsx:5:3"]] }, TEST_PROJECT, TEST_WORKSPACE, TEST_CARD_ID);
+      expect(result).toEqual({ valid: false, reason: "source moves are invalid" });
+    });
+  });
+
   it("resolves each structural delete in this renderer without broadening a repeated source site", () => {
     document.body.innerHTML = `
       <button data-cid="Item" data-src="src/App.tsx:5:3">One</button>

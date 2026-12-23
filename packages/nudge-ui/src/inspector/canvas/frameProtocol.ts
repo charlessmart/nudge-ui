@@ -10,7 +10,7 @@ import type { RendererCursor } from "../ui/customCursors.ts";
 import type { DebugViewState } from "./debugView.ts";
 
 // Bumped on every message-shape change; the controller and renderer must agree exactly.
-export const PROTOCOL_VERSION = 26;
+export const PROTOCOL_VERSION = 27;
 
 export interface FrameMessage {
   type: string;
@@ -71,6 +71,8 @@ export interface ReplaceStylesMessage extends FrameMessage {
   textContentChanges: import("../changes/types.ts").TextContentChangeRecord[];
   componentOverrides: ComponentOverride[];
   runtimeIdentities?: import("../runtime/runtimeIdentityClaims.ts").RuntimeIdentityClaim[];
+  /** Source positions that moved since the last projection, as old and new pairs. */
+  sourceMoves?: [string, string][];
 }
 
 export interface ProjectionAppliedMessage extends RendererMessage {

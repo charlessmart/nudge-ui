@@ -36,6 +36,7 @@ import {
   type DraftProjectionPlan,
 } from "../projection/draftProjection.ts";
 import { writeManagedStylesheet } from "../projection/managedStylesheet.ts";
+import { afterCodeUpdate } from "./codeUpdate.ts";
 import { applyRuntimeIdentityClaims, isRuntimeIdentityClaim } from "../runtime/runtimeIdentityClaims.ts";
 
 const rendererDocumentProjectionAdapter: DocumentProjectionAdapter<SerializedManagedStyles> = {
@@ -83,6 +84,13 @@ let stopStructuralDiagnostics: (() => void) | null = null;
 let stopRenderedInstanceDiagnostics: (() => void) | null = null;
 let stopTextProjectionDiagnostics: (() => void) | null = null;
 let activeDiagnosticsOwner: object | null = null;
+/** The newest projection for code this page does not show yet. Until it does, the previous one fits the page. */
+let waiting: { msg: ReplaceStylesMessage; stop(): void } | null = null;
+
+function stopWaiting(): void {
+  waiting?.stop();
+  waiting = null;
+}
 
 function stopProjectionDiagnostics(): void {
   stopStructuralDiagnostics?.();
@@ -173,6 +181,7 @@ export function startRendererProjectionDiagnostics(): () => void {
     if (activeDiagnosticsOwner !== owner) return;
     activeDiagnosticsOwner = null;
     stopProjectionDiagnostics();
+    stopWaiting();
     lastAppliedRevision = -1;
     lastStructuralReportRevision = null;
     lastRenderedInstanceReportRevision = null;
@@ -187,6 +196,7 @@ export function getLastAppliedRevision(): number {
 export function resetRendererRevision(): void {
   activeDiagnosticsOwner = null;
   stopProjectionDiagnostics();
+  stopWaiting();
   lastAppliedRevision = -1;
   lastStructuralReportRevision = null;
   lastRenderedInstanceReportRevision = null;
@@ -266,7 +276,15 @@ export function validateReplaceStyles(
     return { valid: false, reason: "component overrides are invalid" };
   }
 
+  if (m.sourceMoves !== undefined && (!Array.isArray(m.sourceMoves) || !m.sourceMoves.every(isSourceMove))) {
+    return { valid: false, reason: "source moves are invalid" };
+  }
+
   return { valid: true, msg: m as unknown as ReplaceStylesMessage };
+}
+
+function isSourceMove(value: unknown): value is [string, string] {
+  return Array.isArray(value) && value.length === 2 && value.every((position) => typeof position === "string");
 }
 
 export function handleReplaceStyles(
@@ -279,8 +297,22 @@ export function handleReplaceStyles(
   const validation = validateReplaceStyles(msg, projectId, workspaceId, cardId);
   if (!validation.valid) return false;
 
-  if (msg.revision <= lastAppliedRevision) return false;
+  if (msg.revision <= (waiting?.msg.revision ?? lastAppliedRevision)) return false;
+  if (waiting) {
+    waiting.msg = msg;
+    return true;
+  }
+  const stop = msg.sourceMoves ? afterCodeUpdate(document, new Map(msg.sourceMoves), () => {
+    const latest = waiting?.msg ?? msg;
+    waiting = null;
+    applyMessage(latest);
+  }) : null;
+  if (stop) waiting = { msg, stop };
+  else applyMessage(msg);
+  return true;
+}
 
+function applyMessage(msg: ReplaceStylesMessage): void {
   applyRendererProjection(projectionFromReplaceStylesMessage(msg));
   lastStructuralReportRevision = msg.revision;
   lastRenderedInstanceReportRevision = msg.revision;
@@ -291,5 +323,4 @@ export function handleReplaceStyles(
 
   lastAppliedRevision = msg.revision;
   sendProjectionApplied(msg.revision);
-  return true;
 }

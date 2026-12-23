@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { activateIframeWorkspace, addCanvasIteration, hydrateCanvasStore } from "../canvas/canvasStore.ts";
-import { computeProjectionForCard, resetProjectionRevision, registerCardFrame, unregisterCardFrame, sendProjectionToCard, projectDraftToDocument, projectToAllReadyCards, recordCanvasProjectionApplied, getCanonicalFrameProjection } from "../canvas/projection.ts";
+import { computeProjectionForCard, resetProjectionRevision, registerCardFrame, unregisterCardFrame, sendProjectionToCard, projectDraftToDocument, projectSourceMoves, projectToAllReadyCards, recordCanvasProjectionApplied, getCanonicalFrameProjection } from "../canvas/projection.ts";
 import type { TextContentChangeRecord } from "../changes/types.ts";
 import { getTextContentChangeDiagnostics, recordCanvasTextProjectionReports, resetTextProjectionState } from "../projection/textProjection.ts";
-import { loadDrafts, activateDraftForCard, appendChanges, getDraftForCard, resetDrafts } from "./store.ts";
+import { loadDrafts, activateDraftForCard, appendChanges, getDraftForCard, relocateDrafts, resetDrafts, subscribeActiveDraftChanges } from "./store.ts";
 
 const artifactId = "550e8400-e29b-41d4-a716-446655440000";
 function text(id: string): TextContentChangeRecord {
@@ -113,5 +113,29 @@ it("rejects old reports when a frame registers a replacement document with uncha
     unregisterCardFrame(live.id);
     iframe.remove();
     vi.restoreAllMocks();
+  }
+});
+
+it("sends moved positions to live frames with the moved edits, and never to an iteration", () => {
+  const { live, iteration } = frames();
+  const sent = [live, iteration].map(({ id }) => {
+    const iframe = document.createElement("iframe");
+    document.body.appendChild(iframe);
+    registerCardFrame(id, iframe);
+    return { id, messages: vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => undefined).mock.calls };
+  });
+  const stop = subscribeActiveDraftChanges(projectToAllReadyCards);
+  try {
+    const moves = new Map([["src/Heading.tsx:1:1", "src/Heading.tsx:3:1"]]);
+    projectSourceMoves(moves, () => relocateDrafts(moves));
+    const [toLive, toIteration] = sent.map(({ messages }) => messages.at(-1)![0]);
+    expect(toLive).toMatchObject({ sourceMoves: [...moves], textContentChanges: [{ target: { sourceSite: { src: "src/Heading.tsx:3:1" } } }] });
+    expect(toIteration).not.toHaveProperty("sourceMoves");
+
+    projectToAllReadyCards();
+    expect(sent[0]!.messages.at(-1)![0]).not.toHaveProperty("sourceMoves");
+  } finally {
+    stop();
+    for (const { id } of sent) unregisterCardFrame(id);
   }
 });

@@ -5,12 +5,29 @@ import { duplicateFrame, showCanvas, waitForCanvasTransition, waitForFrameReady 
 import { expandSpacing, setInput, waitForEditors } from "./inspector.ts";
 
 const SOURCE = fileURLToPath(new URL("../src/threads/PromptBox.tsx", import.meta.url));
+const PAGE_SOURCE = fileURLToPath(new URL("../src/threads/ThreadsPage.tsx", import.meta.url));
 
 const promptBox = (frame: FrameLocator) => frame.locator('[data-test="thread-prompt"]');
 
 async function expectEdited(frame: FrameLocator, heading: string): Promise<void> {
   await expect(frame.locator("h1")).toHaveText(heading);
   await expect(promptBox(frame)).toHaveCSS("padding-top", "37px");
+}
+
+/** Collects on every painted frame what the edited elements say, because an edit that slips during a save is back before an assertion could look. */
+async function watchEdit(frame: FrameLocator): Promise<() => Promise<readonly string[]>> {
+  const body = frame.locator("body");
+  await body.evaluate((element) => {
+    const seen = new Set<string>();
+    const read = (): void => {
+      const edited = [...element.querySelectorAll("form, p")].filter((candidate) => getComputedStyle(candidate).paddingTop === "37px");
+      seen.add(edited.map((candidate) => candidate.textContent).join(" | "));
+      element.dataset.editSeen = JSON.stringify([...seen]);
+      requestAnimationFrame(read);
+    };
+    read();
+  });
+  return async () => JSON.parse(await body.getAttribute("data-edit-seen") ?? "[]") as readonly string[];
 }
 
 test("an edit to a shared component stays on screen across pages, frames, page loads and code changes", async ({ page }) => {
@@ -55,6 +72,7 @@ test("an edit to a shared component stays on screen across pages, frames, page l
   await test.step("a line added above the element in its file", async () => {
     const source = readFileSync(SOURCE, "utf8");
     const before = await promptBox(first).getAttribute("data-src");
+    const editsSeen = await Promise.all([first, second].map(watchEdit));
     try {
       writeFileSync(SOURCE, `// A line above the component.\n${source}`);
       for (const [frame, heading] of [[first, "First thread"], [second, "Second thread"]] as const) {
@@ -66,5 +84,33 @@ test("an edit to a shared component stays on screen across pages, frames, page l
     }
     await expect(promptBox(first)).toHaveAttribute("data-src", before!);
     await expectEdited(first, "First thread");
+    for (const read of editsSeen) expect(await read()).toEqual(["Ask for changes"]);
   });
+});
+
+test("an edit stays on its element while another of the same type is added above it and removed again", async ({ page }) => {
+  await page.goto("/threads/two");
+  const card = page.locator(".canvas-card").first();
+  await waitForFrameReady(card);
+  const frame = card.locator("iframe").contentFrame();
+  const message = frame.getByText("An earlier message");
+  const added = frame.getByText("The first message");
+  await message.click();
+  await waitForEditors(page);
+  await expandSpacing(page);
+  await setInput(page, "padding-top", "37px");
+  await expect(message).toHaveCSS("padding-top", "37px");
+
+  const editSeen = await watchEdit(frame);
+  const source = readFileSync(PAGE_SOURCE, "utf8");
+  try {
+    writeFileSync(PAGE_SOURCE, source.replace("<p>An earlier message</p>", "<p>The first message</p>\n        <p>An earlier message</p>"));
+    await expect(added).toBeVisible();
+    await expect(message).toHaveCSS("padding-top", "37px");
+  } finally {
+    writeFileSync(PAGE_SOURCE, source);
+  }
+  await expect(added).toHaveCount(0);
+  await expect(message).toHaveCSS("padding-top", "37px");
+  expect(await editSeen()).toEqual(["An earlier message"]);
 });

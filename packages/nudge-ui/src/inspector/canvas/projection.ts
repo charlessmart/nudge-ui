@@ -1,6 +1,7 @@
 import type { CanvasFrame } from "./canvasFrame.ts";
 import { draftIdForCard, getDraftChanges, getActiveDraftChanges } from "../drafts/store.ts";
-import type { DraftContents } from "../drafts/model.ts";
+import { targetFromKey, type DraftContents } from "../drafts/model.ts";
+import type { SourceMoves } from "../drafts/relocate.ts";
 import type { CanvasCard } from "./canvasStore.ts";
 import { getCanvasCards } from "./canvasStore.ts";
 import type { ReplaceStylesMessage } from "./frameProtocol.ts";
@@ -29,6 +30,8 @@ export interface FrameProjection extends DraftProjectionPlan<CompiledManagedStyl
   readonly revision: number;
   readonly css: string;
 }
+
+let sourceMoves: SourceMoves | null = null;
 
 const draftPlans = new Map<string, { peek: boolean; sharedRevision: number; plan: FrameProjection }>();
 
@@ -153,7 +156,9 @@ export function sendProjectionToCard(
   }
   if (state) state.canonicalProjection = plan;
   const { css, revision: rev, instanceOverrides, structuralChanges, textContentChanges, componentOverrides, runtimeIdentities } = plan;
-  sendProjectionMessage(card.id, iframe, rev, css, instanceOverrides, structuralChanges, textContentChanges, componentOverrides, runtimeIdentities, true);
+  // An iteration is a saved copy of a page, so its elements keep the positions they were captured with.
+  const moves = targetFromKey(plan.draftId)?.kind === "html" ? null : sourceMoves;
+  sendProjectionMessage(card.id, iframe, rev, css, instanceOverrides, structuralChanges, textContentChanges, componentOverrides, runtimeIdentities, true, moves);
   return rev;
 }
 
@@ -168,6 +173,7 @@ function sendProjectionMessage(
   componentOverrides: readonly ReplaceStylesMessage["componentOverrides"][number][],
   runtimeIdentities: DraftProjectionPlan<CompiledManagedStyles>["runtimeIdentities"],
   canonical = false,
+  moves: SourceMoves | null = null,
 ): void {
   if (!iframe.contentWindow) return;
   markProjectionSent(cardId, iframe, rev, css, canonical);
@@ -180,6 +186,7 @@ function sendProjectionMessage(
     textContentChanges: [...textContentChanges],
     componentOverrides: [...componentOverrides],
     ...(runtimeIdentities ? { runtimeIdentities: [...runtimeIdentities] } : {}),
+    ...(moves ? { sourceMoves: [...moves] } : {}),
   });
 }
 
@@ -424,6 +431,12 @@ function notifyFrameRegistryListeners(): void {
   for (const listener of frameRegistryListeners) {
     try { listener(); } catch { }
   }
+}
+
+/** `relocate` moves the drafts. The projections it causes carry the moves, so a frame can hold them until it shows the new code. */
+export function projectSourceMoves(moves: SourceMoves, relocate: () => void): void {
+  sourceMoves = moves;
+  try { relocate(); } finally { sourceMoves = null; }
 }
 
 export function projectToAllReadyCards(): void {

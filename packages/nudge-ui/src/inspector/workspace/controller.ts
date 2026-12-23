@@ -21,6 +21,7 @@ import {
 import { applicationTarget, targetKey } from "../drafts/model.ts";
 import { iterationId, contentEditTarget } from "../canvas/frameContent.ts";
 import { setFrameLifecycle } from "../canvas/frameLifecycle.ts";
+import { projectSourceMoves } from "../canvas/projection.ts";
 import { removeHtmlArtifact } from "../iterations/client.ts";
 import { subscribeKnownArtifacts } from "../iterations/arrivals.ts";
 import {
@@ -98,7 +99,7 @@ export function startWorkspaceController() {
   const moved = (event: Event) => {
     const moves = new Map((event as CustomEvent<[string, string][]>).detail);
     relocateClipboardHandoff(moves);
-    relocateDrafts(moves);
+    projectSourceMoves(moves, () => relocateDrafts(moves));
     relocateComments(moves);
   };
   window.addEventListener("nudge-ui:moved", moved);
