@@ -172,7 +172,7 @@ function guardPage(doc: Document): PageGuard | null {
     if (records.some(changesPageCss)) {
       cssChanged = true;
       schedule();
-    } else if (records.some(addsPageElements)) {
+    } else if (records.some((record) => record.attributeName === "data-src" || addsPageElements(record))) {
       elementsAdded = true;
       schedule();
     }
@@ -182,7 +182,7 @@ function guardPage(doc: Document): PageGuard | null {
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ["href", "media", "disabled", "rel"],
+    attributeFilter: ["href", "media", "disabled", "rel", "data-src"],
   });
   const onLoad = (event: Event): void => {
     if (event.target instanceof view.Node && isPageStylesheet(event.target)) {

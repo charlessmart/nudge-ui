@@ -562,13 +562,13 @@ function validationStatus(applied: AppliedTextProjection): TextProjectionStatus 
   return "applied";
 }
 
-/** Missing/ambiguous records stay pending until the document mutates; an overridden projection is never re-applied. */
+/** Missing and ambiguous records stay pending until the document mutates. An overridden one is re-applied only once the framework has replaced its element. */
 function resolvePendingProjection(
   doc: Document,
   state: DocumentProjectionState,
   applied: AppliedTextProjection,
 ): TextProjectionStatus {
-  if (applied.status !== "missing" && applied.status !== "ambiguous") {
+  if (applied.status !== "missing" && applied.status !== "ambiguous" && applied.element?.isConnected) {
     return validationStatus(applied);
   }
   const resolved = resolveTextProjectionTarget(doc, applied.change.target, applied.change.after);

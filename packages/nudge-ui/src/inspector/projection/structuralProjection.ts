@@ -36,6 +36,8 @@ import {
   wrapperSource,
   wrapperStyleRecord,
   type WrapperDeclaration,
+  structuralRefs,
+  wrapIdOfRef,
 } from "../changes/wrapperIdentity.ts";
 import { inspectRootInvocations } from "../componentSemantics/adapterRegistry.ts";
 import { parseDataSrc } from "../selection/resolveSelection.ts";
@@ -650,9 +652,41 @@ function hasRevealedDelete(state: DocumentProjectionState): boolean {
   return false;
 }
 
-function needsReplay(state: DocumentProjectionState): boolean {
-  for (const local of state.applied.values()) {
-    if (local.kind === "unresolved") return true;
+function everyRefResolves(doc: Document, change: StructuralChange | undefined): boolean {
+  return change !== undefined && structuralRefs(change).every((ref) => resolveRenderedInstance(doc, ref).status === "resolved");
+}
+
+/** The framework rebuilt the element, so the edit has to find its replacement. */
+function isDetached(doc: Document, state: DocumentProjectionState, changeId: string, local: AppliedStructuralChange): boolean {
+  switch (local.kind) {
+    case "unresolved": return false;
+    case "move": return !local.element.isConnected;
+    case "delete": return !local.preview.element.isConnected;
+    case "wrap":
+    case "unwrap": {
+      const outer = local.kind === "wrap" ? local.wrapper : local.preview.element;
+      if (!outer.isConnected) return true;
+      // An app may also drop one of the elements for good; the rest then keep their preview.
+      return local.expectedChildren.some((child) => !child.isConnected)
+        && everyRefResolves(doc, state.snapshot.find((change) => change.id === changeId));
+    }
+  }
+}
+
+/** Every replay redoes all structural edits, so an edit whose elements are on another page must not ask for one on each mutation. */
+function mayResolve(doc: Document, state: DocumentProjectionState, changeId: string): boolean {
+  const change = state.snapshot.find((candidate) => candidate.id === changeId);
+  return change !== undefined && structuralRefs(change).every((ref) => {
+    const wrapId = wrapIdOfRef(ref);
+    if (wrapId !== null && state.applied.get(wrapId)?.kind === "unresolved") return mayResolve(doc, state, wrapId);
+    const selector = sourceSiteSelector(ref.sourceSite.cid, ref.sourceSite.src);
+    return selector === null || doc.querySelector(selector) !== null;
+  });
+}
+
+function needsReplay(doc: Document, state: DocumentProjectionState): boolean {
+  for (const [id, local] of state.applied) {
+    if (local.kind === "unresolved" ? mayResolve(doc, state, id) : isDetached(doc, state, id, local)) return true;
   }
   return hasRevealedDelete(state);
 }
@@ -672,7 +706,8 @@ function scheduleValidation(doc: Document, state: DocumentProjectionState): void
   state.validationQueued = true;
   queueMicrotask(() => {
     state.validationQueued = false;
-    if (needsReplay(state)) {
+    if (documentStates.get(doc) !== state) return;
+    if (needsReplay(doc, state)) {
       rebuildForSnapshot(doc, state, state.snapshot, false);
       state.observer?.takeRecords();
       storeReports(doc, reportsForSnapshot(state, state.snapshot));
@@ -718,6 +753,9 @@ function restoreWrap(local: AppliedWrap): void {
       : local.wrapper.parentNode === local.parent ? local.wrapper : null;
     local.parent.insertBefore(element, anchor);
   }
+  // Whatever the framework put in the wrapper since then is app content and stays on the page.
+  local.wrapper.before(...Array.from(local.wrapper.childNodes)
+    .filter((node) => !(node.nodeType === 1 && (node as Element).hasAttribute(INSPECTOR_NODE_ATTR))));
   local.wrapper.remove();
 }
 
@@ -963,8 +1001,9 @@ function applyChangeToDocument(doc: Document, state: DocumentProjectionState, ch
   state.appliedOrder.push(change.id);
 }
 
-function validationStatus(local: AppliedStructuralChange): StructuralProjectionStatus {
+function validationStatus(doc: Document, state: DocumentProjectionState, changeId: string, local: AppliedStructuralChange): StructuralProjectionStatus {
   if (local.kind === "unresolved") return local.status;
+  if (isDetached(doc, state, changeId, local)) return "missing";
   if (local.status === "overridden") return "overridden";
   if (local.kind === "delete") return local.status;
   if (local.kind === "unwrap") {
@@ -995,8 +1034,8 @@ function validationStatus(local: AppliedStructuralChange): StructuralProjectionS
 
 function validateAppliedPreview(doc: Document, state: DocumentProjectionState): void {
   let changed = false;
-  for (const local of state.applied.values()) {
-    const status = validationStatus(local);
+  for (const [id, local] of state.applied) {
+    const status = validationStatus(doc, state, id, local);
     if (status !== local.status) {
       local.status = status;
       if (status === "overridden") local.reason = "react-override";

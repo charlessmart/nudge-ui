@@ -42,6 +42,14 @@ describe("managed rule specificity", () => {
     expect(getManagedSheetText()).toBe(`${TARGET}${BOOST} { box-shadow: 0 0 0 1px red; }`);
   });
 
+  it("outranks an id rule in a stylesheet the page may not read", () => {
+    siteCss(".button { color: red; }");
+    const sheet = document.querySelector<HTMLStyleElement>('[data-test="site"]')!.sheet!;
+    Object.defineProperty(sheet, "cssRules", { configurable: true, get() { throw new DOMException("cross-origin", "SecurityError"); } });
+    applyRules([{ selector: TARGET, declarations: { color: "blue" } }]);
+    expect(getManagedSheetText()).toMatch(/:not\(#[^)]+\).*:not\(#[^)]+\)/);
+  });
+
   describe("page CSS that arrives after an edit", () => {
     function lateCss(css: string, parent: Element = document.head): HTMLStyleElement {
       const style = document.createElement("style");

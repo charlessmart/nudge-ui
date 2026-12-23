@@ -88,6 +88,13 @@ function branchTargets(doc: Document, branch: string): HTMLElement[] {
   }
 }
 
+/** A stylesheet from another origin hides its rules, so nothing can be tied; the preview has to outrank whatever is in it. */
+function hasUnreadableStylesheet(doc: Document): boolean {
+  return Array.from(doc.styleSheets).some((sheet) => {
+    try { return sheet.cssRules === null; } catch { return true; }
+  });
+}
+
 /** Raise a selector branch to tie the strongest author rule; page `!important` outranks specificity and is reported instead. */
 function boostBranch(doc: Document, branch: string, properties: readonly string[], rules: MatchedRule[]): BranchBoost {
   const targets = branchTargets(doc, branch);
@@ -114,6 +121,7 @@ function boostBranch(doc: Document, branch: string, properties: readonly string[
       if (compare(specificity, strongest) > 0) strongest = specificity;
     }
   }
+  if (hasUnreadableStylesheet(doc)) strongest = [Math.max(strongest[0], 2), strongest[1], strongest[2]];
   return { selector: branch + boostFor(specificityOf(branch), strongest), important };
 }
 

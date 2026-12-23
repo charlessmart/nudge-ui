@@ -239,16 +239,24 @@ function storeReports(doc: Document, reports: DocumentProjectionReport[]): void 
 
 function validationStatus(doc: Document, applied: AppliedProjection): DocumentProjectionStatus {
   if (applied.status === "overridden") return "overridden";
-  if (!applied.element || !applied.element.isConnected
+  if (!applied.element
     || applied.element.getAttribute(PROJECTION_ATTR) !== applied.override.id) return "overridden";
   const resolved = resolveRenderedInstance(doc, applied.override.target);
   return resolved.status === "resolved" && resolved.element === applied.element ? "applied" : "overridden";
 }
 
+/** The element is not on the page yet, or the framework rebuilt it and the edit has to find its replacement. */
+function attach(doc: Document, applied: AppliedProjection): DocumentProjectionStatus {
+  const resolved = resolveRenderedInstance(doc, applied.override.target);
+  applied.element = resolved.status === "resolved" ? resolved.element : null;
+  applied.element?.setAttribute(PROJECTION_ATTR, applied.override.id);
+  return resolved.status === "resolved" ? "applied" : resolved.status;
+}
+
 function validateAppliedProjection(doc: Document, state: DocumentProjectionState): void {
   let changed = false;
   for (const applied of state.applied.values()) {
-    const status = validationStatus(doc, applied);
+    const status = applied.element?.isConnected ? validationStatus(doc, applied) : attach(doc, applied);
     if (status !== applied.status) {
       applied.status = status;
       changed = true;
@@ -310,13 +318,9 @@ export function applyRenderedInstanceProjection(
   state.applied.clear();
   state.snapshotKey = key;
   for (const override of overrides) {
-    const resolved = resolveRenderedInstance(doc, override.target);
-    if (resolved.status === "resolved") {
-      resolved.element.setAttribute(PROJECTION_ATTR, override.id);
-      state.applied.set(override.id, { override, element: resolved.element, status: "applied" });
-    } else {
-      state.applied.set(override.id, { override, element: null, status: resolved.status });
-    }
+    const applied: AppliedProjection = { override, element: null, status: "missing" };
+    applied.status = attach(doc, applied);
+    state.applied.set(override.id, applied);
   }
   const reports = reportsForSnapshot(state, overrides);
   storeReports(doc, reports);

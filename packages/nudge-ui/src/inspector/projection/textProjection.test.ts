@@ -63,6 +63,20 @@ describe("text projection identity and diagnostics", () => {
     resetTextProjectionState();
   });
 
+  it("writes the new wording again when the framework replaces the element", async () => {
+    const element = appendCopy("Original");
+    const change = makeChange();
+    applyTextContentProjection(document, [change]);
+    element.remove();
+    await flushMutationValidation();
+    expect(getTextProjectionReports(document)).toEqual([{ changeId: "text-1", status: "missing" }]);
+
+    const rebuilt = appendCopy("Original");
+    await flushMutationValidation();
+    expect(rebuilt.textContent).toBe("Updated");
+    expect(getTextProjectionReports(document)).toEqual([{ changeId: "text-1", status: "applied" }]);
+  });
+
   it("resolves safe before/after evidence but never uses occurrence alone", () => {
     const first = appendCopy("Updated");
     const target = makeChange().target;

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getActiveDraftChanges, redo, resetDrafts, undo } from "../drafts/store.ts";
 import {
   applyStructuralProjection,
+  createStructuralDelete,
   createStructuralMove,
   createStructuralUnwrap,
   createStructuralWrap,
@@ -315,5 +316,108 @@ describe("structural wraps", () => {
     expect(getActiveDraftChanges().changes[0]).toMatchObject({ property: "padding", rawValue: "24px" });
     expect(getStructuralChanges()).toEqual([]);
     expect(isDeletePreview(group)).toBe(false);
+  });
+});
+
+describe("structural edits after the framework rebuilds the page", () => {
+  beforeEach(() => {
+    resetDrafts();
+    resetStructuralDeleteProjection();
+    document.body.replaceChildren();
+  });
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+  const shown = (section: HTMLElement) => Array.from(section.children).filter((child) => !isDeletePreview(child)).map((child) => child.textContent);
+
+  async function rebuild(section: HTMLElement) {
+    section.remove();
+    await settle();
+    expect(getStructuralProjectionReports(document)).toMatchObject([{ status: "missing" }]);
+    const next = pricing();
+    await settle();
+    expect(getStructuralProjectionReports(document)).toMatchObject([{ status: "applied" }]);
+    return next;
+  }
+
+  it("wraps the replacements", async () => {
+    const { section, first, second } = pricing();
+    createStructuralWrap([first, second], { id: "wrap-1" });
+    applyStructuralProjection(document, getStructuralChanges());
+    const next = await rebuild(section);
+    expect(Array.from(wrapperIn(next.section)!.children)).toEqual([next.first, next.second]);
+  });
+
+  it("wraps again when only one wrapped element is replaced", async () => {
+    const { section, first, second } = pricing();
+    createStructuralWrap([first, second], { id: "wrap-1" });
+    applyStructuralProjection(document, getStructuralChanges());
+    const replacement = first.cloneNode(true) as HTMLElement;
+    first.replaceWith(replacement);
+    await settle();
+    expect(getStructuralProjectionReports(document)).toMatchObject([{ status: "applied" }]);
+    expect(Array.from(wrapperIn(section)!.children)).toEqual([replacement, second]);
+  });
+
+  it("keeps the wrapper around the rest when the app drops one wrapped element", async () => {
+    const { section, first, second } = pricing();
+    createStructuralWrap([first, second], { id: "wrap-1" });
+    applyStructuralProjection(document, getStructuralChanges());
+    first.remove();
+    await settle();
+    expect(Array.from(wrapperIn(section)!.children)).toEqual([second]);
+  });
+
+  it("deletes the replacement", async () => {
+    const { section, first } = pricing();
+    createStructuralDelete(first, "delete-1");
+    applyStructuralProjection(document, getStructuralChanges());
+    expect(shown((await rebuild(section)).section)).toEqual(["Plans", "Pro", "Billed yearly"]);
+  });
+
+  it("moves the replacement", async () => {
+    const { section, first, note } = pricing();
+    createStructuralMove(note, { parent: section, before: first }, "move-1");
+    applyStructuralProjection(document, getStructuralChanges());
+    expect(shown((await rebuild(section)).section)).toEqual(["Plans", "Billed yearly", "Starter", "Pro"]);
+  });
+
+  it("unwraps the replacement", async () => {
+    const build = () => {
+      const section = tracked("section", "src/pages/Pricing.tsx:40:5");
+      const group = tracked("div", "src/pages/Pricing.tsx:41:7");
+      group.append(tracked("p", "src/pages/Pricing.tsx:42:9", "One"), tracked("p", "src/pages/Pricing.tsx:43:9", "Two"));
+      section.append(group);
+      document.body.append(section);
+      return { section, group };
+    };
+    const { section, group } = build();
+    createStructuralUnwrap(group, "unwrap-1");
+    applyStructuralProjection(document, getStructuralChanges());
+    section.remove();
+    await settle();
+    const next = build();
+    await settle();
+    expect(getStructuralProjectionReports(document)).toMatchObject([{ status: "applied" }]);
+    expect(shown(next.section)).toEqual(["One", "Two"]);
+  });
+
+  it("leaves applied edits alone on each mutation while another edit belongs to a different page", async () => {
+    const { first, second, note, section } = pricing();
+    createStructuralWrap([first, second], { id: "wrap-1" });
+    const elsewhere = tracked("p", "src/pages/About.tsx:3:3", "About");
+    section.after(elsewhere);
+    createStructuralDelete(elsewhere, "delete-1");
+    elsewhere.remove();
+    applyStructuralProjection(document, getStructuralChanges());
+    await settle();
+
+    let moved = 0;
+    const observer = new MutationObserver((records) => { moved += records.filter((record) => record.target === section).length; });
+    observer.observe(document.body, { childList: true, subtree: true });
+    note.append("!");
+    await settle();
+    observer.disconnect();
+    expect(moved).toBe(0);
+    expect(wrapperIn(section)).not.toBeNull();
   });
 });

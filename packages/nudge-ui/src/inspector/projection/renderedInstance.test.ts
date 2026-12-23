@@ -111,6 +111,23 @@ describe("rendered instance resolver", () => {
     expect(target.hasAttribute("data-projection-instance")).toBe(false);
   });
 
+  it("re-attaches when the framework replaces the element, and waits while it is gone", async () => {
+    const target = add("0.1");
+    const override: RenderedInstanceOverride = { id: "override-42", target: captureRenderedInstance(target)! };
+    applyRenderedInstanceProjection(document, [override]);
+
+    target.remove();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(getRenderedInstanceProjectionReports(document)).toEqual([{ overrideId: "override-42", status: "missing" }]);
+
+    add("0.2");
+    const rebuilt = add("0.1");
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(getRenderedInstanceProjectionReports(document)).toEqual([{ overrideId: "override-42", status: "applied" }]);
+    expect(rebuilt.getAttribute("data-projection-instance")).toBe("override-42");
+    expect(document.querySelectorAll("[data-projection-instance]")).toHaveLength(1);
+  });
+
   it("reports in-place evidence changes as overridden", async () => {
     const target = add("0.1");
     const override: RenderedInstanceOverride = { id: "override-42", target: captureRenderedInstance(target)! };
