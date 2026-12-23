@@ -1,3 +1,4 @@
+import { createUniqueId } from "../runtime/uniqueId.ts";
 import { getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
 
 export interface WorkspaceLease {
@@ -6,21 +7,26 @@ export interface WorkspaceLease {
   acquiredAt: number;
   lastHeartbeat: number;
   ownerActive?: boolean;
+  /** Another window wants to know whether the owner is still there. The owner answers by renewing its lease. */
+  questioned?: boolean;
 }
 
 const LEASE_KEY_PREFIX = "nudge-ui:";
 const HEARTBEAT_INTERVAL_MS = 5000;
 const LEASE_EXPIRY_MS = 15000;
+const ANSWER_MS = 500;
 
 function leaseKey(): string {
   return `${LEASE_KEY_PREFIX}${getNudgeUiRuntimeConfig().projectId}:lease`;
 }
 
-function generateOwnerId(): string {
-  return (
-    crypto.randomUUID?.() ??
-    `owner-${Date.now()}-${Math.random().toString(36).slice(2)}`
-  );
+function watchLeaseChanges(onChange: () => void): () => void {
+  const key = leaseKey();
+  const changed = (event: StorageEvent): void => {
+    if (event.key === key) onChange();
+  };
+  window.addEventListener("storage", changed);
+  return () => window.removeEventListener("storage", changed);
 }
 
 export function readLeaseRaw(): WorkspaceLease | null {
@@ -36,6 +42,7 @@ export function readLeaseRaw(): WorkspaceLease | null {
       acquiredAt?: unknown;
       lastHeartbeat?: unknown;
       ownerActive?: unknown;
+      questioned?: unknown;
     };
     if (
       typeof l.ownerId !== "string" ||
@@ -51,6 +58,7 @@ export function readLeaseRaw(): WorkspaceLease | null {
       acquiredAt: l.acquiredAt,
       lastHeartbeat: l.lastHeartbeat,
       ownerActive: l.ownerActive === true,
+      questioned: l.questioned === true,
     };
   } catch {
     return null;
@@ -80,6 +88,8 @@ export function isDocumentActive(): boolean {
 }
 
 let currentOwnerId: string | null = null;
+let acquiredAt = 0;
+let stopWatchingLease: (() => void) | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let ownsLease = false;
 let writeGuardEnabled = false;
@@ -104,9 +114,7 @@ function startHeartbeat(): void {
       loseOwnership();
       return;
     }
-    existing.lastHeartbeat = Date.now();
-    existing.ownerActive = isDocumentActive();
-    writeLease(existing);
+    renewLease();
   }, HEARTBEAT_INTERVAL_MS);
   window.addEventListener("focus", scheduleActivityReport);
   window.addEventListener("blur", scheduleActivityReport);
@@ -131,10 +139,7 @@ function reportActivity(): void {
   if (!currentOwnerId || !ownsLease) return;
   const existing = readLeaseRaw();
   if (!existing || existing.ownerId !== currentOwnerId) return;
-  const active = isDocumentActive();
-  if (existing.ownerActive === active) return;
-  existing.ownerActive = active;
-  writeLease(existing);
+  if (existing.ownerActive !== isDocumentActive()) renewLease();
 }
 
 function loseOwnership(): void {
@@ -143,14 +148,23 @@ function loseOwnership(): void {
   notifyOwnershipListeners();
 }
 
-function createLease(): WorkspaceLease {
-  return {
+function renewLease(): void {
+  writeLease({
     ownerId: currentOwnerId!,
     projectId: getNudgeUiRuntimeConfig().projectId,
-    acquiredAt: Date.now(),
+    acquiredAt,
     lastHeartbeat: Date.now(),
     ownerActive: isDocumentActive(),
-  };
+  });
+}
+
+function takeLease(): void {
+  acquiredAt = Date.now();
+  renewLease();
+  ownsLease = true;
+  startHeartbeat();
+  stopWatchingLease ??= watchLeaseChanges(leaseChanged);
+  notifyOwnershipListeners();
 }
 
 export function acquireLease(): boolean {
@@ -171,32 +185,22 @@ export function acquireLease(): boolean {
     loseOwnership();
   }
 
-  currentOwnerId = generateOwnerId();
+  currentOwnerId = createUniqueId();
   const existing = readLeaseRaw();
 
   if (existing && !isLeaseExpired(existing) && (existing.ownerActive || !isDocumentActive())) {
     return false;
   }
 
-  const lease = createLease();
-  writeLease(lease);
-  ownsLease = true;
-  startHeartbeat();
-  window.addEventListener("storage", handleStorageEvent);
-  notifyOwnershipListeners();
+  takeLease();
   return true;
 }
 
 export function requestTakeover(): boolean {
   if (!currentOwnerId) {
-    currentOwnerId = generateOwnerId();
+    currentOwnerId = createUniqueId();
   }
-  const lease = createLease();
-  writeLease(lease);
-  ownsLease = true;
-  startHeartbeat();
-  window.addEventListener("storage", handleStorageEvent);
-  notifyOwnershipListeners();
+  takeLease();
   return true;
 }
 
@@ -209,7 +213,15 @@ export function watchForTakeover(onTakeover: () => void): () => void {
   const takeWhenActive = () => {
     if (isDocumentActive()) take();
   };
+  stopWatchingLease ??= watchLeaseChanges(leaseChanged);
+  const owner = readLeaseRaw();
+  if (owner) writeLease({ ...owner, questioned: true });
+  // A window that was closed without giving up its lease does not answer.
+  const answer = setTimeout(() => {
+    if (readLeaseRaw()?.questioned !== false) takeWhenActive();
+  }, ANSWER_MS);
   function stop(): void {
+    clearTimeout(answer);
     window.removeEventListener("focus", take);
     document.removeEventListener("visibilitychange", takeWhenActive);
     window.removeEventListener("pointerdown", take, true);
@@ -231,9 +243,10 @@ export function canWriteWorkspace(): boolean {
 }
 
 export function releaseLease(): void {
+  stopWatchingLease?.();
+  stopWatchingLease = null;
   if (!ownsLease) return;
   stopHeartbeat();
-  window.removeEventListener("storage", handleStorageEvent);
   const existing = readLeaseRaw();
   if (existing && existing.ownerId === currentOwnerId) {
     deleteLease();
@@ -246,14 +259,12 @@ export function releaseLease(): void {
 export function hasWriteLease(): boolean {
   if (!ownsLease) return false;
   const existing = readLeaseRaw();
-  if (
-    !existing ||
-    existing.ownerId !== currentOwnerId ||
-    isLeaseExpired(existing)
-  ) {
+  if (!existing || existing.ownerId !== currentOwnerId) {
     loseOwnership();
     return false;
   }
+  // Timers stop while a laptop sleeps and slow down in a hidden tab. Nobody else came for the lease in the meantime.
+  if (isLeaseExpired(existing)) renewLease();
   return true;
 }
 
@@ -274,18 +285,14 @@ export function subscribeOwnership(listener: (hasLease: boolean) => void): () =>
   };
 }
 
-function handleStorageEvent(event: StorageEvent): void {
-  if (event.key !== leaseKey()) return;
+function leaseChanged(): void {
   if (!ownsLease) return;
-
-  if (event.newValue === null) {
-    const lease = createLease();
-    writeLease(lease);
+  const lease = readLeaseRaw();
+  if (lease?.ownerId === currentOwnerId) {
+    if (lease.questioned) renewLease();
     return;
   }
-
-  const lease = readLeaseRaw();
-  if (!lease || lease.ownerId === currentOwnerId) return;
-
-  loseOwnership();
+  // What the previous owner wrote last can arrive after this window took over.
+  if (!lease || lease.acquiredAt < acquiredAt) renewLease();
+  else loseOwnership();
 }

@@ -70,19 +70,16 @@ test.describe("Canvas workspace lease — expiry recovery", () => {
     await page.frameLocator(".canvas-card__iframe").first().getByRole("button", { name: "Save a change", exact: true }).click();
     await waitForInspector(page);
 
-    await page.evaluate(() => {
-      const keys = Object.keys(localStorage).filter((k) => k.startsWith("nudge-ui:") && k.endsWith(":lease"));
-      if (keys.length > 0) {
-        const raw = localStorage.getItem(keys[0]!);
-        if (raw) {
-          const lease = JSON.parse(raw);
-          lease.lastHeartbeat = Date.now() - 20000;
-          localStorage.setItem(keys[0]!, JSON.stringify(lease));
-        }
-      }
+    const [key, lease] = await page.evaluate(() => {
+      const found = Object.keys(localStorage).find((k) => k.startsWith("nudge-ui:") && k.endsWith(":lease"))!;
+      return [found, localStorage.getItem(found)!] as const;
     });
+    await page.close();
 
     const page2 = await context.newPage();
+    await page2.addInitScript(({ key, lease }) => {
+      if (window === window.top) localStorage.setItem(key, JSON.stringify({ ...JSON.parse(lease), lastHeartbeat: Date.now() - 20000 }));
+    }, { key, lease });
     await page2.goto("/playground");
 
     await waitForInspector(page2);

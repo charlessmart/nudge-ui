@@ -16,14 +16,12 @@ import { nudgeUiProjectId } from "virtual:design-tokens";
 
 const STORAGE_KEY = `nudge-ui:${nudgeUiProjectId}:lease`;
 
+function otherLease(ownerActive: boolean, acquiredAt = Date.now()): string {
+  return JSON.stringify({ ownerId: "other-tab-id", projectId: nudgeUiProjectId, acquiredAt, lastHeartbeat: Date.now(), ownerActive });
+}
+
 function otherOwner(ownerActive: boolean): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({
-    ownerId: "other-tab-id",
-    projectId: nudgeUiProjectId,
-    acquiredAt: Date.now(),
-    lastHeartbeat: Date.now(),
-    ownerActive,
-  }));
+  localStorage.setItem(STORAGE_KEY, otherLease(ownerActive));
 }
 
 function setDocumentActive(active: boolean): void {
@@ -158,6 +156,29 @@ describe("workspaceLease", () => {
     });
   });
 
+  it("keeps a lease that ran out while the tab was hidden or the laptop asleep", () => {
+    acquireLease();
+    const ownerId = getOwnerId();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+
+    expect(isLeaseExpired(readLeaseRaw()!)).toBe(true);
+    expect(hasWriteLease()).toBe(true);
+    expect(readLeaseRaw()!.ownerId).toBe(ownerId);
+    expect(isLeaseExpired(readLeaseRaw()!)).toBe(false);
+  });
+
+  it("outlasts what the tab before it wrote last", () => {
+    acquireLease();
+    const ownerId = getOwnerId();
+    const late = otherLease(false, Date.now() - 1000);
+    localStorage.setItem(STORAGE_KEY, late);
+
+    window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY, newValue: late }));
+
+    expect(hasWriteLease()).toBe(true);
+    expect(readLeaseRaw()).toMatchObject({ ownerId });
+  });
+
   describe("requestTakeover", () => {
     it("overwrites an existing lease", () => {
       localStorage.setItem(
@@ -211,6 +232,36 @@ describe("workspaceLease", () => {
 
       expect(takeovers).toBe(1);
       expect(hasWriteLease()).toBe(true);
+    });
+
+    it.each([
+      ["takes over from a tab that closed without giving up its lease", false, 1],
+      ["stays quiet when the owner is still there", true, 0],
+    ])("%s", (_case, answers, expected) => {
+      vi.useFakeTimers();
+      setDocumentActive(true);
+      otherOwner(true);
+      let takeovers = 0;
+      const stop = watchForTakeover(() => { takeovers += 1; });
+      expect(readLeaseRaw()).toMatchObject({ ownerId: "other-tab-id", questioned: true });
+
+      if (answers) otherOwner(true);
+      vi.advanceTimersByTime(1000);
+
+      expect(takeovers).toBe(expected);
+      expect(hasWriteLease()).toBe(expected === 1);
+      stop();
+      vi.useRealTimers();
+    });
+
+    it("answers a tab that asks", () => {
+      acquireLease();
+      const question = JSON.stringify({ ...readLeaseRaw(), questioned: true });
+      localStorage.setItem(STORAGE_KEY, question);
+
+      window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY, newValue: question }));
+
+      expect(readLeaseRaw()).toMatchObject({ ownerId: getOwnerId(), questioned: false });
     });
 
     it("stops watching when cancelled", () => {
