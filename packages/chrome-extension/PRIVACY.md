@@ -28,8 +28,10 @@ own scripts can read them while you use Nudge UI on that site.
 ## What it stores
 
 Your edits and comments are saved per site in
-`chrome.storage` on your device so they survive reloads. The extension also
-remembers which side of the window you last docked the panel to, as one
+`chrome.storage` on your device so they survive reloads. For an app in
+development, the text of the source files that your edits are in is saved with
+them, so that an edit can follow its code when the code changes. The extension
+also remembers which side of the window you last docked the panel to, as one
 setting for all sites. This data never leaves your browser through the
 extension. Removing the extension deletes it.
 

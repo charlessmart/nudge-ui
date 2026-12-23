@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RenderedInstanceRef } from "../changes/editModel.ts";
 import type { StructuralChange } from "../changes/structuralTypes.ts";
 import type { ComponentChangeRecord, ElementChangeRecord, TextContentChangeRecord, TokenChangeRecord } from "../changes/types.ts";
-import { relocateChange, relocateContents, relocateStructuralChange } from "./relocate.ts";
+import { filesIn, relocateChange, relocateContents, relocateStructuralChange } from "./relocate.ts";
 
 const FROM = "src/My File.tsx:4:3";
 const TO = "src/My File.tsx:9:5";
@@ -20,6 +20,13 @@ const style: ElementChangeRecord = {
 };
 
 describe("relocating pending edits", () => {
+  it("knows every file that the edits name a place in", () => {
+    const image = { ...style, selector: `[data-cid="Box"][data-src="src/Hero.tsx:2:7"]`, property: "background-image", rawValue: `url("data:image/png;base64,${"A".repeat(200_000)}")` };
+    const wrap: StructuralChange = { kind: "delete", id: "d", target: ref("src/List.tsx:12:9") } as StructuralChange;
+    expect([...filesIn({ changes: [style, image], structuralChanges: [wrap] })])
+      .toEqual(["src/My File.tsx", "src/Hero.tsx", "src/List.tsx", "src/Other.tsx"]);
+  });
+
   it("moves a style edit's selector and line together, and leaves its values alone", () => {
     const moved = relocateChange(style, moves) as ElementChangeRecord;
     expect(moved).toEqual({

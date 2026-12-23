@@ -4,7 +4,8 @@ import type { ElementChangeRecord } from "../changes/types.ts";
 import type { StructuralDelete } from "../changes/structuralTypes.ts";
 import { changeKey } from "../changes/model.ts";
 import { createTimeline } from "../workspace/timeline.ts";
-import { createDraftStore, type DraftProjectionEvent, type DraftStoreSeams } from "./draftStore.ts";
+import { createDraftStore, type DraftProjectionEvent, type DraftStore, type DraftStoreSeams } from "./draftStore.ts";
+import type { ShownCode } from "../runtime/codeVersions.ts";
 import { pageIdentityScope } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import { applicationTarget, htmlTarget, targetKey } from "./model.ts";
 
@@ -327,6 +328,96 @@ describe("draft persistence", () => {
     reader.load("project");
 
     expect(observed).toEqual([[1, 1]]);
+  });
+});
+
+describe("edits and the code they are about", () => {
+  const FILE = "src/Button.tsx";
+  const V1 = ["export function Button() {", "  return <button>Save</button>;", "}"];
+  const V2 = ["import x from 'x';", ...V1];
+  const V3 = ["// Copyright", ...V2];
+  const GONE = [V2[0]!, V1[0]!, "  return null;", "}"];
+  const at = (line: number): ElementChangeRecord =>
+    ({ ...styleChange("color", "red"), line, column: 11, selector: `[data-cid="Button"][data-src="${FILE}:${line}:11"]` });
+  const lines = (store: DraftStore): number[] => store.getActive().changes.map((change) => (change as ElementChangeRecord).line);
+  const shows = (text: string[], since: number, before?: string[], seen: [string, string][] = []): ShownCode =>
+    ({ path: FILE, version: { text, since }, ...(before ? { replaced: { text: before, seen } } : {}) });
+  const take = (store: DraftStore, shown: ShownCode): void => {
+    const moves = store.takeCode([shown]);
+    if (moves) store.relocate(moves);
+  };
+
+  it("follow a change once, however many pages report it", () => {
+    const { store } = setup();
+    store.commitChanges([at(2)]);
+    take(store, shows(V1, 10));
+    take(store, shows(V2, 20, V1));
+    expect(lines(store)).toEqual([3]);
+    // Another page got there a moment later, and one that was asleep still reports the version before.
+    take(store, shows([...V2], 25, V1));
+    take(store, shows([...V1], 12));
+    expect(lines(store)).toEqual([3]);
+    take(store, shows(V3, 30, V2));
+    expect(lines(store)).toEqual([4]);
+  });
+
+  it("follow a page that skipped a version, without believing what its elements say about the one it had", () => {
+    const { store } = setup();
+    store.commitChanges([at(3)]);
+    take(store, shows(V2, 20));
+    take(store, shows(V3, 30, V1, [[`${FILE}:3:11`, `${FILE}:9:9`]]));
+    expect(lines(store)).toEqual([4]);
+  });
+
+  it("believe the elements about a line that was rewritten", () => {
+    const { store } = setup();
+    store.commitChanges([at(2)]);
+    take(store, shows(V1, 10));
+    const split = [V1[0]!, "  return <><button>Old</button>", "    <button>New</button></>;", "}"];
+    take(store, shows(split, 20, V1, [[`${FILE}:2:11`, `${FILE}:3:6`]]));
+    expect(lines(store)).toEqual([3]);
+  });
+
+  it("keep an edit off other elements while its own is gone, and bring it back with the element", () => {
+    const { store } = setup();
+    store.commitChanges([at(2)]);
+    take(store, shows(V1, 10));
+    take(store, shows(GONE, 20, V1));
+    expect(lines(store)).toEqual([0]);
+    take(store, shows(["// still busy", ...GONE], 30, GONE));
+    expect(lines(store)).toEqual([0]);
+    take(store, shows(V3, 40));
+    expect(lines(store)).toEqual([4]);
+  });
+
+  it("are saved together with that code, and only the code they need", () => {
+    const { store, storage } = setup();
+    store.load("project");
+    store.commitChanges([at(2)]);
+    take(store, shows(V1, 10));
+    take(store, { path: "src/Other.tsx", version: { text: ["x"], since: 10 } });
+    store.persist();
+
+    const later = setup(storage);
+    later.store.load("project");
+    expect([...later.store.getCode()]).toEqual([[FILE, { text: V1, since: 10 }]]);
+    take(later.store, shows(V2, 5_000));
+    expect(lines(later.store)).toEqual([3]);
+  });
+
+  it("load without the code when an older version saved them, or when it does not read", () => {
+    const { store, storage } = setup();
+    store.load("project");
+    store.commitChanges([at(2)]);
+    store.persist();
+    const [key, saved] = [...storage][0]!;
+    for (const code of [undefined, "?", [[FILE, { text: "x", since: 1 }]]]) {
+      storage.set(key, JSON.stringify({ ...JSON.parse(saved), code }));
+      const later = setup(storage);
+      later.store.load("project");
+      expect(lines(later.store)).toEqual([2]);
+      expect(later.store.getCode().size).toBe(0);
+    }
   });
 });
 

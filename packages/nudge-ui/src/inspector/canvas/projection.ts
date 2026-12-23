@@ -1,7 +1,6 @@
 import type { CanvasFrame } from "./canvasFrame.ts";
 import { draftIdForCard, getDraftChanges, getActiveDraftChanges } from "../drafts/store.ts";
 import { targetFromKey, type DraftContents } from "../drafts/model.ts";
-import type { SourceMoves } from "../drafts/relocate.ts";
 import type { CanvasCard } from "./canvasStore.ts";
 import { getCanvasCards } from "./canvasStore.ts";
 import type { ReplaceStylesMessage } from "./frameProtocol.ts";
@@ -31,7 +30,7 @@ export interface FrameProjection extends DraftProjectionPlan<CompiledManagedStyl
   readonly css: string;
 }
 
-let sourceMoves: SourceMoves | null = null;
+let sourceMoves: ReadonlyMap<string, string> | null = null;
 
 const draftPlans = new Map<string, { peek: boolean; sharedRevision: number; plan: FrameProjection }>();
 
@@ -173,7 +172,7 @@ function sendProjectionMessage(
   componentOverrides: readonly ReplaceStylesMessage["componentOverrides"][number][],
   runtimeIdentities: DraftProjectionPlan<CompiledManagedStyles>["runtimeIdentities"],
   canonical = false,
-  moves: SourceMoves | null = null,
+  moves: ReadonlyMap<string, string> | null = null,
 ): void {
   if (!iframe.contentWindow) return;
   markProjectionSent(cardId, iframe, rev, css, canonical);
@@ -436,7 +435,7 @@ function notifyFrameRegistryListeners(): void {
 }
 
 /** `relocate` moves the drafts. The projections it causes carry the moves, so a frame can hold them until it shows the new code. */
-export function projectSourceMoves(moves: SourceMoves, relocate: () => void): void {
+export function projectSourceMoves(moves: ReadonlyMap<string, string>, relocate: () => void): void {
   sourceMoves = moves;
   try { relocate(); } finally { sourceMoves = null; }
 }

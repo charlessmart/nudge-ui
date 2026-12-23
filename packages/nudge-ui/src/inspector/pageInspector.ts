@@ -6,6 +6,7 @@ import {
 } from "./index.ts";
 import { releaseLease } from "./canvas/workspaceLease.ts";
 import { enablePageSurface } from "./canvas/pageSurface.ts";
+import { getDraftCode, subscribeActiveDraftChanges } from "./drafts/store.ts";
 import { setNudgeUiHostDevFlag } from "./runtime/devFlag.ts";
 import { configureInspectorStorage, type InspectorStorage } from "./runtime/inspectorStorage.ts";
 import { configureSystemFontSource, type SystemFontSource } from "./runtime/systemFonts.ts";
@@ -20,6 +21,7 @@ import { createTokenInventory } from "../css/token-inventory/inventory.ts";
 import type { InventoryDiagnostic, StylesheetArtifact } from "../css/token-inventory/types.ts";
 import type { TokenCatalogDiagnostic, TokenDeclaration, TokenDefinition } from "../css/model/index.ts";
 import type { NudgeUiRuntimeConfig } from "./runtime/runtimeConfig.ts";
+import { followCode, newlyEditedCode } from "./workspace/followCode.ts";
 
 export type { InspectorStorage } from "./runtime/inspectorStorage.ts";
 export { createMirroredStorage } from "./runtime/inspectorStorage.ts";
@@ -192,8 +194,22 @@ function createMount(): HTMLElement {
 
 function installIdentity(): () => void {
   const stopIdentity = installLazyRuntimeIdentity(document);
-  const marks = installSourceMarks(document, { onMarked: describeSelectionAgain });
+  const marks = installSourceMarks(document, { onMarked: describeSelectionAgain, onChanged: followCode });
+  window.addEventListener("focus", marks.lookAgain);
+  let planned = false;
+  // Also after loading the edits, which may be about older code than this page has. The rest of what was saved is there by then.
+  const stopDrafts = subscribeActiveDraftChanges(() => {
+    if (planned) return;
+    planned = true;
+    queueMicrotask(() => {
+      planned = false;
+      marks.meet(getDraftCode());
+      followCode(newlyEditedCode(marks));
+    });
+  });
   return () => {
+    stopDrafts();
+    window.removeEventListener("focus", marks.lookAgain);
     marks.dispose();
     stopIdentity();
   };

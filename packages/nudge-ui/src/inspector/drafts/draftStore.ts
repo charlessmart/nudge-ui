@@ -8,6 +8,7 @@ import { changeKey, mergeChange, sameEffectiveChanges, selectorForChange } from 
 import { isElementChange, type ChangeRecord } from "../changes/types.ts";
 import type { StructuralChange } from "../changes/structuralTypes.ts";
 import { isStructuralChange } from "../projection/structuralProjectionBoundary.ts";
+import { sameText, type CodeChange, type CodeVersion, type ShownCode } from "../runtime/codeVersions.ts";
 import type { HistoryCompanion, Timeline } from "../workspace/timeline.ts";
 import {
   applicationTarget,
@@ -21,7 +22,7 @@ import {
   type DraftTarget,
 } from "./model.ts";
 import { adoptPageEdit, foldPageDrafts } from "./oldPageDrafts.ts";
-import { relocateContents, type SourceMoves } from "./relocate.ts";
+import { filesIn, movesThrough, relocateContents, type LostPlace, type SourceMoves } from "./relocate.ts";
 
 export interface DraftChangesSnapshot extends DraftContents {
   readonly draftId: string;
@@ -74,6 +75,10 @@ export interface DraftStore {
   activate(id: string, cardId?: string): void;
   /** Follows source positions that moved while edits were pending, in the drafts and in their undo steps. */
   relocate(moves: SourceMoves): void;
+  /** Which version of each edited file the edits are about, as far as a page could tell. */
+  getCode(): ReadonlyMap<string, CodeVersion>;
+  /** Takes note of what a page shows. When that is newer than what the edits are about, says where they have to go. */
+  takeCode(shown: readonly ShownCode[]): SourceMoves | null;
 
   commitChanges(incoming: readonly ChangeRecord[]): CommitResult;
   revertChange(change: ChangeRecord): boolean;
@@ -112,6 +117,8 @@ interface PersistedDrafts {
   readonly schemaVersion: 2;
   readonly projectId: string;
   readonly drafts: readonly PersistedDraft[];
+  /** Missing in what earlier versions of Nudge saved. */
+  readonly code?: readonly (readonly [path: string, version: CodeVersion])[];
 }
 
 const EMPTY: DraftContents = { changes: [], structuralChanges: [] };
@@ -172,8 +179,18 @@ function isPersistedDrafts(value: unknown, projectId: string): value is Persiste
   return true;
 }
 
+function isCode(value: unknown): value is NonNullable<PersistedDrafts["code"]> {
+  return Array.isArray(value) && value.every((entry: unknown) => {
+    const [path, version] = (Array.isArray(entry) ? entry : []) as [unknown, Partial<CodeVersion>?];
+    return typeof path === "string" && typeof version?.since === "number"
+      && Array.isArray(version.text) && version.text.every((line: unknown) => typeof line === "string");
+  });
+}
+
 export function createDraftStore(seams: DraftStoreSeams): DraftStore {
   const drafts = new Map<string, DraftState>();
+  const code = new Map<string, CodeVersion>();
+  const lost = new Map<string, LostPlace>();
   const locked = new Set<string>();
   const activeListeners = new Set<() => void>();
   const draftListeners = new Set<() => void>();
@@ -249,6 +266,8 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
 
   function resetContents(): void {
     drafts.clear();
+    code.clear();
+    lost.clear();
     locked.clear();
     activeDraftId = null;
     seams.timeline.clear();
@@ -297,6 +316,20 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
         if (draft.id === activeId()) project({ kind: "edit" });
       }
     });
+  }
+
+  function takeCode(shown: readonly ShownCode[]): SourceMoves | null {
+    const changes = new Map<string, CodeChange>();
+    for (const { path, version, replaced } of shown) {
+      const mine = code.get(path);
+      if (mine && (mine.since >= version.since || sameText(mine.text, version.text))) continue;
+      if (mine || !replaced) code.set(path, version);
+      const before = mine?.text ?? replaced?.text;
+      if (!before) continue;
+      const seen = replaced && sameText(replaced.text, before) ? new Map(replaced.seen) : undefined;
+      changes.set(path, { before, after: version.text, seen });
+    }
+    return changes.size > 0 ? movesThrough(changes, lost) : null;
   }
 
   function activate(id: string, cardId?: string): void {
@@ -368,31 +401,30 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
   }
 
   function persisted(): PersistedDrafts {
-    return {
-      schemaVersion: 2,
-      projectId,
-      drafts: [...drafts.values()].flatMap(({ id, revision, contents }) => {
-        const target = targetFromKey(id);
-        if (!target || contents.changes.length + contents.structuralChanges.length === 0) return [];
-        return [{
-          target,
-          revision,
-          contents: {
-            changes: contents.changes.flatMap((change) => {
-              const serialized = serializeChange(change);
-              return serialized ? [serialized] : [];
-            }),
-            structuralChanges: contents.structuralChanges,
-          },
-        }];
-      }),
-    };
+    const saved: PersistedDraft[] = [...drafts.values()].flatMap(({ id, revision, contents }) => {
+      const target = targetFromKey(id);
+      if (!target || contents.changes.length + contents.structuralChanges.length === 0) return [];
+      return [{
+        target,
+        revision,
+        contents: {
+          changes: contents.changes.flatMap((change) => {
+            const serialized = serializeChange(change);
+            return serialized ? [serialized] : [];
+          }),
+          structuralChanges: contents.structuralChanges,
+        },
+      }];
+    });
+    const files = filesIn(saved);
+    return { schemaVersion: 2, projectId, drafts: saved, code: [...code].filter(([path]) => files.has(path)) };
   }
 
   function restore(): void {
     const raw = persistent ? seams.storage.read(storageKey()) : null;
     const stored: unknown = raw ? JSON.parse(raw) : null;
     if (!isPersistedDrafts(stored, projectId)) return;
+    if (isCode(stored.code)) for (const [path, version] of stored.code) code.set(path, version);
     for (const draft of stored.drafts) {
       const state = draftState(targetKey(draft.target));
       const page = pageOfOldTarget(draft.target);
@@ -435,6 +467,8 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
       return () => { locked.delete(id); };
     },
     relocate,
+    getCode: () => code,
+    takeCode,
     activate,
 
     commitChanges(incoming) {

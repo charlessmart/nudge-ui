@@ -106,6 +106,7 @@ export function relocateClipboardHandoff(moves: SourceMoves): void {
   for (const [id, draft] of checkpoints) {
     checkpoints.set(id, rewriteFingerprints(draft, (change) => relocateChange(change, moves), (change) => relocateStructuralChange(change, moves)));
   }
+  if (checkpoints.size > 0) notify();
 }
 
 export function getClipboardHandoffSnapshot(): ClipboardHandoffSnapshot | null {

@@ -10,6 +10,7 @@ import type { ChangeRecord } from "../changes/types.ts";
 import type { StructuralChange } from "../changes/structuralTypes.ts";
 import { cancelInlineTextForClear } from "../inline-text/inlineTextLifecycle.ts";
 import type { StyleRule } from "../projection/managedStylesheet.ts";
+import type { CodeVersion, ShownCode } from "../runtime/codeVersions.ts";
 import { sessionTimeline, type HistoryCompanion } from "../workspace/timeline.ts";
 import { createDraftStore, type CommitResult, type DraftChangesSnapshot } from "./draftStore.ts";
 import type { SourceMoves } from "./relocate.ts";
@@ -143,6 +144,14 @@ export function reconcileDraftChanges(
 
 export function relocateDrafts(moves: SourceMoves): void {
   drafts.relocate(moves);
+}
+
+export function getDraftCode(): ReadonlyMap<string, CodeVersion> {
+  return drafts.getCode();
+}
+
+export function takeDraftCode(shown: readonly ShownCode[]): SourceMoves | null {
+  return drafts.takeCode(shown);
 }
 
 export function clearActiveDraft(): void {

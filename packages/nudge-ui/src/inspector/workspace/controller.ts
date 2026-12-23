@@ -6,7 +6,7 @@ import {
   setCanvasHistoryActivator,
 } from "../canvas/canvasStore.ts";
 import { subscribeCanvasView } from "../canvas/viewStore.ts";
-import { loadComments, relocateComments } from "../comments/store.ts";
+import { loadComments } from "../comments/store.ts";
 import {
   loadDrafts,
   activateDraft,
@@ -15,7 +15,6 @@ import {
   forgetDraft,
   getActiveDraftChanges,
   isDraftLocked,
-  relocateDrafts,
   subscribeDrafts,
 } from "../drafts/store.ts";
 import { applicationTarget, targetKey } from "../drafts/model.ts";
@@ -32,8 +31,9 @@ import {
   resetAutoSave,
 } from "../canvas/sessionStore.ts";
 import { releaseLease } from "../canvas/workspaceLease.ts";
-import { relocateClipboardHandoff, subscribeClipboardHandoff } from "../prompt/clipboardHandoff.ts";
+import { subscribeClipboardHandoff } from "../prompt/clipboardHandoff.ts";
 import { getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
+import { followMoves } from "./followCode.ts";
 import { releaseDetachedIterations } from "./timeline.ts";
 
 export function startWorkspaceController() {
@@ -98,9 +98,7 @@ export function startWorkspaceController() {
   window.addEventListener("pagehide", pagehide);
   const moved = (event: Event) => {
     const moves = new Map((event as CustomEvent<[string, string][]>).detail);
-    relocateClipboardHandoff(moves);
-    projectSourceMoves(moves, () => relocateDrafts(moves));
-    relocateComments(moves);
+    projectSourceMoves(moves, () => followMoves(moves));
   };
   window.addEventListener("nudge-ui:moved", moved);
   return {
