@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PreviewResult } from "../projection/managedStylesheet.ts";
 import type { PreviewAttempt } from "./previewDiagnostics.ts";
 import type { ElementChangeRecord } from "./types.ts";
-import { verifyPreviewChanges } from "./previewVerification.ts";
+import { verifyPreviewChanges, verifyPreviewChangesNow, type PreviewVerificationRequest } from "./previewVerification.ts";
 
 function change(property: string): ElementChangeRecord {
   return {
@@ -32,10 +32,10 @@ function attempt(): PreviewAttempt {
 const applied: PreviewResult = { requestedValue: "red", computedValue: "rgb(255, 0, 0)", status: "applied" };
 const animation: PreviewResult = { requestedValue: "red", computedValue: "rgb(0, 0, 0)", status: "conflict", reason: "animation" };
 
-describe("verifyPreviewChanges", () => {
+describe("verifyPreviewChangesNow", () => {
   it("publishes one diagnostic per previewable change against the shared attempt", () => {
     const published: { key: string; result: PreviewResult; attempt: PreviewAttempt }[] = [];
-    verifyPreviewChanges({
+    verifyPreviewChangesNow({
       changes: [change("color"), change("background")],
       document,
       attempt: attempt(),
@@ -53,7 +53,7 @@ describe("verifyPreviewChanges", () => {
     const results = [animation, applied];
     const published: PreviewResult[] = [];
     const scheduled: (() => void)[] = [];
-    verifyPreviewChanges({
+    verifyPreviewChangesNow({
       changes: [change("color")],
       document,
       attempt: attempt(),
@@ -72,7 +72,7 @@ describe("verifyPreviewChanges", () => {
   it("drops a settled retry when a newer revision replaced the attempt", () => {
     const published: PreviewResult[] = [];
     const scheduled: (() => void)[] = [];
-    verifyPreviewChanges({
+    verifyPreviewChangesNow({
       changes: [change("color")],
       document,
       attempt: attempt(),
@@ -92,7 +92,7 @@ describe("verifyPreviewChanges", () => {
     const target = document.createElement("button");
     document.body.append(target);
     const seen: (HTMLElement | null)[] = [];
-    verifyPreviewChanges({
+    verifyPreviewChangesNow({
       changes: [change("color"), change("background")],
       document,
       attempt: attempt(),
@@ -106,5 +106,96 @@ describe("verifyPreviewChanges", () => {
     });
 
     expect(seen).toEqual([target, target]);
+  });
+});
+
+describe("verifyPreviewChanges", () => {
+  let frames: (() => void)[] = [];
+  let now = 0;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    frames = [];
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((run) => frames.push(() => run(0)));
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => { frames[id - 1] = () => undefined; });
+  });
+
+  afterEach(() => {
+    vi.runAllTimers();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const paint = (): void => frames.splice(0).forEach((run) => run());
+
+  function request(properties: string[], isCurrent?: () => boolean): PreviewVerificationRequest {
+    return { changes: properties.map(change), document, attempt: attempt(), targetFor: () => null, isCurrent };
+  }
+
+  function recorder(cost = 0) {
+    const checked: string[] = [];
+    return {
+      checked,
+      effects: {
+        verify: ({ property }: { property: string }) => {
+          now += cost;
+          checked.push(property);
+          return applied;
+        },
+        publish: () => undefined,
+      },
+    };
+  }
+
+  it("waits until the edit is painted", () => {
+    const { checked, effects } = recorder();
+    verifyPreviewChanges(request(["color", "width"]), effects);
+    expect(checked).toEqual([]);
+    paint();
+    expect(checked).toEqual([]);
+    vi.runOnlyPendingTimers();
+    expect(checked).toEqual(["color", "width"]);
+  });
+
+  it("yields once a slice has taken its time", () => {
+    const { checked, effects } = recorder(5);
+    verifyPreviewChanges(request(["color", "width", "height"]), effects);
+    paint();
+    vi.advanceTimersToNextTimer();
+    expect(checked).toEqual(["color", "width"]);
+    vi.advanceTimersToNextTimer();
+    expect(checked).toEqual(["color", "width", "height"]);
+  });
+
+  it("drops the rest when a newer request for the document arrives", () => {
+    const older = recorder(10);
+    const newer = recorder();
+    verifyPreviewChanges(request(["color", "width"]), older.effects);
+    paint();
+    vi.advanceTimersToNextTimer();
+    verifyPreviewChanges(request(["height"]), newer.effects);
+    paint();
+    vi.runAllTimers();
+    expect(older.checked).toEqual(["color"]);
+    expect(newer.checked).toEqual(["height"]);
+  });
+
+  it("drops a request that is no longer current", () => {
+    const { checked, effects } = recorder();
+    let current = true;
+    verifyPreviewChanges(request(["color"], () => current), effects);
+    current = false;
+    paint();
+    vi.runAllTimers();
+    expect(checked).toEqual([]);
+  });
+
+  it("does not wait for a paint in a hidden tab", () => {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const { checked, effects } = recorder();
+    verifyPreviewChanges(request(["color"]), effects);
+    vi.runAllTimers();
+    expect(checked).toEqual(["color"]);
   });
 });

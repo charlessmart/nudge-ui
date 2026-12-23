@@ -1,5 +1,6 @@
 import type { PreviewResult, StyleRule } from "../projection/managedStylesheet.ts";
 import { verifyPreview } from "../projection/managedStylesheet.ts";
+import { getElementComputedStyle } from "../runtime/domRealm.ts";
 import { getSelectedElement } from "../selection/selectionStore.ts";
 import { instanceSelector } from "../projection/renderedInstance.ts";
 import { selectorExcludingStates, selectorForInteractionState } from "../shell/styleState.ts";
@@ -95,18 +96,59 @@ export function verifyManagedStyleProjection(
   } catch {
     targets = [];
   }
-  let firstApplied: PreviewResult | null = null;
-  let previewResult: PreviewResult | null = null;
-  for (const target of targets) {
-    const result = verifyPreview(target, change.property, requestedValue);
-    if (result.status === "conflict") {
-      previewResult = result;
-      break;
+  return verifyTargets(change, targets, requestedValue);
+}
+
+const PLACE_DEPENDENT = /%|\d(?:em|ex|ch|cap|ic|lh|cq\w+)\b|\b(?:attr|env|light-dark)\(|\b(?:inherit|unset|revert|revert-layer|currentcolor|bolder|lighter|larger|smaller)\b/i;
+
+function dependsOnPlace(property: string, value: string): boolean {
+  return value.trim() === "" || PLACE_DEPENDENT.test(value) || (property === "line-height" && /^\s*[\d.]+\s*$/.test(value));
+}
+
+/**
+ * What the requested value computes from at each element: text when that is all of it, or the element that has to be
+ * asked, for values such as `2em` that depend on where the element sits.
+ */
+function placeReader(property: string, value: string): (target: HTMLElement) => string | Element {
+  if (property.startsWith("--")) return (target) => target;
+  const parentOf = (target: HTMLElement): Element => target.parentElement ?? target;
+  const tokens = Array.from(value.matchAll(/var\(\s*(--[^\s,)]+)/g), (match) => match[1]!);
+  if (dependsOnPlace(property, value)) return parentOf;
+  if (tokens.length === 0) return () => "";
+  const byParent = new Map<Element, string | Element>();
+  return (target) => {
+    const parent = parentOf(target);
+    let place = byParent.get(parent);
+    if (place === undefined) {
+      const style = getElementComputedStyle(parent);
+      const values = tokens.map((token) => style.getPropertyValue(token));
+      place = values.some((resolved) => dependsOnPlace(property, resolved)) ? parent : values.join("\u0000");
+      byParent.set(parent, place);
     }
-    if (!firstApplied) firstApplied = result;
+    return place;
+  };
+}
+
+function verifyTargets(
+  change: PreviewableChangeRecord,
+  targets: readonly HTMLElement[],
+  requestedValue: string,
+): PreviewResult {
+  if (targets.length === 0) return verifyPreview(null, change.property, requestedValue);
+  const shown = targets.map((target) => getElementComputedStyle(target).getPropertyValue(change.property));
+  const placeOf = placeReader(change.property, requestedValue);
+  const checked = new Map<string | Element, Set<string>>();
+  let firstApplied: PreviewResult | null = null;
+  for (const [index, target] of targets.entries()) {
+    const place = placeOf(target);
+    const key = `${target.tagName}\u0000${shown[index]!}`;
+    let seen = checked.get(place);
+    if (!seen) checked.set(place, seen = new Set());
+    if (seen.has(key)) continue;
+    const result = verifyPreview(target, change.property, requestedValue);
+    if (result.status === "conflict") return result;
+    seen.add(key);
+    firstApplied ??= result;
   }
-  if (previewResult === null) {
-    previewResult = firstApplied ?? verifyPreview(null, change.property, requestedValue);
-  }
-  return previewResult;
+  return firstApplied!;
 }
