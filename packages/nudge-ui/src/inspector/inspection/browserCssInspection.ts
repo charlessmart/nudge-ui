@@ -198,8 +198,13 @@ function cloneProperties(properties: readonly ResolvedProperty[]): readonly Reso
   }));
 }
 
+const entryClones = new WeakMap<readonly TokenEntry[], readonly TokenEntry[]>();
+
+/** Large design systems have thousands, and every element is asked about them. */
 function cloneEntries(entries: readonly TokenEntry[]): readonly TokenEntry[] {
-  return entries.map((entry) => ({ ...entry }));
+  let clone = entryClones.get(entries);
+  if (!clone) entryClones.set(entries, clone = entries.map((entry) => ({ ...entry })));
+  return clone;
 }
 
 function cloneCatalogRows(rows: readonly TokenCatalogRow[]): readonly TokenCatalogRow[] {
