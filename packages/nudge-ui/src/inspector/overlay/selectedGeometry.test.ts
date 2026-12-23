@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { observeSelectedGeometry } from "./selectedGeometry.ts";
 
 describe("observeSelectedGeometry", () => {
@@ -72,6 +72,44 @@ describe("observeSelectedGeometry", () => {
     expect(notifications).toBe(2);
 
     stop();
+  });
+
+  it("notifies when the selected element moves by itself, and watches its new place from then on", () => {
+    const selected = document.createElement("div");
+    document.body.append(selected);
+    let top = 10.4;
+    selected.getBoundingClientRect = () => new DOMRect(20, top, 100, 40);
+    const scheduled: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = ((callback: FrameRequestCallback) => scheduled.push(callback)) as typeof window.requestAnimationFrame;
+    window.cancelAnimationFrame = (() => undefined) as typeof window.cancelAnimationFrame;
+    const areas: string[] = [];
+    let report: (intersectionRatio: number) => void = () => undefined;
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: (entries: { intersectionRatio: number }[]) => void, options: IntersectionObserverInit) {
+        areas.push(options.rootMargin!);
+        report = (intersectionRatio) => callback([{ intersectionRatio }]);
+      }
+      observe(): void {}
+      disconnect(): void {}
+    });
+
+    let notifications = 0;
+    const stop = observeSelectedGeometry(selected, () => {
+      notifications += 1;
+    });
+    expect(areas).toEqual(["-10px 120px 51px -20px"]);
+    report(1);
+    expect(scheduled).toHaveLength(0);
+
+    top = 60;
+    report(0.2);
+    expect(scheduled).toHaveLength(1);
+    scheduled.shift()?.(0);
+    expect(notifications).toBe(1);
+    expect(areas.at(-1)).toBe("-60px 120px 100px -20px");
+
+    stop();
+    vi.unstubAllGlobals();
   });
 
   it("notifies when a scrollable ancestor moves the selected element", async () => {

@@ -1,4 +1,4 @@
-export function getElementWindow(element: Element): Window {
+export function getElementWindow(element: Element): Window & typeof globalThis {
   return element.ownerDocument.defaultView ?? window;
 }
 
