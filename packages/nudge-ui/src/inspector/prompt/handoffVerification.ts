@@ -1,7 +1,8 @@
 import { draftIdForCard, getActiveDraftChanges, getDraftChanges, reconcileDraftChanges } from "../drafts/store.ts";
 import { getCanvasCards } from "../canvas/canvasStore.ts";
+import { isPageSurface } from "../canvas/pageSurface.ts";
 import { getRegisteredFrames, getCanvasCardIdForDocument } from "../canvas/projection.ts";
-import { applicationTarget, pageRoute, targetFromKey, type DraftTarget } from "../drafts/model.ts";
+import { applicationTarget, pageRoute, targetFromKey, type DraftContents, type DraftTarget } from "../drafts/model.ts";
 import { changeKey, tokenReference } from "../changes/model.ts";
 import { selectorForManagedChange } from "../changes/managedStyleProjection.ts";
 import {
@@ -36,12 +37,14 @@ import {
   resolveTextProjectionTarget,
   resolveTextProjectionTextNode,
 } from "../projection/textProjection.ts";
-import type { DraftProjectionSource } from "../projection/draftProjection.ts";
+import { readPageWithout } from "../projection/pageWithout.ts";
 import {
   isCanvasProjectionRevisionCurrent,
   restoreCanonicalFrameProjection,
   projectDraftToDocument,
 } from "../canvas/projection.ts";
+import { isInlineTextEditingActive } from "../inline-text/inlineTextEditor.ts";
+import { isOriginalPreviewActive } from "../shell/originalPreview.ts";
 
 export interface HandoffOwner {
   readonly draftId: string;
@@ -358,66 +361,76 @@ function afterBrowserPaint(doc: Document): Promise<void> {
   });
 }
 
+/** Edits that the page has in its own code. */
+export interface ImplementedEdits {
+  readonly changeKeys: ReadonlySet<string>;
+  readonly structuralIds: ReadonlySet<string>;
+}
+
+/** The sent edits that are still in the draft as they were sent, and the draft without them. */
+function splitDraft({ owner, changes, structuralChanges }: HandoffSnapshot): { readonly sent: DraftContents; readonly rest: DraftContents } {
+  const draft = getDraftChanges(owner.draftId);
+  const sentChanges = new Map(changes.map((change) => [changeKey(change), handoffChangeFingerprint(change)]));
+  const sentStructure = new Map(structuralChanges.map((change) => [change.id, handoffStructuralFingerprint(change)]));
+  const isSent = (change: ChangeRecord): boolean => sentChanges.get(changeKey(change)) === handoffChangeFingerprint(change);
+  const isSentStructure = (change: StructuralChange): boolean => sentStructure.get(change.id) === handoffStructuralFingerprint(change);
+  return {
+    sent: { changes: draft.changes.filter(isSent), structuralChanges: draft.structuralChanges.filter(isSentStructure) },
+    rest: {
+      changes: draft.changes.filter((change) => !isSent(change)),
+      structuralChanges: draft.structuralChanges.filter((change) => !isSentStructure(change)),
+    },
+  };
+}
+
+/** Only tells the truth while none of the sent edits is on the page. */
+function implementedEdits({ changes, structuralChanges }: DraftContents, draftId: string, doc: Document): ImplementedEdits {
+  const wraps = verifiedWraps(structuralChanges, changes, getDraftChanges(draftId), doc);
+  return {
+    changeKeys: new Set([...verifiedChangeKeys(changes, doc), ...wraps.changeKeys]),
+    structuralIds: new Set([...verifiedStructuralChangeIds(structuralChanges, doc), ...wraps.structuralIds]),
+  };
+}
+
+/** Nudge runs in the page itself, so it can look underneath its own edits at once. */
+export function findImplementedEdits(snapshot: HandoffSnapshot): ImplementedEdits {
+  const { draftId } = snapshot.owner;
+  const { sent, rest } = splitDraft(snapshot);
+  if (isOriginalPreviewActive() || isInlineTextEditingActive() || sent.changes.length + sent.structuralChanges.length === 0) {
+    return { changeKeys: new Set(), structuralIds: new Set() };
+  }
+  const draft = getDraftChanges(draftId);
+  return readPageWithout({ ...rest, revision: draft.revision }, draft, () => implementedEdits(sent, draftId, document));
+}
+
 export async function verifyAndReconcileHandoff(
   snapshot: HandoffSnapshot,
   doc: Document | null = handoffDocument(snapshot.owner),
 ): Promise<number> {
   if (!doc || !documentBelongsToHandoff(doc, snapshot.owner)) return 0;
-  const applyProjection = (snapshot: DraftProjectionSource): Promise<number | null> =>
-    projectDraftToDocument(doc, snapshot);
-  const sentByKey = new Map(
-    snapshot.changes.map((change) => [changeKey(change), handoffChangeFingerprint(change)]),
-  );
-  const current = getDraftChanges(snapshot.owner.draftId).changes;
-  const eligible = current.filter(
-    (change) => sentByKey.get(changeKey(change)) === handoffChangeFingerprint(change),
-  );
-  const eligibleKeys = new Set(eligible.map(changeKey));
-  const remaining = current.filter((change) => !eligibleKeys.has(changeKey(change)));
-
-  const sentStructural = new Map(
-    snapshot.structuralChanges.map((change) => [change.id, handoffStructuralFingerprint(change)]),
-  );
-  const currentStructural = getDraftChanges(snapshot.owner.draftId).structuralChanges;
-  const eligibleStructural = currentStructural.filter(
-    (change) => sentStructural.get(change.id) === handoffStructuralFingerprint(change),
-  );
-  const eligibleStructuralIds = new Set(eligibleStructural.map((change) => change.id));
-  const remainingStructural = currentStructural.filter((change) => !eligibleStructuralIds.has(change.id));
-
+  const { draftId } = snapshot.owner;
+  if (isPageSurface()) {
+    const { changeKeys, structuralIds } = findImplementedEdits(snapshot);
+    return reconcileDraftChanges(draftId, changeKeys, structuralIds);
+  }
+  const { sent, rest } = splitDraft(snapshot);
   try {
-    const currentWorkspace = getDraftChanges(snapshot.owner.draftId);
-    const previewRevision = await applyProjection({
-      revision: currentWorkspace.revision,
-      changes: remaining,
-      structuralChanges: remainingStructural,
-    });
+    const previewRevision = await projectDraftToDocument(doc, rest);
     if (previewRevision === null) return 0;
     await afterBrowserPaint(doc);
     if (!documentBelongsToHandoff(doc, snapshot.owner)) return 0;
     if (!isCanvasProjectionRevisionCurrent(doc, previewRevision)) return 0;
-    const verified = verifiedChangeKeys(eligible, doc);
-    const verifiedStructural = verifiedStructuralChangeIds(eligibleStructural, doc);
-    const wraps = verifiedWraps(eligibleStructural, eligible, getDraftChanges(snapshot.owner.draftId), doc);
-    for (const id of wraps.structuralIds) verifiedStructural.add(id);
-    for (const key of wraps.changeKeys) verified.add(key);
-    const currentByKey = new Map(
-      getDraftChanges(snapshot.owner.draftId).changes.map((change) => [changeKey(change), handoffChangeFingerprint(change)]),
-    );
-    const stillVerified = new Set(
-      [...verified].filter((key) => currentByKey.get(key) === sentByKey.get(key)),
-    );
-    const currentStructuralById = new Map(
-      getDraftChanges(snapshot.owner.draftId).structuralChanges.map((change) => [change.id, handoffStructuralFingerprint(change)]),
-    );
-    const stillVerifiedStructural = new Set(
-      [...verifiedStructural].filter(
-        (id) => currentStructuralById.get(id) === sentStructural.get(id),
-      ),
-    );
+    const { changeKeys, structuralIds } = implementedEdits(sent, draftId, doc);
+    const { sent: stillSent } = splitDraft(snapshot);
+    const stillSentKeys = new Set(stillSent.changes.map(changeKey));
+    const stillSentIds = new Set(stillSent.structuralChanges.map((change) => change.id));
     if (!isCanvasProjectionRevisionCurrent(doc, previewRevision)) return 0;
     if (!documentBelongsToHandoff(doc, snapshot.owner)) return 0;
-    return reconcileDraftChanges(snapshot.owner.draftId, stillVerified, stillVerifiedStructural);
+    return reconcileDraftChanges(
+      draftId,
+      new Set([...changeKeys].filter((key) => stillSentKeys.has(key))),
+      new Set([...structuralIds].filter((id) => stillSentIds.has(id))),
+    );
   } finally {
     await restoreCanonicalFrameProjection(doc);
   }

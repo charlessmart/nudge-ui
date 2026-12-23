@@ -15,8 +15,10 @@ import {
   resetStructuralDeleteProjection,
 } from "../projection/structuralProjection.ts";
 import { isDeletePreview } from "../projection/deletePreview.ts";
+import { changeKey } from "../changes/model.ts";
 import {
   captureHandoffOwner,
+  findImplementedEdits,
   verifiedChangeKeys,
   verifiedWraps,
   verifyAndReconcileHandoff,
@@ -112,6 +114,22 @@ describe("handoff verification", () => {
 
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(1);
     expect(getChangesList()).toMatchObject([{ property: "margin-left", rawValue: "12px" }]);
+  });
+
+  it("looks underneath its own edits when it runs in the page", () => {
+    appendChange(styleChange("color", "rgb(255, 0, 0)"));
+    appendChange(styleChange("margin-left", "12px"));
+    const handoff = snapshot(getChangesList());
+    const authored = document.createElement("style");
+    authored.textContent = '[data-cid="Card"] { color: rgb(255, 0, 0); }';
+    document.head.prepend(authored);
+
+    const { changeKeys, structuralIds } = findImplementedEdits(handoff);
+
+    expect([...changeKeys]).toEqual([changeKey(handoff.changes[0]!)]);
+    expect(structuralIds.size).toBe(0);
+    expect(getChangesList()).toHaveLength(2);
+    expect(getComputedStyle(document.querySelector("[data-cid]")!).marginLeft).toBe("12px");
   });
 
   describe("token edits that paint what the page already painted", () => {

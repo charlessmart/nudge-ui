@@ -195,7 +195,10 @@ export async function reconcileClipboardHandoff(doc: Document = document): Promi
 const CHECK_DELAY_MS = 450;
 const MAX_CHECK_DELAY_MS = 8_000;
 
-/** A check briefly removes the copied preview, so reconciling nothing doubles the interval to avoid flashing on continuously mutating pages. */
+/**
+ * A check takes the copied edits off the page for a moment, and in a frame of the canvas that can be seen. So one that finds
+ * nothing doubles the time until the next, for pages that keep changing.
+ */
 export function startClipboardHandoffController(doc: Document = document): () => void {
   const view = doc.defaultView;
   let timer: ReturnType<typeof setTimeout> | null = null;
