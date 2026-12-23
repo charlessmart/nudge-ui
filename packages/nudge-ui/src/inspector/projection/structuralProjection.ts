@@ -42,6 +42,7 @@ import {
 import { inspectRootInvocations } from "../componentSemantics/adapterRegistry.ts";
 import { parseDataSrc } from "../selection/resolveSelection.ts";
 import { sourceSiteSelector } from "../selection/sourceSite.ts";
+import { getElementComputedStyle } from "../runtime/domRealm.ts";
 import { isRuntimeGeneratedSource } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import {
   DELETE_PREVIEW_ATTR,
@@ -52,6 +53,15 @@ import {
   revealDeleted,
   shownElementFrom,
 } from "./deletePreview.ts";
+import {
+  displaceChild,
+  isDisplacedFrom,
+  putBackChild,
+  releaseDisplacedChildren,
+  removeWrapper,
+  spillFromWrapper,
+  wrapChildren,
+} from "./displacedChildren.ts";
 
 export {
   isStructuralChange,
@@ -178,7 +188,7 @@ export function getStructuralWrapLegality(elements: readonly HTMLElement[]): Str
     if (node.nodeType === 3 && node.nodeValue?.trim()) return illegalWrap("text-between", "target");
   }
 
-  const display = doc.defaultView?.getComputedStyle(parent).display;
+  const { display } = getElementComputedStyle(parent);
   if (display === "inline" || !canContainElement(parent, doc.createElement("div"))) {
     return illegalWrap("illegal-parent", "illegal-destination");
   }
@@ -206,7 +216,7 @@ export function getStructuralUnwrapLegality(element: HTMLElement): StructuralUnw
   if (parent === element.ownerDocument.documentElement) return illegalUnwrap("illegal-parent", "source-parent");
   const children = unwrapContents(element);
   if (children.length === 0) return illegalUnwrap("empty", "target");
-  const display = element.ownerDocument.defaultView?.getComputedStyle(parent).display;
+  const { display } = getElementComputedStyle(parent);
   if (children.some((child) => !canContainElement(parent, child)) || (display === "inline" && children.some((child) => !isPhrasingElement(child)))) {
     return illegalUnwrap("contents-cannot-move", "illegal-destination");
   }
@@ -215,6 +225,12 @@ export function getStructuralUnwrapLegality(element: HTMLElement): StructuralUnw
 
 export interface StructuralChangeDiagnostic extends StructuralProjectionReport {
   document: "Inspect" | `Canvas ${string}`;
+}
+
+const INSPECTOR_NODE_ATTR = "data-nudge-ui";
+
+function isInspectorNode(node: Node): boolean {
+  return node.nodeType === 1 && (node as Element).hasAttribute(INSPECTOR_NODE_ATTR);
 }
 
 interface AppliedDelete {
@@ -229,7 +245,6 @@ interface AppliedMove {
   status: StructuralProjectionStatus;
   element: HTMLElement;
   fromParent: HTMLElement;
-  fromBefore: Node | null;
   anchor: HTMLElement | null;
   expectedParent: HTMLElement;
   expectedBefore: HTMLElement | null;
@@ -248,7 +263,6 @@ interface AppliedWrap {
   wrapper: HTMLElement;
   parent: HTMLElement;
   elements: HTMLElement[];
-  nextSiblings: (Node | null)[];
   expectedParent: HTMLElement;
   expectedChildren: Element[];
   reason?: StructuralProjectionReason;
@@ -661,13 +675,20 @@ function isDetached(doc: Document, state: DocumentProjectionState, changeId: str
     children.some((child) => !child.isConnected)
       && refs.every(({ target }, index) => resolveRenderedInstance(doc, target, elements[index]).status === "resolved");
   if (local.kind === "delete" && change?.kind === "delete") return !isStillElementOf(local.preview.element, change.target);
-  if (local.kind === "move" && change?.kind === "move") return !isStillElementOf(local.element, change.target);
+  if (local.kind === "move" && change?.kind === "move") {
+    // Without its original parent the element would stay behind after the framework removed that parent.
+    return !local.fromParent.isConnected || !isStillElementOf(local.element, change.target);
+  }
   if (local.kind === "unwrap" && change?.kind === "unwrap") {
-    return !isStillElementOf(local.preview.element, change.target)
+    const { element } = local.preview;
+    return !isStillElementOf(element, change.target)
+      || Array.from(element.childNodes).some((node) => !isInspectorNode(node))
       || wasRebuilt(local.expectedChildren, change.children, local.expectedChildren);
   }
   if (local.kind === "wrap" && change?.kind === "wrap") {
+    const takenOut = (element: HTMLElement): boolean => element.parentNode === local.parent && !isDisplacedFrom(element, local.parent);
     return !local.wrapper.isConnected
+      || local.elements.some(takenOut)
       || !change.targets.some(({ target }) => local.elements.some((element) => isStillElementOf(element, target)))
       || wasRebuilt(local.expectedChildren, change.targets, local.elements);
   }
@@ -744,53 +765,27 @@ function reportsForSnapshot(state: DocumentProjectionState, snapshot: readonly S
 }
 
 function restoreWrap(local: AppliedWrap): void {
-  if (!local.parent.isConnected) return;
-  for (let index = local.elements.length - 1; index >= 0; index -= 1) {
-    const element = local.elements[index]!;
-    if (element.parentNode !== local.wrapper) continue;
-    const next = local.nextSiblings[index] ?? null;
-    const anchor = next?.parentNode === local.parent
-      ? next
-      : local.wrapper.parentNode === local.parent ? local.wrapper : null;
-    local.parent.insertBefore(element, anchor);
+  const { wrapper, parent } = local;
+  for (const node of Array.from(wrapper.childNodes).reverse()) {
+    if (isDisplacedFrom(node, parent)) putBackChild(node, parent, wrapper);
+    // Whatever the framework put in the wrapper since then is app content and stays on the page.
+    else if (!isInspectorNode(node)) spillFromWrapper(node, wrapper);
   }
-  // Whatever the framework put in the wrapper since then is app content and stays on the page.
-  local.wrapper.before(...Array.from(local.wrapper.childNodes)
-    .filter((node) => !(node.nodeType === 1 && (node as Element).hasAttribute(INSPECTOR_NODE_ATTR))));
-  local.wrapper.remove();
-}
-
-function shouldRestore(local: AppliedStructuralChange): boolean {
-  return local.status !== "overridden" || local.kind === "wrap" || local.kind === "unwrap";
+  for (const element of local.elements) putBackChild(element, parent);
+  removeWrapper(wrapper);
 }
 
 function restoreUnwrap(local: AppliedUnwrap): void {
   const { element } = local.preview;
-  if (element.isConnected) {
-    for (const node of local.nodes) {
-      if (node.parentNode === local.parent) element.append(node);
-    }
-  }
+  for (const node of [...local.nodes].reverse()) putBackChild(node, element);
   revealDeleted(local.preview);
 }
 
 function restoreApplied(local: AppliedStructuralChange): void {
-  if (local.kind === "unresolved") return;
-  if (local.kind === "wrap") {
-    restoreWrap(local);
-    return;
-  }
-  if (local.kind === "unwrap") {
-    restoreUnwrap(local);
-    return;
-  }
-  if (local.kind === "delete") {
-    revealDeleted(local.preview);
-    return;
-  }
-  if (!local.element.isConnected || !local.fromParent.isConnected) return;
-  const anchor = local.fromBefore?.parentNode === local.fromParent ? local.fromBefore : null;
-  local.fromParent.insertBefore(local.element, anchor);
+  if (local.kind === "wrap") restoreWrap(local);
+  else if (local.kind === "unwrap") restoreUnwrap(local);
+  else if (local.kind === "move") putBackChild(local.element, local.fromParent);
+  else if (local.kind === "delete" && local.status !== "overridden") revealDeleted(local.preview);
 }
 
 function rebuildForSnapshot(
@@ -804,12 +799,14 @@ function rebuildForSnapshot(
   const activeIds = new Set(snapshot.map((change) => change.id));
   const retainedOverrides = new Map<string, AppliedStructuralChange>();
   for (const [id, local] of state.applied) {
+    // Only the siblings of a moved element changed, so the move itself still holds and is redone.
+    if (local.kind === "move" && isDisplacedFrom(local.element, local.fromParent)) continue;
     if (local.status === "overridden" && activeIds.has(id)) retainedOverrides.set(id, local);
   }
 
   for (const id of [...state.appliedOrder].reverse()) {
     const local = state.applied.get(id);
-    if (local && shouldRestore(local)) restoreApplied(local);
+    if (local) restoreApplied(local);
   }
   state.replaced = state.applied;
   state.applied = retainedOverrides;
@@ -847,8 +844,6 @@ function storeUnresolved(
   state.applied.set(changeId, { kind: "unresolved", status, reason });
 }
 
-const INSPECTOR_NODE_ATTR = "data-nudge-ui";
-
 function createWrapperElement(doc: Document, wrapId: string): HTMLElement {
   const wrapper = doc.createElement("div");
   wrapper.setAttribute("data-cid", WRAPPER_CID);
@@ -884,16 +879,13 @@ function applyWrapToDocument(doc: Document, state: DocumentProjectionState, chan
     return;
   }
   const wrapper = emptiedWrapper(doc, replaced) ?? createWrapperElement(doc, change.id);
-  const nextSiblings = legality.elements.map((element) => element.nextSibling);
-  legality.parent.insertBefore(wrapper, legality.elements[0]!);
-  wrapper.append(...legality.elements);
+  wrapChildren(wrapper, legality.elements);
   state.applied.set(change.id, {
     kind: "wrap",
     status: "applied",
     wrapper,
     parent: legality.parent,
     elements: legality.elements,
-    nextSiblings,
     expectedParent: legality.parent,
     expectedChildren: [...legality.elements],
   });
@@ -917,7 +909,7 @@ function applyUnwrapToDocument(doc: Document, state: DocumentProjectionState, ch
     return;
   }
   const nodes = Array.from(target.element.childNodes);
-  for (const node of nodes) legality.parent.insertBefore(node, target.element);
+  for (const node of nodes) displaceChild(node, legality.parent, target.element);
   state.applied.set(change.id, {
     kind: "unwrap",
     status: "applied",
@@ -990,14 +982,12 @@ function applyChangeToDocument(doc: Document, state: DocumentProjectionState, ch
     return;
   }
   const fromParent = legality.sourceParent;
-  const fromBefore = target.element.nextSibling;
-  legality.destinationParent.insertBefore(target.element, legality.before);
+  displaceChild(target.element, legality.destinationParent, legality.before);
   state.applied.set(change.id, {
     kind: "move",
     status: "applied",
     element: target.element,
     fromParent,
-    fromBefore,
     anchor: before?.element ?? null,
     expectedParent: legality.destinationParent,
     expectedBefore: target.element.nextElementSibling as HTMLElement | null,
@@ -1129,11 +1119,12 @@ export function resetStructuralDeleteProjection(): void {
   for (const state of documentStates.values()) {
     for (const id of [...state.appliedOrder].reverse()) {
       const local = state.applied.get(id);
-      if (local && shouldRestore(local)) restoreApplied(local);
+      if (local) restoreApplied(local);
     }
     state.observer?.disconnect();
     state.hiddenObserver?.disconnect();
   }
+  for (const doc of documentStates.keys()) releaseDisplacedChildren(doc);
   documentStates.clear();
   reportsByDocument = new WeakMap();
   reportsByCanvasCard.clear();
@@ -1150,10 +1141,11 @@ export function releaseDocumentProjection(doc: Document): void {
   }
   for (const id of [...state.appliedOrder].reverse()) {
     const local = state.applied.get(id);
-    if (local && shouldRestore(local)) restoreApplied(local);
+    if (local) restoreApplied(local);
   }
   state.observer?.disconnect();
   state.hiddenObserver?.disconnect();
+  releaseDisplacedChildren(doc);
   documentStates.delete(doc);
   reportsByDocument.delete(doc);
   notifyDiagnostics();
