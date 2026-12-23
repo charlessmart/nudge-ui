@@ -63,6 +63,7 @@ import {
 } from "../../inspector/clientManifest.ts";
 import type { FrameworkHost, FrameworkSupport, ReactOptions } from "./framework.ts";
 import { automationManifestFields, isNudgeUiEnabled } from "../environment.ts";
+import { createSiteTracker } from "../../compiler/siteMoves.ts";
 import { DOCUMENT_HEAD_SCRIPT } from "../../inspector/canvas/documentHeadScript.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -158,6 +159,10 @@ export interface TransformIndexHtmlOptions {
   headScript?: string;
 }
 
+const SITE_MOVES_ID = "nudge-ui:site-moves";
+const RESOLVED_SITE_MOVES_ID = `\0${SITE_MOVES_ID}`;
+const SITE_MOVES_EVENT = "nudge-ui:moved";
+
 export function transformIndexHtmlHtml(
   html: string,
   command: "serve" | "build",
@@ -202,6 +207,7 @@ export function createVitePlugins(
   const enabled = isNudgeUiEnabled(options.enabled);
   let root: string | undefined;
   let buildOutputDirectory: string | undefined;
+  let base = "/";
   let command: "serve" | "build" = "serve";
   let demoBuild = false;
   let watchBuild = false;
@@ -686,6 +692,14 @@ export function createVitePlugins(
     return framework?.contracts() ?? [];
   }
 
+  const sites = createSiteTracker();
+  /** Tells open pages where each element went when its file changed, so pending edits stay on their element. */
+  function reportSiteMoves(server: ViteDevServer, file: string, code: string): void {
+    const path = catalogPath(file);
+    const moves = [...sites.update(file, code)].map(([from, to]) => [`${path}:${from}`, `${path}:${to}`]);
+    if (moves.length > 0) server.ws.send({ type: "custom", event: SITE_MOVES_EVENT, data: moves });
+  }
+
   const plugin: Plugin = {
     name: "nudge-ui",
     enforce: "pre",
@@ -713,6 +727,7 @@ export function createVitePlugins(
     configResolved(config: ResolvedConfig) {
       root = config.root;
       command = config.command;
+      base = config.base ?? "/";
       demoBuild = options.demo === true && config.mode === "nudge-demo";
       watchBuild = Boolean(config.build?.watch);
       buildOutputDirectory = config.build?.outDir
@@ -790,6 +805,7 @@ export function createVitePlugins(
       if (command === "build" && !watchBuild) framework?.dispose();
     },
     resolveId(id) {
+      if (id === SITE_MOVES_ID) return RESOLVED_SITE_MOVES_ID;
       if (id === VIRTUAL_TOKENS_ID || id === RESOLVED_TOKENS_ID) return RESOLVED_TOKENS_ID;
       if (id === VIRTUAL_INSPECTOR_ID || id === RESOLVED_INSPECTOR_ID) return RESOLVED_INSPECTOR_ID;
       if (componentSheetEnabled() && componentSheetModuleTarget(id) !== undefined) {
@@ -809,6 +825,9 @@ export function createVitePlugins(
         const runtime = buildRuntimeSnapshot();
         lastPublishedGeneration = runtime.tokenGeneration;
         return `export const tokenCatalog = ${JSON.stringify(runtime.tokenCatalog)};\nexport const tokens = ${JSON.stringify(runtime.tokens)};\nexport const tokenDiagnostics = ${JSON.stringify(runtime.tokenDiagnostics)};\nexport const tokenGeneration = ${JSON.stringify(runtime.tokenGeneration)};\nexport const nudgeUiProjectId = ${JSON.stringify(runtime.projectId)};\nexport default tokens;\n`;
+      }
+      if (id === RESOLVED_SITE_MOVES_ID) {
+        return `import.meta.hot?.on("${SITE_MOVES_EVENT}", (detail) => window.dispatchEvent(new CustomEvent("${SITE_MOVES_EVENT}", { detail })));`;
       }
       if (id === RESOLVED_INSPECTOR_ID) {
         if (command === "build" && !demoBuild) {
@@ -879,6 +898,7 @@ export function createVitePlugins(
           return null;
         }
         if (!framework) return null;
+        if (command === "serve" && framework.owns(id) && isHostSource(id)) sites.seed(id, code);
         return framework.transform({
           resolve: async (specifier, importer) => {
             const resolved = await this.resolve(specifier, importer, { skipSelf: true });
@@ -898,7 +918,11 @@ export function createVitePlugins(
         demo: options.demo === true,
         ...(headScript ? { headScript } : {}),
       });
-      return out === null ? undefined : out;
+      if (command !== "serve" || !framework) return out ?? undefined;
+      // The editor's own document already carries the client, but it still has to hear about moved code.
+      const page = out ?? html;
+      const listener = `<script type="module" src="${base}@id/__x00__${SITE_MOVES_ID}"></script>\n`;
+      return page.includes("</body>") ? page.replace("</body>", `${listener}</body>`) : page + listener;
     },
     async handleHotUpdate(ctx) {
       if (!enabled || command !== "serve") return;
@@ -918,7 +942,9 @@ export function createVitePlugins(
         const previousGeneration = currentTokenGeneration();
         const previousContracts = JSON.stringify(componentContractCatalog());
         try {
-          framework.observe(ctx.file, await ctx.read());
+          const code = await ctx.read();
+          reportSiteMoves(ctx.server, ctx.file, code);
+          framework.observe(ctx.file, code);
         } catch {
           framework.forget(ctx.file);
         }

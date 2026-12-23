@@ -829,6 +829,32 @@ describe("nudgeUi token catalog compiler", () => {
     expect(await plugin.load(tokenVirtual.id)).not.toContain("--package-active");
   });
 
+  it("tells open pages where elements went when their file changes", async () => {
+    const root = tempDir("nudge-ui-site-moves-");
+    const component = join(root, "src", "App.tsx");
+    const code = "export const App = () => (\n  <main><p>Text</p></main>\n);\n";
+    const plugin = devPlugin();
+    const sent: unknown[] = [];
+    const server = { ...nullServer({ ...activeModuleGraph(), getModuleById: () => undefined, invalidateModule() {} }), ws: { send: (message: unknown) => sent.push(message) } };
+    startDevServer(plugin, root, server);
+    const { handler } = (plugin as unknown as { transform: { handler(this: unknown, code: string, id: string): Promise<unknown> } }).transform;
+    await handler.call({ resolve: async () => null, warn() {} }, code, component);
+
+    await plugin.handleHotUpdate({ file: component, read: async () => `\n${code}`, server, modules: [] });
+
+    expect(sent).toContainEqual({
+      type: "custom", event: "nudge-ui:moved", data: [["src/App.tsx:2:4", "src/App.tsx:3:4"], ["src/App.tsx:2:10", "src/App.tsx:3:10"]],
+    });
+  });
+
+  it("listens for moved elements under the configured base, also on a page without a closing body tag", () => {
+    const plugin = devPlugin();
+    plugin.configResolved({ root: "/app", command: "serve", base: "/admin/" } as Parameters<DevPlugin["configResolved"]>[0]);
+    for (const html of [SAMPLE_HTML, "<div id=root></div>"]) {
+      expect(plugin.transformIndexHtml(html)).toContain('src="/admin/@id/__x00__nudge-ui:site-moves"');
+    }
+  });
+
   it("ignores conventional build output when compiling the dev token catalog", async () => {
     const parent = tempDir("nudge-ui-build-output-");
     const root = join(parent, "app");
