@@ -300,6 +300,8 @@ export function registerCardFrame(cardId: string, iframe: CanvasFrame): void {
       appliedCss: null,
     });
   } else {
+    // A frame that finishes loading after its page said it was ready has just ended this session.
+    previewDocuments.set(cardId, existing.previewDocument);
     startPreviewDocumentSession(existing.previewDocument);
   }
   frameSourceRegistry.set(cardId, iframe);

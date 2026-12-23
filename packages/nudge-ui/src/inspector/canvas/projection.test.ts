@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   computeProjectionForCard,
+  getCanonicalFrameProjection,
   getCanvasPreviewDocument,
   invalidateCanvasPreviewDocument,
   resetProjectionRevision,
@@ -306,6 +307,21 @@ describe("projection", () => {
     expect(isCanvasCanonicalProjectionRevisionCurrent(iframe.contentDocument, 1)).toBe(true);
 
     unregisterCardFrame("card-1");
+  });
+
+  it("keeps checking edits in a frame that finishes loading after its page said it was ready", () => {
+    const iframe = document.createElement("iframe");
+    document.body.appendChild(iframe);
+    if (!iframe.contentWindow) throw new Error("iframe did not initialise");
+    vi.spyOn(iframe.contentWindow, "postMessage").mockImplementation(() => undefined);
+    registerCardFrame("card-late", iframe);
+    invalidateCanvasPreviewDocument("card-late");
+    registerCardFrame("card-late", iframe);
+
+    const revision = sendProjectionToCard({ id: "card-late" }, iframe)!;
+
+    expect(getCanonicalFrameProjection("card-late", revision)).not.toBeNull();
+    unregisterCardFrame("card-late");
   });
 
   it("does not classify a temporary verification projection as canonical", async () => {
