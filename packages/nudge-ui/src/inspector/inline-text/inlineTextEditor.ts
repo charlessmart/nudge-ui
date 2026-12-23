@@ -650,7 +650,6 @@ function makeSession(candidate: TextBindingCandidate): InlineTextSession {
     doc.removeEventListener("submit", suppressInteractiveAction, true);
     ownerWindow?.removeEventListener("pagehide", onFrameDisposed);
     ownerWindow?.removeEventListener("beforeunload", onFrameDisposed);
-    ownerWindow?.removeEventListener("unload", onFrameDisposed);
     ownerWindow?.removeEventListener("popstate", onRouteDisposed);
     ownerWindow?.removeEventListener("hashchange", onRouteDisposed);
     if (history && originalPushState && history.pushState === patchedPushState) {
@@ -1069,7 +1068,6 @@ function makeSession(candidate: TextBindingCandidate): InlineTextSession {
   patchRouteHistory();
   ownerWindow?.addEventListener("pagehide", onFrameDisposed);
   ownerWindow?.addEventListener("beforeunload", onFrameDisposed);
-  ownerWindow?.addEventListener("unload", onFrameDisposed);
   ownerWindow?.addEventListener("popstate", onRouteDisposed);
   ownerWindow?.addEventListener("hashchange", onRouteDisposed);
   const OwnerMutationObserver = ownerWindow?.MutationObserver;
