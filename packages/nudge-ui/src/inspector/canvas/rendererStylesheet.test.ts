@@ -277,7 +277,7 @@ describe("handleReplaceStyles", () => {
         props: null,
         ariaLabel: null,
         domPath: "main.hero > h1.title",
-        elementId: null,
+        elementId: null, trail: null,
       }],
     }), TEST_PROJECT, TEST_WORKSPACE, TEST_CARD_ID);
 
@@ -288,7 +288,7 @@ describe("handleReplaceStyles", () => {
 
   it("rejects runtime identities that are not generated identities", () => {
     const result = validateReplaceStyles(makeMsg({
-      runtimeIdentities: [{ cid: "Heading", src: null, tagName: "h1", text: null, props: null, ariaLabel: null, domPath: null, elementId: null }],
+      runtimeIdentities: [{ cid: "Heading", src: null, tagName: "h1", text: null, props: null, ariaLabel: null, domPath: null, elementId: null, trail: null }],
     }), TEST_PROJECT, TEST_WORKSPACE, TEST_CARD_ID);
     expect(result).toEqual({ valid: false, reason: "runtime identities are invalid" });
   });

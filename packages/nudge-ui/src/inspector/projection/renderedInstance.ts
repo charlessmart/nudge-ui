@@ -8,6 +8,7 @@ import { parseDataSrc } from "../selection/resolveSelection.ts";
 import { relocateSourceSite, sourceSiteSelector } from "../selection/sourceSite.ts";
 import { isRenderedInstanceOverride } from "../changes/editModel.ts";
 import type { RenderedInstanceOverride, RenderedInstanceRef, SourceSiteRef } from "../changes/editModel.ts";
+import { trailEvidence } from "../runtime/componentTrail.ts";
 import { boundRuntimeEvidence, isRuntimeGeneratedSource, normalizeRuntimeTag, runtimeDomPath } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import { isWrapperSource } from "../changes/wrapperIdentity.ts";
 import { textWithoutDeletes } from "./deletePreview.ts";
@@ -113,6 +114,7 @@ export function captureRenderedInstance(el: HTMLElement): RenderedInstanceRef | 
         tagName: normalizeRuntimeTag(el.tagName),
         domPath: runtimeDomPath(el),
         elementId: boundRuntimeEvidence(el.id || null),
+        ...trailEvidence(el),
       } : {}),
       ...(callsites.length > 0 ? { callsites } : {}),
     },

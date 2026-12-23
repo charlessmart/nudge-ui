@@ -1,3 +1,4 @@
+import { isComponentTrail, type ComponentStep } from "../changes/editModel.ts";
 import type { RuntimeElementEvidence } from "../changes/types.ts";
 import type { DraftContents } from "../drafts/model.ts";
 import { structuralRefs } from "../changes/wrapperIdentity.ts";
@@ -8,7 +9,9 @@ import {
   normalizeRuntimeText,
   RUNTIME_ELEMENT_CID_PREFIX,
   runtimeDomPath,
+  sourceMarkOf,
 } from "./staticHtmlRuntimeIdentity.ts";
+import { kinship, readComponentTrail } from "./componentTrail.ts";
 import { domPathResemblance, sameElementId } from "./domPathResemblance.ts";
 
 export interface RuntimeIdentityClaim {
@@ -20,6 +23,7 @@ export interface RuntimeIdentityClaim {
   readonly ariaLabel: string | null;
   readonly domPath: string | null;
   readonly elementId: string | null;
+  readonly trail: readonly ComponentStep[] | null;
 }
 
 interface ClaimState {
@@ -52,6 +56,7 @@ function claimFromEvidence(cid: string, src: string | null, evidence: RuntimeEle
     ariaLabel: evidence.ariaLabel,
     domPath: evidence.domPath ?? null,
     elementId: evidence.elementId ?? null,
+    trail: evidence.trail ?? null,
   };
 }
 
@@ -73,6 +78,7 @@ export function collectRuntimeIdentityClaims({ changes, structuralChanges }: Dra
         ariaLabel: change.target.ariaLabel,
         domPath: change.target.domPath ?? null,
         elementId: change.target.elementId ?? null,
+        trail: change.target.trail ?? null,
       });
       continue;
     }
@@ -92,6 +98,7 @@ export function collectRuntimeIdentityClaims({ changes, structuralChanges }: Dra
         ariaLabel: boundRuntimeEvidence(locator.ariaLabel ?? null),
         domPath: locator.domPath ?? null,
         elementId: locator.elementId ?? null,
+        trail: locator.trail ?? null,
       });
     }
   }
@@ -107,47 +114,46 @@ function hasStableMatch(element: HTMLElement, claim: RuntimeIdentityClaim): bool
     && boundRuntimeEvidence(element.getAttribute("data-cprops")) === claim.props;
 }
 
-function rank(element: HTMLElement, claim: RuntimeIdentityClaim): readonly [number, number] | null {
-  if (claim.domPath === null) return null;
-  const resemblance = domPathResemblance(claim.domPath, element);
-  if (resemblance === null || resemblance < MIN_HASHED_CLASS_RESEMBLANCE) return null;
-  return [normalizeRuntimeText(element.textContent) === claim.text ? 1 : 0, resemblance];
+type Rank = readonly number[];
+
+function hasText(element: HTMLElement, { text }: RuntimeIdentityClaim): boolean {
+  return normalizeRuntimeText(element.textContent) === text;
 }
 
-/** Prefer the single rendered candidate; responsive layouts can keep hidden copies of the same markup. */
-function onlyRendered(tied: readonly HTMLElement[]): HTMLElement | null {
-  const rendered = tied.filter((element) => element.getClientRects().length > 0);
-  return rendered.length === 1 ? rendered[0]! : null;
+function resemblanceTo({ domPath }: RuntimeIdentityClaim, element: HTMLElement, depth?: number): number | null {
+  const resemblance = domPath === null ? null : domPathResemblance(domPath, element, depth);
+  return resemblance !== null && resemblance >= MIN_HASHED_CLASS_RESEMBLANCE ? resemblance : null;
 }
 
-/** Never claims an element with authored or another claim's identity; exact evidence wins, then strict rank; ties stay pending. */
-function findClaimedElement(doc: Document, evidence: readonly RuntimeIdentityClaim[], claimed: ReadonlySet<string>): HTMLElement | null {
-  const claim = evidence[0]!;
-  if (!claim.tagName) return null;
-  let elements: HTMLElement[];
-  try {
-    elements = Array.from(doc.getElementsByTagName(claim.tagName)) as HTMLElement[];
-  } catch {
-    return null;
-  }
-  const candidates = elements.filter((element) => {
-    const cid = element.getAttribute("data-cid");
-    if (cid !== null && (!isGeneratedCid(cid) || claimed.has(cid))) return false;
-    return hasStableMatch(element, claim);
-  });
-  for (const facts of evidence) {
-    const exact = candidates.filter((element) => (facts.domPath === null || runtimeDomPath(element) === facts.domPath)
-      && normalizeRuntimeText(element.textContent) === facts.text);
-    if (exact.length === 1) return exact[0]!;
-    if (exact.length > 1) {
-      const rendered = onlyRendered(exact);
-      if (rendered) return rendered;
-    }
-  }
+function rankByLooks(element: HTMLElement, claim: RuntimeIdentityClaim): Rank | null {
+  const resemblance = resemblanceTo(claim, element);
+  return resemblance === null ? null : [hasText(element, claim) ? 1 : 0, resemblance];
+}
+
+/** The same code of the same component. `alone` when nothing else on the page is that. */
+function rankByCode(element: HTMLElement, claim: RuntimeIdentityClaim, alone: boolean): Rank | null {
+  const { trail } = claim;
+  const related = trail && kinship(trail, element);
+  if (!related) return null;
+  const sameText = hasText(element, claim);
+  // Only what the component itself draws, because the markup around it can be that of another page.
+  const resemblance = resemblanceTo(claim, element, trail[0]!.path.split(">").length);
+  const samePlace = related.instances === trail.length && (sameText || resemblance !== null);
+  // A component such as a button is everywhere, so in another place it takes more than that to be the same one.
+  const sameUse = sameText && (alone || related.code > 1);
+  return samePlace || sameUse ? [related.code, related.instances, sameText ? 1 : 0, resemblance ?? 0] : null;
+}
+
+/** More than one when nothing sets them apart. */
+function highestRanked(
+  candidates: readonly HTMLElement[],
+  evidence: readonly RuntimeIdentityClaim[],
+  rank: (element: HTMLElement, facts: RuntimeIdentityClaim) => Rank | null,
+): readonly HTMLElement[] {
   let best: HTMLElement[] = [];
-  let bestRank: readonly [number, number] | null = null;
+  let bestRank: Rank | null = null;
   for (const element of candidates) {
-    let elementRank: readonly [number, number] | null = null;
+    let elementRank: Rank | null = null;
     for (const facts of evidence) {
       const next = rank(element, facts);
       if (next && (!elementRank || compareRanks(next, elementRank) > 0)) elementRank = next;
@@ -161,11 +167,51 @@ function findClaimedElement(doc: Document, evidence: readonly RuntimeIdentityCla
       best.push(element);
     }
   }
+  return best;
+}
+
+/** Prefer the single rendered candidate; responsive layouts can keep hidden copies of the same markup. */
+function onlyRendered(tied: readonly HTMLElement[]): HTMLElement | null {
+  const rendered = tied.filter((element) => element.getClientRects().length > 0);
+  return rendered.length === 1 ? rendered[0]! : null;
+}
+
+/**
+ * Never claims an element with authored or another claim's identity; exact evidence wins, then what React knows about its
+ * code, then its looks; ties stay pending. A mark that Nudge found itself gives way: the edit was made before it, or without it.
+ */
+function findClaimedElement(doc: Document, evidence: readonly RuntimeIdentityClaim[], claimed: ReadonlySet<string>): HTMLElement | null {
+  const claim = evidence[0]!;
+  if (!claim.tagName) return null;
+  let elements: HTMLElement[];
+  try {
+    elements = Array.from(doc.getElementsByTagName(claim.tagName)) as HTMLElement[];
+  } catch {
+    return null;
+  }
+  const candidates = elements.filter((element) => {
+    const cid = element.getAttribute("data-cid");
+    if (cid !== null && !sourceMarkOf(element) && (!isGeneratedCid(cid) || claimed.has(cid))) return false;
+    return hasStableMatch(element, claim);
+  });
+  for (const facts of evidence) {
+    const exact = candidates.filter((element) => (facts.domPath === null || runtimeDomPath(element) === facts.domPath)
+      && hasText(element, facts));
+    if (exact.length === 1) return exact[0]!;
+    if (exact.length > 1) {
+      const rendered = onlyRendered(exact);
+      if (rendered) return rendered;
+    }
+  }
+  const sameCode = candidates.filter((element) => evidence.some(({ trail }) => trail && kinship(trail, element)));
+  const related = highestRanked(sameCode, evidence, (element, facts) => rankByCode(element, facts, sameCode.length === 1));
+  const best = related.length > 0 ? related : highestRanked(candidates, evidence, rankByLooks);
   return best.length > 1 ? onlyRendered(best) : best[0] ?? null;
 }
 
-function compareRanks(a: readonly [number, number], b: readonly [number, number]): number {
-  return a[0] - b[0] || a[1] - b[1];
+function compareRanks(a: Rank, b: Rank): number {
+  const index = a.findIndex((value, place) => value !== b[place]);
+  return index < 0 ? 0 : a[index]! - b[index]!;
 }
 
 function hasIdentity(doc: Document, cid: string): boolean {
@@ -184,7 +230,9 @@ function attachClaims(doc: Document, state: ClaimState): void {
     if (!element) continue;
     element.setAttribute("data-cid", claim.cid);
     if (claim.src !== null) element.setAttribute("data-src", claim.src);
-    state.refreshed.set(claim.cid, { ...claim, text: normalizeRuntimeText(element.textContent), domPath: runtimeDomPath(element) });
+    state.refreshed.set(claim.cid, {
+      ...claim, text: normalizeRuntimeText(element.textContent), domPath: runtimeDomPath(element), trail: readComponentTrail(element),
+    });
   }
 }
 
@@ -224,6 +272,11 @@ export function applyRuntimeIdentityClaims(doc: Document, claims: readonly Runti
   observe(doc, state);
 }
 
+/** Whether an edit looks for its element by this id. */
+export function isClaimedIdentity(doc: Document, cid: string | null): boolean {
+  return cid !== null && (states.get(doc)?.claims.has(cid) ?? false);
+}
+
 export function disposeRuntimeIdentityClaims(doc: Document): void {
   states.get(doc)?.observer?.disconnect();
   states.delete(doc);
@@ -240,5 +293,6 @@ export function isRuntimeIdentityClaim(value: unknown): value is RuntimeIdentity
     && nullableString(claim.props)
     && nullableString(claim.ariaLabel)
     && nullableString(claim.domPath)
-    && nullableString(claim.elementId);
+    && nullableString(claim.elementId)
+    && (claim.trail === null || isComponentTrail(claim.trail));
 }

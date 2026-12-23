@@ -2,6 +2,7 @@ import type { TokenEntry } from "../../css/model/index.ts";
 import type { ComponentChangeRecord } from "../componentSemantics/types.ts";
 import type { VariantScope } from "../componentSemantics/variantMarkers.ts";
 import type {
+  ComponentStep,
   EditScope,
   RenderedInstanceOverride,
   StyleRuleContext,
@@ -16,6 +17,7 @@ export interface RuntimeElementEvidence {
   ariaLabel: string | null;
   domPath?: string | null;
   elementId?: string | null;
+  trail?: readonly ComponentStep[];
 }
 
 export interface SourceElementEvidence {

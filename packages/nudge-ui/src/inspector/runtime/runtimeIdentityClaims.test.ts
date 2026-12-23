@@ -7,6 +7,8 @@ import {
   collectRuntimeIdentityClaims,
   type RuntimeIdentityClaim,
 } from "./runtimeIdentityClaims.ts";
+import { readComponentTrail } from "./componentTrail.ts";
+import type { ReactFiber } from "./reactFiberTree.ts";
 import { installLazyRuntimeIdentity, normalizeRuntimeText, runtimeDomPath } from "./staticHtmlRuntimeIdentity.ts";
 
 const PAGE = [
@@ -25,6 +27,7 @@ function claimFor(element: HTMLElement, cid: string, src: string | null): Runtim
     ariaLabel: null,
     domPath: runtimeDomPath(element),
     elementId: null,
+    trail: readComponentTrail(element),
   };
 }
 
@@ -221,6 +224,59 @@ describe("runtime identity claims", () => {
     });
   });
 
+  describe("an element that React drew", () => {
+    type Draw = (parent: ReactFiber | null, index: number) => HTMLElement;
+
+    /** Every element knows the fiber it came from. A component draws one element. */
+    function h(type: string | (() => null), { key, ...attributes }: { key?: string; class?: string }, ...children: (Draw | string)[]): Draw {
+      return (parent, index) => {
+        const fiber: ReactFiber = { tag: typeof type === "string" ? 5 : 0, type, key: key ?? null, index, return: parent, memoizedProps: {} };
+        const drawn = children.map((child, at) => typeof child === "string" ? document.createTextNode(child) : child(fiber, at));
+        if (typeof type !== "string") return drawn[0] as HTMLElement;
+        const element = document.createElement(type);
+        for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+        element.append(...drawn);
+        Object.defineProperty(element, "__reactFiber$test", { value: fiber, enumerable: true });
+        return element;
+      };
+    }
+
+    function NewPage() { return null; }
+    function ThreadPage() { return "thread" as unknown as null; }
+    function PromptBox() { return "prompt" as unknown as null; }
+    function Button() { return "button" as unknown as null; }
+    const button = (text: string) => h(Button, {}, h("button", { class: "btn" }, text));
+    const promptBox = h(PromptBox, {}, h("form", { class: "prompt" }, h("textarea", {}), button("Send")));
+    const show = (page: Draw) => document.body.replaceChildren(page(null, 0));
+    const claimed = () => Array.from(document.querySelectorAll('[data-cid="nudge-ui-runtime-9"]'));
+    const edit = (element: Element) => applyRuntimeIdentityClaims(document, [claimFor(element as HTMLElement, "nudge-ui-runtime-9", null)]);
+
+    it("is found where its component is used on another page", async () => {
+      show(h(NewPage, {}, h("main", {}, h("h1", {}, "Hello"), promptBox)));
+      edit(document.querySelector("textarea")!);
+      show(h(ThreadPage, {}, h("section", { class: "thread" }, h("ol", {}), h("div", { class: "dock" }, h("textarea", {}), promptBox))));
+      await flushMutations();
+      expect(claimed()).toEqual([document.querySelector("form textarea")]);
+    });
+
+    it("is told from the identical others in its list by its key", async () => {
+      const list = (...keys: string[]) => h(ThreadPage, {}, h("ul", {}, ...keys.map((key) => h("li", { key, class: "row" }, button("Follow")))));
+      show(list("a", "b", "c"));
+      edit(document.querySelectorAll("button")[1]!);
+      show(list("new", "a", "b", "c"));
+      await flushMutations();
+      expect(claimed()).toEqual([document.querySelectorAll("button")[2]]);
+    });
+
+    it("is not confused with another use of a component that is everywhere", async () => {
+      show(h(NewPage, {}, h("main", {}, h("h1", {}, "Hello"), button("Save"))));
+      edit(document.querySelector("button")!);
+      show(h(ThreadPage, {}, h("section", {}, h("h1", {}, "Hello"), button("Delete"), button("Cancel"))));
+      await flushMutations();
+      expect(claimed()).toEqual([]);
+    });
+  });
+
   it("collects claims from saved style and text edits", () => {
     const style: ElementChangeRecord = {
       cid: "nudge-ui-runtime-7",
@@ -262,6 +318,7 @@ describe("runtime identity claims", () => {
       ariaLabel: null,
       domPath: "main.hero > h1.title",
       elementId: null,
+      trail: null,
     }]);
   });
 });

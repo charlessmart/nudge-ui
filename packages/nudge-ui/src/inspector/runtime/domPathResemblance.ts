@@ -61,7 +61,8 @@ function liveSkeleton(element: Element): string {
   return element.localName + (testAttribute ? `[${testAttribute}="${element.getAttribute(testAttribute)}"]` : "");
 }
 
-export function domPathResemblance(recorded: string, element: Element): number | null {
+/** With a depth, only that many elements count, from the one that the path is about upwards. */
+export function domPathResemblance(recorded: string, element: Element, depth = Infinity): number | null {
   const truncated = recorded.startsWith("…");
   const parts = recorded.split(" > ");
   // A truncated path begins mid-segment, so that segment is not evidence.
@@ -69,11 +70,12 @@ export function domPathResemblance(recorded: string, element: Element): number |
   const segments = parsed.filter((segment): segment is Segment => segment !== null);
   if (segments.length === 0 || segments.length !== parsed.length) return null;
   const live = runtimeDomPathElements(element);
-  if (truncated ? live.length < segments.length : live.length !== segments.length) return null;
-  const aligned = live.slice(live.length - segments.length);
+  const compared = segments.slice(-depth);
+  if (truncated || compared.length < segments.length ? live.length < compared.length : live.length !== segments.length) return null;
+  const aligned = live.slice(live.length - compared.length);
   let hashes = 0;
   let kept = 0;
-  for (const [index, segment] of segments.entries()) {
+  for (const [index, segment] of compared.entries()) {
     const current = aligned[index]!;
     if (segment.skeleton !== liveSkeleton(current) || !sameElementId(segment.id, current.id || null)) return null;
     const liveClasses = Array.from(current.classList, classEvidence);

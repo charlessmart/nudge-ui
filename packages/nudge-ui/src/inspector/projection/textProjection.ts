@@ -1,4 +1,5 @@
-import { boundRuntimeEvidence, normalizeRuntimeTag, runtimeDomPath } from "../runtime/staticHtmlRuntimeIdentity.ts";
+import { trailEvidence } from "../runtime/componentTrail.ts";
+import { boundRuntimeEvidence, isRuntimeGeneratedSource, normalizeRuntimeTag, runtimeDomPath } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import type { FrameProjection } from "../canvas/projection.ts";
 import { getActiveDraftChanges, getDraftChanges } from "../drafts/store.ts";
 import { sourceSiteSelector } from "../selection/sourceSite.ts";
@@ -357,6 +358,7 @@ export function captureTextProjectionTarget(
     tagName: normalizeRuntimeTag(element.tagName),
     elementId: boundRuntimeEvidence(element.id || null),
     domPath: runtimeDomPath(element),
+    ...(isRuntimeGeneratedSource(src) ? trailEvidence(element) : {}),
     ...pathTarget,
   };
 }

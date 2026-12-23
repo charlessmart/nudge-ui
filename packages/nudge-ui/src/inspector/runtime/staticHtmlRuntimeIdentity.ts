@@ -23,7 +23,7 @@ export function boundRuntimeEvidence(value: string | null): string | null {
 const DOM_PATH_MAX_LENGTH = 240;
 const DOM_PATH_MAX_DEPTH = 4;
 const DOM_PATH_MAX_CLASSES = 3;
-export const TEST_ID_ATTRIBUTES = ["data-testid", "data-test", "data-qa"];
+export const TEST_ID_ATTRIBUTES = ["data-testid", "data-test", "data-qa", "data-cy"];
 
 function domPathSegment(element: Element): string {
   let segment = element.localName;
@@ -75,6 +75,26 @@ const EXCLUDED_SUBTREE_TAGS = new Set([
 ]);
 
 const runtimeCreatedElements = new WeakSet<Element>();
+const sourceMarks = new WeakMap<Element, ElementMark>();
+
+/** What `data-cid` and `data-src` say about an element. */
+export interface ElementMark {
+  readonly cid: string;
+  readonly src: string;
+}
+
+/** A place in the code that was found while the page runs, as opposed to one that its build step wrote. */
+export function sourceMarkOf(element: Element): ElementMark | null {
+  const mark = sourceMarks.get(element);
+  return mark && element.getAttribute("data-cid") === mark.cid && element.getAttribute("data-src") === mark.src ? mark : null;
+}
+
+export function writeSourceMark(element: Element, mark: ElementMark): void {
+  sourceMarks.set(element, mark);
+  runtimeCreatedElements.delete(element);
+  element.setAttribute("data-cid", mark.cid);
+  element.setAttribute("data-src", mark.src);
+}
 
 export function isRuntimeGeneratedSource(src: string | null | undefined): boolean {
   return typeof src === "string" && src.startsWith(RUNTIME_UNKNOWN_SOURCE_PREFIX);
@@ -89,7 +109,7 @@ function isElement(node: Node): node is Element {
 }
 
 /** SVG roots join the identity map so an icon can be selected and inspected as one element; its paths stay part of it. */
-function isEligibleElement(element: Element): boolean {
+export function isEligibleElement(element: Element): boolean {
   const svgRoot = element.namespaceURI === SVG_NAMESPACE && element.localName === "svg";
   if (!svgRoot && element.namespaceURI !== HTML_NAMESPACE) return false;
   if (DOCUMENT_STRUCTURE_TAGS.has(element.tagName) || EXCLUDED_SUBTREE_TAGS.has(element.tagName)) return false;
@@ -209,17 +229,12 @@ export function installLazyRuntimeIdentity(doc: Document = document): () => void
   };
 }
 
-interface RuntimeIdentity {
-  readonly cid: string;
-  readonly src: string;
-}
-
 function createIdentityAllocator(doc: Document, scope = ""): (element: Element) => void {
   const usedCids = existingAttributeValues(doc, "data-cid");
   const usedSources = existingAttributeValues(doc, "data-src");
   let nextId = 1;
 
-  function nextIdentity(): RuntimeIdentity {
+  function nextIdentity(): ElementMark {
     while (true) {
       const id = nextId++;
       const cid = `${RUNTIME_ELEMENT_CID_PREFIX}${scope}${id}`;

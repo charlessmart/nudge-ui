@@ -19,6 +19,7 @@ import type {
   TextProjectionTarget,
 } from "./editModel.ts";
 import {
+  isComponentTrail,
   isPageValue,
   isRenderedInstanceOverride,
   isStyleRuleContextValue,
@@ -297,6 +298,7 @@ export function serializeTextContentChange(change: TextContentChangeRecord): Ser
       ...(change.target.tagName !== undefined ? { tagName: change.target.tagName } : {}),
       ...(change.target.elementId !== undefined ? { elementId: change.target.elementId } : {}),
       ...(change.target.domPath !== undefined ? { domPath: change.target.domPath } : {}),
+      ...(change.target.trail !== undefined ? { trail: change.target.trail } : {}),
       ...(change.target.textNodePath?.length
         ? { textNodePath: [...change.target.textNodePath] }
         : {}),
@@ -396,6 +398,7 @@ export function deserializeTextContentChange(serialized: SerializableTextContent
       ...(serialized.target.tagName !== undefined ? { tagName: serialized.target.tagName } : {}),
       ...(serialized.target.elementId !== undefined ? { elementId: serialized.target.elementId } : {}),
       ...(serialized.target.domPath !== undefined ? { domPath: serialized.target.domPath } : {}),
+      ...(serialized.target.trail !== undefined ? { trail: serialized.target.trail } : {}),
       ...(serialized.target.textNodePath?.length
         ? { textNodePath: [...serialized.target.textNodePath] }
         : {}),
@@ -484,7 +487,8 @@ function isComponentInvocationEvidenceValue(value: unknown): value is ComponentI
 
 function isRuntimeElementEvidenceValue(value: unknown): value is NonNullable<ElementChangeRecord["runtimeEvidence"]> {
   return isRecord(value)
-    && hasOnlyKeys(value, ["reason", "tagName", "text", "props", "ariaLabel", "domPath", "elementId"])
+    && hasOnlyKeys(value, ["reason", "tagName", "text", "props", "ariaLabel", "domPath", "elementId", "trail"])
+    && (value.trail === undefined || isComponentTrail(value.trail))
     && (value.reason === undefined || value.reason === "runtime-created" || value.reason === "unannotated")
     && typeof value.tagName === "string"
     && (typeof value.text === "string" || value.text === null)

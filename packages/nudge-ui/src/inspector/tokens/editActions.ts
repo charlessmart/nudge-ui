@@ -20,6 +20,7 @@ import { changeKey } from "../changes/model.ts";
 import { isPageTarget, PAGE_TARGET_CID } from "../selection/pageTarget.ts";
 import { inlineStyleSource } from "../styleEditors/inlineAuthored.ts";
 import { isWrapperElement, wrapperEvidence } from "../changes/wrapperIdentity.ts";
+import { trailEvidence } from "../runtime/componentTrail.ts";
 
 function elementCid(el: HTMLElement): string {
   return isPageTarget(el) ? PAGE_TARGET_CID : el.getAttribute("data-cid") ?? "";
@@ -54,6 +55,7 @@ function sourceFields(el: HTMLElement): SourceFields {
     ariaLabel: boundRuntimeEvidence(el.getAttribute("aria-label")),
     domPath: runtimeDomPath(el),
     elementId: boundRuntimeEvidence(el.id || null),
+    ...trailEvidence(el),
   });
   if (isRuntimeCreatedElement(el) || isRuntimeGeneratedSource(src)) {
     return {
