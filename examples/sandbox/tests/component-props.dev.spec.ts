@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { revertChange } from "./inspector.ts";
 import { managedSheetText } from "./managedSheet.ts";
 import { openEditor } from "@nudge-ui/compatibility/playwright";
 
@@ -38,7 +39,7 @@ test("edits typed React component props through the real component invocation", 
   await expect(button).toBeDisabled();
 
   const changes = page.locator('[data-test="changes-log"]');
-  await changes.locator('[data-test="changes-toggle"]').click();
+  await page.locator('[data-test="changes-toggle"]').click();
   await expect(changes.locator('[data-test="change-row"]')).toHaveCount(3);
 
   const managedCss = await managedSheetText(page);
@@ -47,16 +48,12 @@ test("edits typed React component props through the real component invocation", 
 
   await page.locator('[data-test="copy-prompt"]').click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  expect(prompt).toContain("## Component prop changes");
-  expect(prompt).toContain("SemanticButton invocation");
-  expect(prompt).toContain("`variant`: `primary` → `secondary`");
-  expect(prompt).toContain("`size`: `small` → `large`");
-  expect(prompt).toContain("`disabled`: `false` → `true`");
-  expect(prompt).toContain("src/ui/SemanticButton#SemanticButton");
+  expect(prompt).toContain("Every SemanticButton component rendered from src/ComponentPropsPage.tsx:");
+  expect(prompt).toContain('Change the variant prop from "primary" to "secondary".');
+  expect(prompt).toContain('Change the size prop from "small" to "large".');
+  expect(prompt).toContain("Change the disabled prop from false to true.");
 
-  await changes
-    .locator('[data-test="change-row"][data-property="variant"] [data-test="change-revert"]')
-    .click();
+  await revertChange(page, "variant");
   await expect(button).toHaveAttribute("data-rendered-variant", "primary");
   await expect(changes.locator('[data-test="change-row"]')).toHaveCount(2);
 });

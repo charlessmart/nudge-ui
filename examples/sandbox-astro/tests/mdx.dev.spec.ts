@@ -27,7 +27,7 @@ test("dev: MDX prose edits survive replay and revert to their original text", as
   await page.reload();
   await expect(copy).toHaveText("The sample page contains updated content.");
   const changes = page.locator('[data-test="changes-log"]');
-  await changes.locator('[data-test="changes-toggle"]').click();
+  await page.locator('[data-test="changes-toggle"]').click();
   await expect(changes.locator('[data-test="change-row"]')).toHaveCount(1);
   await changes.locator('[data-test="change-revert"]').click();
   await expect(copy).toHaveText("The sample page contains editable content.");
