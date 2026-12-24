@@ -7,6 +7,7 @@ it("keys the shared components draft and recognizes sheet documents", () => {
   expect(targetFromKey("components")).toEqual({ kind: "components" });
   expect(isDraftTarget({ kind: "components" })).toBe(true);
   expect(documentTarget(`${window.location.origin}/__nudge_ui__/components?component=a%3AB`)).toEqual({ kind: "components" });
+  expect(documentTarget(`${window.location.origin}/docs/__nudge_ui__/components?component=a%3AB`)).toEqual({ kind: "components" });
   expect(documentTarget(`${window.location.origin}/about`).kind).toBe("application");
 });
 

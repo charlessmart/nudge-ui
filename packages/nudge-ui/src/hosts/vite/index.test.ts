@@ -288,6 +288,41 @@ describe("nudgeUi client transport", () => {
     expect(transformed.filter((id) => id.includes("html-proxy"))).toEqual([]);
   });
 
+  it("opens in an app served under a base path", async ({ onTestFinished }) => {
+    const vite = await createServer({
+      configFile: false,
+      base: "/studio/",
+      server: { middlewareMode: true, ws: false, watch: null, preTransformRequests: false },
+    });
+    onTestFinished(() => vite.close());
+    type Middleware = (
+      request: { url: string; method: string; headers?: Record<string, string> },
+      response: { statusCode: number; setHeader(name: string, value: string): void; end(body?: string): void },
+      next: () => void,
+    ) => Promise<void>;
+    let middleware: Middleware | undefined;
+    const plugin = devPlugin();
+    plugin.configResolved({ root: "/project", command: "serve" });
+    plugin.configureServer({
+      config: { base: "/studio/" },
+      middlewares: { use: (handler: Middleware) => { middleware = handler; } },
+      transformIndexHtml: vite.transformIndexHtml,
+      watcher: { on: () => undefined },
+    });
+    let body = "";
+    const response = { statusCode: 0, setHeader: vi.fn(), end: (value = "") => { body = value; } };
+
+    await middleware!({ url: "/studio/?nudge-ui=on", method: "GET", headers: { accept: "text/html" } }, response, vi.fn());
+    expect(body).toContain('src="/studio/@vite/client"');
+    expect(body).toContain('src="/__nudge_ui__/client.mjs"');
+
+    // What a Vite without `vite-ignore` makes of the same address.
+    const next = vi.fn();
+    await middleware!({ url: "/studio/__nudge_ui__/editor", method: "GET" }, response, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(response.statusCode).toBe(200);
+  });
+
   it("rejects non-GET requests to reserved client routes", async () => {
     type Middleware = (
       request: { url: string; method: string },

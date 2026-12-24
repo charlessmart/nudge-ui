@@ -272,6 +272,7 @@ describe("withNudgeUi — development output shape", () => {
     const proxy = resolved.beforeFiles[0];
     expect(proxy?.source).toBe("/__nudge_ui__/:path*");
     expect(proxy?.destination).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/__nudge_ui__/);
+    expect(proxy).toMatchObject({ basePath: false });
     expect(Number(proxy!.destination.match(/:(\d+)/)?.[1])).toBeGreaterThan(0);
     expect(resolved.beforeFiles.slice(1, 5)).toEqual([
       expect.objectContaining({
@@ -338,6 +339,26 @@ describe("withNudgeUi — development output shape", () => {
 
     withNudgeUi({})("phase-production-build");
     expect(existsSync(join(root, "app", "%5F%5Fnudge_ui%5F%5F"))).toBe(false);
+  });
+
+  it("finds component sheets under the app's base path, next to the app's own redirects", async () => {
+    const root = makeProject();
+    projectRoots.push(root);
+    mkdirSync(join(root, "app"), { recursive: true });
+    writeFileSync(join(root, "app", "layout.tsx"), "export default function L({ children }) { return <html><body>{children}</body></html>; }\n");
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+    const own = { source: "/old", destination: "/new", permanent: true };
+    const config = resolveForDevelopment({ basePath: "/docs", redirects: () => [own] } as NudgeUiNextConfig);
+
+    expect(await config.redirects?.()).toEqual([
+      {
+        source: "/__nudge_ui__/components/:path*",
+        destination: "/docs/__nudge_ui__/components/:path*",
+        basePath: false,
+        permanent: false,
+      },
+      own,
+    ]);
   });
 
   it("leaves page extensions and the proxy alone when sheets are off", async () => {

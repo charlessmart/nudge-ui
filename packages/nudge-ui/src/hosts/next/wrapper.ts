@@ -11,6 +11,7 @@ import { buildManifest } from "./manifest.ts";
 import { nudgeUiRepositoryPackagePath } from "./repositoryScope.ts";
 import { isNudgeUiEnabled } from "../environment.ts";
 import {
+  NUDGE_UI_COMPONENTS_PATH,
   NUDGE_UI_EDITOR_QUERY_PARAM,
   NUDGE_UI_EDITOR_QUERY_VALUE,
   NUDGE_UI_LEGACY_EDITOR_QUERY_VALUE,
@@ -28,6 +29,8 @@ export interface NudgeUiNextConfig {
     context: { dev: boolean; [key: string]: unknown },
   ) => Record<string, unknown>;
   rewrites?: (() => Promise<RewritesShape> | RewritesShape) | RewritesShape;
+  redirects?: () => Promise<object[]> | object[];
+  basePath?: string;
   transpilePackages?: string[];
   pageExtensions?: string[];
 }
@@ -310,14 +313,17 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
     return { ...merged, module: { ...module, rules } };
   };
 
+  // Nudge asks for its own files at the root, also when the app is served under a `basePath`.
   const proxyRewrite = (port: number): RewritesSource => sheet
     ? {
       source: `${NUDGE_UI_ROUTE_PREFIX}:path((?!components(?:$|/)).*)`,
       destination: `http://127.0.0.1:${port}${NUDGE_UI_ROUTE_PREFIX}:path`,
+      basePath: false,
     }
     : {
       source: `${NUDGE_UI_ROUTE_PREFIX}:path*`,
       destination: `http://127.0.0.1:${port}${NUDGE_UI_ROUTE_PREFIX}:path*`,
+      basePath: false,
     };
 
   const editorRewrite = (port: number, value: string, header: { key: string; value: string }): RewritesSource => ({
@@ -366,6 +372,18 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
   };
 
   nextConfig.rewrites = resolveRewrites;
+  // The sheet is a page of the app, so it is the one address that does have the base path.
+  if (sheet && source.basePath) {
+    nextConfig.redirects = async () => [
+      {
+        source: `${NUDGE_UI_COMPONENTS_PATH}/:path*`,
+        destination: `${source.basePath}${NUDGE_UI_COMPONENTS_PATH}/:path*`,
+        basePath: false,
+        permanent: false,
+      },
+      ...(await source.redirects?.() ?? []),
+    ];
+  }
 
   return nextConfig as T;
 }

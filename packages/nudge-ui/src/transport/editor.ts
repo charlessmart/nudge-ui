@@ -206,7 +206,7 @@ export function createNudgeUiEditorDocument(): string {
 </head>
 <body style="${EDITOR_FILL};overflow:hidden">
   <div id="${NUDGE_UI_MOUNT_ID}" style="${EDITOR_FILL}"></div>
-  <script type="module" src="${NUDGE_UI_CLIENT_PATH}" data-nudge-ui-client data-nudge-ui-manifest="${NUDGE_UI_MANIFEST_PATH}"></script>
+  <script vite-ignore type="module" src="${NUDGE_UI_CLIENT_PATH}" data-nudge-ui-client data-nudge-ui-manifest="${NUDGE_UI_MANIFEST_PATH}"></script>
 </body>
 </html>`;
 }

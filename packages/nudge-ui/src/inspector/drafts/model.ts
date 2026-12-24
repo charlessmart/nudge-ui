@@ -68,9 +68,9 @@ export function componentsTarget(): ComponentsTarget {
   return { kind: "components" };
 }
 
+/** By its ending: Next serves the sheet under the app's `basePath`. */
 export function isComponentsUrl(url: string): boolean {
-  const path = new URL(url, window.location.href).pathname;
-  return path === NUDGE_UI_COMPONENTS_PATH || path === `${NUDGE_UI_COMPONENTS_PATH}/`;
+  return new URL(url, window.location.href).pathname.replace(/\/$/, "").endsWith(NUDGE_UI_COMPONENTS_PATH);
 }
 
 export function documentTarget(url: string): DraftTarget {

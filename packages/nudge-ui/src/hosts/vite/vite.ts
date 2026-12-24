@@ -35,6 +35,7 @@ import {
   NUDGE_UI_CLIENT_PATH,
   NUDGE_UI_MANIFEST_PATH,
   NUDGE_UI_RELOAD_PATH,
+  NUDGE_UI_ROUTE_PREFIX,
 } from "../../transport/index.ts";
 import { discoverCssImportGraph, stripCssQuery } from "./tokens/activeStylesheets.ts";
 import {
@@ -830,7 +831,12 @@ export function createVitePlugins(
         readComponents: () => void framework?.readProject(),
         sourceRevision: () => sourceRevision.value(),
       });
+      // Vite puts its base path in front of every address in the pages it handles, Nudge's own included.
+      const basedPrefix = `${server.config?.base ?? "/"}${NUDGE_UI_ROUTE_PREFIX.slice(1)}`;
       server.middlewares?.use(async (request, response, next) => {
+        if (request.url?.startsWith(basedPrefix)) {
+          request.url = `${NUDGE_UI_ROUTE_PREFIX}${request.url.slice(basedPrefix.length)}`;
+        }
         try {
           if (await reservedRoutes(request, response)) return;
         } catch (error) {
