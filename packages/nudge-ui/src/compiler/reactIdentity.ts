@@ -364,8 +364,13 @@ function walk(node: Node, scopeStack: string[], state: WalkState): void {
           state.changed = true;
         }
       }
-      // Only host elements write `style` to the DOM; a component's `style` prop may go anywhere.
       const hostName = elementName(nameNode);
+      // Nudge may set its own attributes on the root element before React hydrates it, which React warns about.
+      if (hostName === "html" && !hasAttr(attrs, "suppressHydrationWarning")) {
+        ms.appendRight(end, " suppressHydrationWarning");
+        state.changed = true;
+      }
+      // Only host elements write `style` to the DOM; a component's `style` prop may go anywhere.
       if (hostName && !isComponentName(hostName) && !hostName.includes(".") && !hasAttr(attrs, STYLE_PROVENANCE_ATTRIBUTE)) {
         const cstyle = serialisedStyleProvenance(attrs, state);
         if (cstyle) {

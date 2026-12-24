@@ -80,6 +80,18 @@ describe("injectIdentity — data-src", () => {
 
 });
 
+describe("injectIdentity — the root element", () => {
+  const layout = (html: string): string => injectIdentity(`const Layout = () => ${html};`, "/src/Layout.tsx")!.code;
+
+  it("keeps React from warning about what Nudge sets on it", () => {
+    expect(layout(`<html lang="en"><body /></html>`)).toContain(` suppressHydrationWarning lang="en">`);
+  });
+
+  it("leaves the app's own choice alone", () => {
+    expect(layout(`<html suppressHydrationWarning={false}><body /></html>`)).not.toContain(` suppressHydrationWarning `);
+  });
+});
+
 describe("injectIdentity — data-cprops", () => {
   it("serialises a string literal prop", () => {
     const code = `function App() { return <Button variant="primary">Save</Button>; }`;
