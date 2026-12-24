@@ -11,6 +11,7 @@ import {
   type DebugViewPhaseMessage,
   type DebugViewStateMessage,
   type AnimationReplayMessage,
+  type PageHoldStateMessage,
 } from "./frameProtocol.ts";
 import type {
   FrameMetadataMessage,
@@ -37,7 +38,9 @@ import { isUserClick } from "../overlay/clickPolicy.ts";
 import { isNudgeUiDev } from "../runtime/devFlag.ts";
 import { getNudgeUiRuntimeConfig, subscribeNudgeUiRuntime } from "../runtime/runtimeConfig.ts";
 import { APP_INTERACTION_KEY, canvasZoomStepForEvent } from "./keyboardShortcuts.ts";
-import { isInspectorUiEvent } from "./pageSurface.ts";
+import { isInspectorUiEvent, isPageSurface } from "./pageSurface.ts";
+import { installPageHold } from "./pageHold.ts";
+import { NUDGE_UI_MOUNT_ID } from "../../transport/routes.ts";
 import { startReactComponentRuntime } from "../componentSemantics/react/runtime.ts";
 import { disposeRuntimeIdentityClaims } from "../runtime/runtimeIdentityClaims.ts";
 import { createPageAnimationSpeed } from "./pageAnimationSpeed.ts";
@@ -66,6 +69,11 @@ interface RendererBootstrapOwner {
   timers: Set<number>;
   frameThrottles: CancellableFrameThrottle[];
   historyPatchRestorers: Array<() => void>;
+  /**
+   * Held so that they stay objects of this frame. Once collected, the editor can be the next to reach for them, and Chrome
+   * then makes them the editor's: `documentElement instanceof Element` turns false here, and popups open off screen.
+   */
+  ownRoots: readonly Element[];
 }
 
 interface ActiveRendererBootstrap {
@@ -213,6 +221,7 @@ export function bootstrapRenderer(resources: RendererBootstrapResources = {}): R
     timers: new Set(),
     frameThrottles: [],
     historyPatchRestorers: [],
+    ownRoots: [document.documentElement, document.head, document.body],
   };
   const handle: RendererBootstrapHandle = {
     teardown: () => teardownRenderer(owner),
@@ -281,13 +290,13 @@ export function bootstrapRenderer(resources: RendererBootstrapResources = {}): R
       reportLinkPreview(null, null);
     };
 
-    document.addEventListener("mouseover", onLinkMouseOver, true);
-    document.addEventListener("mouseout", onLinkMouseOut, true);
+    window.addEventListener("mouseover", onLinkMouseOver, true);
+    window.addEventListener("mouseout", onLinkMouseOut, true);
     document.addEventListener("scroll", clearLinkPreview, true);
     window.addEventListener("resize", clearLinkPreview);
     owner.listenerRemovers.push(
-      () => document.removeEventListener("mouseover", onLinkMouseOver, true),
-      () => document.removeEventListener("mouseout", onLinkMouseOut, true),
+      () => window.removeEventListener("mouseover", onLinkMouseOver, true),
+      () => window.removeEventListener("mouseout", onLinkMouseOut, true),
       () => document.removeEventListener("scroll", clearLinkPreview, true),
       () => window.removeEventListener("resize", clearLinkPreview),
     );
@@ -311,6 +320,7 @@ export function bootstrapRenderer(resources: RendererBootstrapResources = {}): R
       };
       sendToParent(msg);
     };
+    installRendererPageHold(owner);
     document.addEventListener("click", onClick, true);
     owner.listenerRemovers.push(() => document.removeEventListener("click", onClick, true));
 
@@ -377,6 +387,20 @@ export function bootstrapRenderer(resources: RendererBootstrapResources = {}): R
   }
 
   return handle;
+}
+
+function installRendererPageHold(owner: RendererBootstrapOwner): void {
+  const hold = installPageHold({ panel: isPageSurface() ? document.getElementById(NUDGE_UI_MOUNT_ID) : null });
+  owner.resourceDisposers.push(() => hold.dispose());
+  const onMessage = (event: MessageEvent): void => {
+    if (!ownsRendererBootstrap(owner)) return;
+    if (event.origin !== window.location.origin || event.source !== window.parent) return;
+    const identity = getRendererIdentity();
+    if (!identity || !isRendererMessageFor(event.data, identity)) return;
+    if ((event.data as PageHoldStateMessage).type === "page-hold-state") hold.setMode((event.data as PageHoldStateMessage).mode);
+  };
+  window.addEventListener("message", onMessage);
+  owner.listenerRemovers.push(() => window.removeEventListener("message", onMessage));
 }
 
 function installRendererPanProxy(owner: RendererBootstrapOwner): void {
@@ -575,15 +599,15 @@ function installRendererPanProxy(owner: RendererBootstrapOwner): void {
   document.addEventListener("pointercancel", endPan, true);
   owner.listenerRemovers.push(() => document.removeEventListener("pointercancel", endPan, true));
 
-  const onBlur = (): void => {
-    if (!ownsRendererBootstrap(owner)) return;
+  const onBlur = (event: FocusEvent): void => {
+    if (event.target !== window || !ownsRendererBootstrap(owner)) return;
     if (!window.parent.document.hasFocus()) sendAppInteractionModifier(false);
     spaceHeld = false;
     sendSpaceState();
     endPan();
   };
-  window.addEventListener("blur", onBlur);
-  owner.listenerRemovers.push(() => window.removeEventListener("blur", onBlur));
+  window.addEventListener("blur", onBlur, true);
+  owner.listenerRemovers.push(() => window.removeEventListener("blur", onBlur, true));
 
   const onWheel = (event: WheelEvent): void => {
     if (!ownsRendererBootstrap(owner)) return;

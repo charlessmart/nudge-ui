@@ -222,9 +222,11 @@ export function installLazyRuntimeIdentity(doc: Document = document): () => void
     if (eligible.parentElement) tagDescendants(ensureIdentity, eligible.parentElement, 1);
   }
 
-  for (const type of LAZY_IDENTITY_EVENTS) doc.addEventListener(type, onPointer, true);
+  // Ahead of the page hold, which keeps pointer events from the document.
+  const target = doc.defaultView ?? doc;
+  for (const type of LAZY_IDENTITY_EVENTS) target.addEventListener(type, onPointer, true);
   return () => {
-    for (const type of LAZY_IDENTITY_EVENTS) doc.removeEventListener(type, onPointer, true);
+    for (const type of LAZY_IDENTITY_EVENTS) target.removeEventListener(type, onPointer, true);
     if (lazyAllocators.get(doc) === ensureIdentity) lazyAllocators.delete(doc);
   };
 }

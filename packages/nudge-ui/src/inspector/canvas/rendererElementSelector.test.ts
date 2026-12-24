@@ -461,7 +461,10 @@ describe("renderer hover scheduling", () => {
     postMessage.mockClear();
 
     for (const [code, key] of [["KeyV", "v"], ["Escape", "Escape"]] as const) {
-      document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, code, key }));
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, code, key });
+      document.dispatchEvent(event);
+      // The app's own menus take a prevented Escape as handled and stay open.
+      expect(event.defaultPrevented).toBe(false);
     }
 
     const shortcuts = postMessage.mock.calls

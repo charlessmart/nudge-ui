@@ -339,9 +339,12 @@ export function createRendererDebugView(
     else hideHoverOutline();
   }
 
-  function onPointerLeave(): void {
-    hideHoverOutline();
+  function onPointerLeave(event: Event): void {
+    if (event.target === document.documentElement) hideHoverOutline();
   }
+
+  // On the window from the start, ahead of the page hold, which keeps this from everything after it.
+  document.defaultView?.addEventListener("pointerleave", onPointerLeave, true);
 
   function onPointerDown(event: PointerEvent): void {
     pressedPoint = null;
@@ -409,14 +412,12 @@ export function createRendererDebugView(
       document.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
       document.addEventListener("click", onClick, { capture: true });
       document.addEventListener("keydown", onKeyDown, { capture: true });
-      document.documentElement.addEventListener("pointerleave", onPointerLeave);
       return;
     }
     document.removeEventListener("pointermove", onPointerMove, { capture: true });
     document.removeEventListener("pointerdown", onPointerDown, { capture: true });
     document.removeEventListener("click", onClick, { capture: true });
     document.removeEventListener("keydown", onKeyDown, { capture: true });
-    document.documentElement.removeEventListener("pointerleave", onPointerLeave);
     pressedLayer = null;
     pressedPoint = null;
     hideHoverOutline();
@@ -436,6 +437,7 @@ export function createRendererDebugView(
     dispose() {
       apply(DEBUG_VIEW_OFF);
       collapse(false);
+      document.defaultView?.removeEventListener("pointerleave", onPointerLeave, true);
     },
   };
 }
