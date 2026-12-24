@@ -38,6 +38,8 @@ export interface OriginReader {
   /** What is known right now: an origin, null (there is none), or undefined (still being resolved). */
   peek(element: Element, known?: FiberLookups): ElementOrigin | null | undefined;
   resolve(element: Element): Promise<ElementOrigin | null>;
+  /** Reports the elements that may have another origin since React last rendered, before the page paints. */
+  watch?(changed: (elements: ReadonlySet<Element>) => void): () => void;
 }
 
 const MAX_OWNERS = 60;

@@ -9,7 +9,7 @@ import {
   NUDGE_UI_LEGACY_EDITOR_QUERY_VALUE,
   NUDGE_UI_MANIFEST_PATH,
 } from "../../transport/index.ts";
-import { REACT_RENDERER_CAPTURE_SCRIPT } from "../reactRendererCapture.ts";
+import { REACT_RENDERER_CAPTURE_SCRIPT } from "../../inspector/componentSemantics/react/rendererCaptureScript.ts";
 
 export interface ExpoBootstrapPaths {
   readonly directory: string;

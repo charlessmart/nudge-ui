@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
-import { REACT_RENDERER_CAPTURE_SCRIPT } from "../../../hosts/reactRendererCapture.ts";
+import { REACT_RENDERER_CAPTURE_SCRIPT } from "./rendererCaptureScript.ts";
 import { configureNudgeUiRuntime, getNudgeUiRuntimeConfig } from "../../runtime/runtimeConfig.ts";
 import { registerReactCallsites, resetReactComponentRuntime } from "./runtime.tsx";
 import type { ComponentInvocationMeta } from "../types.ts";

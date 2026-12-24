@@ -14,7 +14,7 @@ import {
   withNudgeUi,
 } from "./index.ts";
 import { interpretDialects } from "../../css/dialects/index.ts";
-import { REACT_RENDERER_CAPTURE_SCRIPT } from "../reactRendererCapture.ts";
+import { REACT_RENDERER_CAPTURE_SCRIPT } from "../../inspector/componentSemantics/react/rendererCaptureScript.ts";
 import { DOCUMENT_HEAD_SCRIPT } from "../../inspector/canvas/documentHeadScript.ts";
 
 const nudgeUi = (...args: Parameters<typeof createNudgeUiPlugins>) =>

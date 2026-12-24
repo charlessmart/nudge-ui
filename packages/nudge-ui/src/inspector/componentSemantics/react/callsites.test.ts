@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Root } from "react-dom/client";
-import { REACT_RENDERER_CAPTURE_SCRIPT } from "../../../hosts/reactRendererCapture.ts";
+import { REACT_RENDERER_CAPTURE_SCRIPT } from "./rendererCaptureScript.ts";
 import {
   inspectReactComponentTargets,
   inspectReactRootInvocations,

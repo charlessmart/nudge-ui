@@ -6,7 +6,7 @@ import {
   injectIdentity,
   resolveHostComponentPolicy,
 } from "../../compiler/index.ts";
-import { REACT_RENDERER_CAPTURE_SCRIPT } from "../reactRendererCapture.ts";
+import { REACT_RENDERER_CAPTURE_SCRIPT } from "../../inspector/componentSemantics/react/rendererCaptureScript.ts";
 import type { ComponentFrameworkAdapter } from "./adapter.ts";
 import { createWorkerRunner } from "./typeAwareContracts.ts";
 

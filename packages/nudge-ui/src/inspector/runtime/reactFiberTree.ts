@@ -181,14 +181,31 @@ function draws(fiber: ReactFiber, component: ComponentNode): boolean {
   return !isFiber(component) && Array.isArray(fiber._debugInfo) && fiber._debugInfo.includes(component);
 }
 
-/** Host elements from a component's output down to `host`. */
+/**
+ * Host elements from a component's output down to `host`, each with its position. Components and lists on the way count
+ * for the position, because a component that uses another one twice draws the same elements twice.
+ */
 export function hostPath(host: ReactFiber, component: ComponentNode | null, known: Map<ReactFiber, ReactFiber>): string {
   const segments: string[] = [];
+  let tag = "";
+  let places: string[] = [];
+  const finish = (): void => {
+    while (places.at(-1) === "0") places.pop();
+    if (tag) segments.unshift(`${tag}:${places.join(".") || "0"}`);
+  };
   for (let fiber: ReactFiber | null = host; fiber; fiber = parentFiber(fiber, known)) {
-    if (typeof fiber.type === "string") segments.unshift(`${fiber.type}:${slotOf(fiber, known)}`);
-    if (component && draws(fiber, component)) return segments.join(">");
-    if (!component && componentFunction(fiber.type)) return segments.join(">");
+    const isHost = typeof fiber.type === "string";
+    if (isHost) {
+      finish();
+      tag = String(fiber.type);
+      places = [];
+    }
+    const isStart = component ? draws(fiber, component) : componentFunction(fiber.type) !== null;
+    // The output of a server component starts with a host element that says so itself.
+    if (isHost || !isStart) places.unshift(placeOf(fiber));
+    if (isStart) break;
   }
+  finish();
   return segments.join(">");
 }
 
