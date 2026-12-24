@@ -114,14 +114,13 @@ export const App = () => <Button />;`;
       plugin.configResolved?.({ root: "/repo/apps/web", command: "serve" });
       const result = await plugin.transform?.handler?.call({
         resolve: async () => null,
-        warn: () => undefined,
       }, source, "/repo/packages/ui/src/App.tsx");
       return result?.code ?? "";
     };
 
-    expect(await createPlugin()).not.toContain("__nudgeUiInstrumentComponent");
+    expect(await createPlugin()).not.toContain("__nudgeUiCallsites");
     const transformed = await createPlugin(["../../packages/ui"]);
-    expect(transformed).toContain("__nudgeUiInstrumentComponent");
+    expect(transformed).toContain("__nudgeUiCallsites");
     expect(transformed).toContain('data-src="../../packages/ui/src/App.tsx:2:27"');
   });
 });
@@ -440,16 +439,14 @@ describe("nudgeUi react alias configuration", () => {
     const plugin = nudgeUi() as unknown as { config?: ConfigHook };
     const result = plugin.config?.({ root: sandboxRoot }, serveEnv);
     expect(result?.resolve.dedupe).toEqual(["react", "react-dom"]);
-    expect(result?.resolve.alias).toEqual(expect.arrayContaining([
-      expect.objectContaining({ find: "nudge-ui/internal/component-runtime" }),
-    ]));
-    expect(result?.optimizeDeps?.include).toEqual([
-      "nudge-ui/internal/component-runtime",
-      "nudge-ui/internal/component-sheet",
+    expect(result?.resolve.alias).toEqual([
+      { find: "nudge-ui/internal/component-sheet", replacement: expect.stringMatching(/componentSheet\/sheet\.(?:js|tsx)$/) },
+      { find: "nudge-ui/internal/component-sheet/build", replacement: expect.stringMatching(/^\d+/) },
     ]);
+    expect(result?.optimizeDeps?.include).toEqual(["nudge-ui/internal/component-sheet"]);
   });
 
-  it("merges the component runtime into host dependency optimization settings once", () => {
+  it("merges the component sheet into host dependency optimization settings once", () => {
     const plugin = nudgeUi() as unknown as { config?: ConfigHook };
     const hostConfig = {
       root: sandboxRoot,
@@ -464,7 +461,6 @@ describe("nudgeUi react alias configuration", () => {
 
     expect(result.optimizeDeps?.include).toEqual([
       "host-dependency",
-      "nudge-ui/internal/component-runtime",
       "nudge-ui/internal/component-sheet",
     ]);
     expect(result.optimizeDeps?.exclude).toEqual(["host-excluded-dependency"]);
@@ -490,11 +486,11 @@ describe("nudgeUi react alias configuration", () => {
     expect(plugin.config?.({ root: sandboxRoot }, serveEnv)).toEqual({
       server: { watch: { ignored: ["**/.nudge", "**/.nudge/**"] } },
       optimizeDeps: {
-        include: ["nudge-ui/internal/component-runtime", "nudge-ui/internal/component-sheet"],
+        include: ["nudge-ui/internal/component-sheet"],
       },
       resolve: {
         alias: expect.arrayContaining([
-          expect.objectContaining({ find: "nudge-ui/internal/component-runtime" }),
+          expect.objectContaining({ find: "nudge-ui/internal/component-sheet" }),
         ]),
         dedupe: ["react", "react-dom"],
       },

@@ -2,40 +2,39 @@ import MagicString, { type SourceMap } from "magic-string";
 import { posix } from "node:path";
 import {
   elementName,
+  forEachChild,
   isNode,
   jsxMemberName,
   parseModule,
-  SKIP_KEYS,
   type SyntaxNode as Node,
 } from "./ast.ts";
-import {
-  createComponentInstrumentationPolicy,
-  type ComponentInstrumentationOptions,
-  type ComponentInstrumentationPolicy,
-} from "./componentInstrumentation.ts";
-import { relativePath, stripModuleExtension } from "./sourcePaths.ts";
+import { encodeAuthoredProps, moduleCallsitesStatement, type CallsiteRecord, type ComponentIds } from "./callsiteRecords.ts";
+import { importedExport, readImportBindings, type ImportBinding, type ImportedExport } from "./importBindings.ts";
+import { componentIdentity, relativePath } from "./sourcePaths.ts";
 import type { ComponentInvocationMeta } from "./componentContractTypes.ts";
-import { IDENTITY_ATTRIBUTES } from "./identityAttributes.ts";
+import { DEFINITION_ATTRIBUTE, IDENTITY_ATTRIBUTES } from "./identityAttributes.ts";
 import { compiledStyleSheetNames, styleProvenance } from "./styleProvenance.ts";
 import { STYLE_PROVENANCE_ATTRIBUTE } from "./styleProvenanceFormat.ts";
-
-export type { ComponentInstrumentationOptions } from "./componentInstrumentation.ts";
 
 export interface InjectResult {
   code: string;
   map: SourceMap | null;
-  /** The exact single line prepended to bind the runtime, or null; hosts with a directive prologue relocate it. */
-  prelude: string | null;
 }
 
-export interface InjectIdentityOptions extends ComponentInstrumentationOptions {
+/** A module with its marks in place. Only its component ids are still open, because finding them may take a while. */
+export interface MarkedModule {
+  /** The components it uses from other modules, by the name it gives them. */
+  readonly imported: ReadonlyMap<string, ImportedExport>;
+  /** Ids left out follow from the import as written. */
+  finish(componentIds?: ComponentIds): InjectResult;
+}
+
+export interface InjectIdentityOptions {
+  /** Tell the page about every use of a component, so its props can be shown and edited. */
   instrumentComponents?: boolean;
-  componentRuntimeModule?: string;
   /** Platform-element modules (e.g. `react-native`): identity goes in `dataSet` because `data-*` props are dropped. */
   primitiveModules?: readonly string[];
 }
-
-export const DEFAULT_COMPONENT_RUNTIME_MODULE = "nudge-ui/internal/component-runtime";
 
 const PARSEABLE_EXT = /\.(tsx|jsx)$/;
 
@@ -58,13 +57,9 @@ function isComponentName(name: string): boolean {
 }
 
 /** `<Fragment>` accepts only `key` and `children`, so identity attributes on it make React warn on every render. */
-function isReactFragment(componentName: string | null, policy: ComponentInstrumentationPolicy): boolean {
-  if (!componentName) return false;
-  const [root, ...members] = componentName.split(".");
-  const binding = root ? policy.bindings.get(root) : undefined;
-  if (binding?.source !== "react") return false;
-  if (members.length === 0) return binding.exportName === "Fragment";
-  return members.length === 1 && members[0] === "Fragment" && (binding.namespace || binding.exportName === "default");
+function isReactFragment(componentName: string | null, imports: ReadonlyMap<string, ImportBinding>): boolean {
+  const imported = componentName ? importedExport(componentName, imports) : null;
+  return imported?.source === "react" && /^(?:default\.)?Fragment$/.test(imported.exportName);
 }
 
 function getScopeName(node: Node): string {
@@ -207,10 +202,10 @@ function authoredChildrenKind(children: Node[]): "literal" | "expression" | "spr
 function isPrimitiveElement(
   componentName: string | null,
   options: InjectIdentityOptions,
-  policy: ComponentInstrumentationPolicy,
+  imports: ReadonlyMap<string, ImportBinding>,
 ): boolean {
   if (!componentName || !options.primitiveModules?.length) return false;
-  const binding = policy.bindings.get(componentName.split(".")[0] ?? "");
+  const binding = imports.get(componentName.split(".")[0] ?? "");
   return binding !== undefined && options.primitiveModules.includes(binding.source);
 }
 
@@ -248,12 +243,14 @@ function injectPrimitiveIdentity(
 }
 
 interface WalkState {
+  readonly ms: MagicString;
+  readonly relPath: string;
+  readonly options: InjectIdentityOptions;
+  readonly imports: ReadonlyMap<string, ImportBinding>;
+  readonly code: string;
+  readonly compiledStyleSheets: ReadonlySet<string>;
+  readonly callsites: CallsiteRecord[];
   changed: boolean;
-  instrumentedComponents: boolean;
-  componentPolicy: ComponentInstrumentationPolicy;
-  registeredCallsites: ComponentInvocationMeta[];
-  code: string;
-  compiledStyleSheets: ReadonlySet<string>;
 }
 
 function serialisedStyleProvenance(attrs: Node[], state: WalkState): string | null {
@@ -261,67 +258,21 @@ function serialisedStyleProvenance(attrs: Node[], state: WalkState): string | nu
   return provenance ? JSON.stringify(provenance) : null;
 }
 
-function componentIdFor(
-  componentName: string,
-  relPath: string,
-  bindings: ComponentInstrumentationPolicy["bindings"],
-): string {
-  const [rootName, ...members] = componentName.split(".");
-  const binding = rootName ? bindings.get(rootName) : undefined;
-  if (!binding) return `${stripModuleExtension(relPath)}#${componentName}`;
-  const moduleId = binding.source.startsWith(".")
-    ? stripModuleExtension(posix.normalize(posix.join(posix.dirname(relPath), binding.source)))
-    : stripModuleExtension(binding.source);
-  const exportName = binding.namespace
-    ? members.join(".") || rootName!
-    : binding.exportName ?? rootName!;
-  return `${moduleId}#${exportName}`;
+function writtenComponentId(componentName: string, relPath: string, imports: ReadonlyMap<string, ImportBinding>): string {
+  const imported = importedExport(componentName, imports);
+  if (!imported) return componentIdentity(relPath, componentName);
+  const source = imported.source.startsWith(".")
+    ? posix.normalize(posix.join(posix.dirname(relPath), imported.source))
+    : imported.source;
+  return componentIdentity(source, imported.exportName);
 }
 
-function walkChildren(
-  node: Node,
-  scopeStack: string[],
-  ms: MagicString,
-  relPath: string,
-  options: InjectIdentityOptions,
-  state: WalkState,
-  allowComponentWrapping: boolean,
-): void {
-  const opening = node.type === "JSXElement" ? node.openingElement as Node : node;
-  const componentName = opening.type === "JSXOpeningElement" ? elementName(opening.name) : null;
-  const customElement = componentName !== null
-    && (isComponentName(componentName) || componentName.includes("."))
-    && !isPrimitiveElement(componentName, options, state.componentPolicy);
-  for (const key of Object.keys(node)) {
-    if (SKIP_KEYS.has(key)) continue;
-    const value = node[key];
-    if (Array.isArray(value)) {
-      for (const child of value) {
-        if (isNode(child)) {
-          // A component may inspect children or slot props before rendering them; only promised slots are traversed.
-          const renderedChild = !customElement
-            || (key === "children" && state.componentPolicy.rendersChildren(componentName!))
-            || (key === "attributes" && state.componentPolicy.rendersProp(componentName!, elementName(child.name) ?? ""))
-            || (key !== "children" && key !== "attributes");
-          walk(child, node, scopeStack, ms, relPath, options, state, allowComponentWrapping && renderedChild);
-        }
-      }
-    } else if (isNode(value)) {
-      walk(value, node, scopeStack, ms, relPath, options, state, allowComponentWrapping);
-    }
-  }
+function walkChildren(node: Node, scopeStack: string[], state: WalkState): void {
+  forEachChild(node, (child) => walk(child, scopeStack, state));
 }
 
-function walk(
-  node: Node,
-  parent: Node | null,
-  scopeStack: string[],
-  ms: MagicString,
-  relPath: string,
-  options: InjectIdentityOptions,
-  state: WalkState,
-  allowComponentWrapping: boolean,
-): void {
+function walk(node: Node, scopeStack: string[], state: WalkState): void {
+  const { ms, relPath, options } = state;
   // A function/class expression inherits the variable's name as its component name (arrows have no own id).
   if (node.type === "VariableDeclarator") {
     const init = (node.init as Node | null | undefined) ?? null;
@@ -329,7 +280,7 @@ function walk(
       (node.id as { name?: string } | null | undefined)?.name ?? null;
     if (init && varName && EXPRESSION_SCOPE_TYPES.has(init.type)) {
       scopeStack.push(varName);
-      walkChildren(init, scopeStack, ms, relPath, options, state, allowComponentWrapping);
+      walkChildren(init, scopeStack, state);
       scopeStack.pop();
       return;
     }
@@ -337,7 +288,7 @@ function walk(
 
   if (ALL_SCOPE_TYPES.has(node.type)) {
     scopeStack.push(getScopeName(node));
-    walkChildren(node, scopeStack, ms, relPath, options, state, allowComponentWrapping);
+    walkChildren(node, scopeStack, state);
     scopeStack.pop();
     return;
   }
@@ -346,54 +297,26 @@ function walk(
     const opening = node.openingElement as Node | undefined;
     const openingName = opening?.name as Node | undefined;
     const componentName = elementName(openingName);
-    const start = node.start as number | undefined;
-    const end = node.end as number | undefined;
     const loc = openingName?.loc as { start?: { line?: number; column?: number } } | undefined;
     const line = loc?.start?.line;
     const column = loc?.start?.column;
     const attrs = (opening?.attributes as Node[] | undefined) ?? [];
     if (
       componentName
-      && !isReactFragment(componentName, state.componentPolicy)
-      && !isPrimitiveElement(componentName, options, state.componentPolicy)
+      && !isReactFragment(componentName, state.imports)
+      && !isPrimitiveElement(componentName, options, state.imports)
       && (isComponentName(componentName) || componentName.includes("."))
       && typeof line === "number"
       && typeof column === "number"
+      && !hasAttr(attrs, "data-src")
     ) {
-      const meta: ComponentInvocationMeta = {
-        callsiteId: `${relPath}:${line}:${column + 1}`,
-        componentId: state.componentPolicy.componentId(componentName)
-          ?? componentIdFor(componentName, relPath, state.componentPolicy.bindings),
-        componentName,
-        file: relPath,
-        line,
-        column: column + 1,
-        authoredProps: authoredPropKinds(attrs, (node.children as Node[] | undefined) ?? []),
-      };
-      if (
-        allowComponentWrapping
-        && state.componentPolicy.canWrap(componentName)
-        && typeof start === "number"
-        && typeof end === "number"
-      ) {
-        const needsExpression = parent?.type === "JSXElement" || parent?.type === "JSXFragment";
-        // appendRight preserves insertion order at a shared `</First><Second>` boundary.
-        ms.appendRight(
-          start,
-          `${needsExpression ? "{" : ""}__nudgeUiInstrumentComponent(`,
-        );
-        ms.appendRight(end, `, ${JSON.stringify(meta)})${needsExpression ? "}" : ""}`);
-        state.changed = true;
-        state.instrumentedComponents = true;
-      } else if (!hasAttr(attrs, "data-src")) {
-        // Not safe to wrap; the injected `data-src` still reaches the component's props, which is all the runtime needs to name it.
-        state.registeredCallsites.push(meta);
-        state.changed = true;
-      }
+      // The injected `data-src` reaches the component's props, which is how the page tells its callsites apart.
+      const props = authoredPropKinds(attrs, (node.children as Node[] | undefined) ?? []);
+      state.callsites.push([line, column + 1, componentName, encodeAuthoredProps(props)]);
     }
   }
 
-  if (node.type === "JSXOpeningElement" && !isReactFragment(elementName(node.name), state.componentPolicy)) {
+  if (node.type === "JSXOpeningElement" && !isReactFragment(elementName(node.name), state.imports)) {
     const attrs = (node.attributes as Node[]) ?? [];
     const nameNode = node.name as Node;
     // JSX type arguments must stay next to the name, so attributes follow the complete type argument list.
@@ -404,7 +327,7 @@ function walk(
       (typeArguments?.end as number | undefined) ??
       (nameNode.end as number | undefined) ??
       null;
-    if (typeof end === "number" && isPrimitiveElement(elementName(nameNode), options, state.componentPolicy)) {
+    if (typeof end === "number" && isPrimitiveElement(elementName(nameNode), options, state.imports)) {
       const loc = nameNode.loc as { start?: { line?: number; column?: number } } | undefined;
       const line = loc?.start?.line;
       const col = loc?.start?.column;
@@ -455,7 +378,7 @@ function walk(
       if (
         elementName(nameNode)
         && attrs.some((attr) => attr.type === "JSXSpreadAttribute")
-        && !hasAttr(attrs, "data-nudge-def")
+        && !hasAttr(attrs, DEFINITION_ATTRIBUTE)
         && typeof lastAttribute?.end === "number"
       ) {
         const loc = nameNode.loc as
@@ -464,22 +387,22 @@ function walk(
         const line = loc?.start?.line;
         const col = loc?.start?.column;
         if (typeof line === "number" && typeof col === "number") {
-          ms.appendLeft(lastAttribute.end, ` data-nudge-def="${relPath}:${line}:${col + 1}"`);
+          ms.appendLeft(lastAttribute.end, ` ${DEFINITION_ATTRIBUTE}="${relPath}:${line}:${col + 1}"`);
           state.changed = true;
         }
       }
     }
   }
 
-  walkChildren(node, scopeStack, ms, relPath, options, state, allowComponentWrapping);
+  walkChildren(node, scopeStack, state);
 }
 
-export function injectIdentity(
+export function markModule(
   code: string,
   id: string,
   root?: string,
   options: InjectIdentityOptions = {},
-): InjectResult | null {
+): MarkedModule | null {
   if (id.includes("/node_modules/")) return null;
   if (!PARSEABLE_EXT.test(id)) return null;
 
@@ -488,37 +411,46 @@ export function injectIdentity(
 
   const ms = new MagicString(code);
   const relPath = relativePath(id, root);
+  const imports = readImportBindings(ast);
+  const callsites: CallsiteRecord[] = [];
   const state: WalkState = {
-    changed: false,
-    instrumentedComponents: false,
-    componentPolicy: createComponentInstrumentationPolicy(ast, options),
-    registeredCallsites: [],
+    ms,
+    relPath,
+    options,
+    imports,
     code,
     compiledStyleSheets: compiledStyleSheetNames(ast),
+    callsites,
+    changed: false,
   };
-  walk(ast, null, [], ms, relPath, options, state, true);
+  walk(ast, [], state);
   if (!state.changed) return null;
-  const prelude = componentRuntimePrelude(
-    options.componentRuntimeModule ?? DEFAULT_COMPONENT_RUNTIME_MODULE,
-    state,
-  );
-  if (prelude) ms.prepend(prelude);
+
+  const names = new Set(callsites.map(([, , componentName]) => componentName));
+  const imported = new Map<string, ImportedExport>();
+  for (const name of names) {
+    const reference = importedExport(name, imports);
+    if (reference) imported.set(name, reference);
+  }
 
   return {
-    code: ms.toString(),
-    map: ms.generateMap({ source: id, hires: true }),
-    prelude,
+    imported,
+    finish(traced = {}) {
+      if (callsites.length > 0) {
+        const componentIds = Object.fromEntries([...names].map((name) =>
+          [name, traced[name] ?? writtenComponentId(name, relPath, imports)]));
+        ms.append(moduleCallsitesStatement([relPath, componentIds, callsites]));
+      }
+      return { code: ms.toString(), map: ms.generateMap({ source: id, hires: true }) };
+    },
   };
 }
 
-function componentRuntimePrelude(runtimeModule: string, state: WalkState): string | null {
-  const bindings = [
-    ...(state.instrumentedComponents ? ["instrumentReactComponent as __nudgeUiInstrumentComponent"] : []),
-    ...(state.registeredCallsites.length > 0 ? ["registerReactCallsites as __nudgeUiRegisterCallsites"] : []),
-  ];
-  if (bindings.length === 0) return null;
-  const registration = state.registeredCallsites.length > 0
-    ? ` __nudgeUiRegisterCallsites(${JSON.stringify(state.registeredCallsites)});`
-    : "";
-  return `import { ${bindings.join(", ")} } from ${JSON.stringify(runtimeModule)};${registration}\n`;
+export function injectIdentity(
+  code: string,
+  id: string,
+  root?: string,
+  options: InjectIdentityOptions = {},
+): InjectResult | null {
+  return markModule(code, id, root, options)?.finish() ?? null;
 }

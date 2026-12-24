@@ -4,7 +4,7 @@ import {
   type NudgeUiClientManifest,
   type NudgeUiRuntimeConfig,
 } from "./clientManifest.ts";
-import { REACT_RENDERER_CAPTURE_SCRIPT } from "./componentSemantics/react/rendererCaptureScript.ts";
+import { captureReactRenderers } from "./componentSemantics/react/rendererCaptureScript.ts";
 import { createPackageOriginReader } from "./runtime/packageOrigin.ts";
 import { installSourceMarks } from "./runtime/sourceMarks.ts";
 import { installLazyRuntimeIdentity, installStaticHtmlRuntimeIdentity } from "./runtime/staticHtmlRuntimeIdentity.ts";
@@ -34,8 +34,7 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
   );
   const editorDocument = document.documentElement.hasAttribute("data-nudge-ui-editor");
   const canvasRenderer = isCanvasRenderer();
-  // React only reports to a hook that was there when it loaded, and a server-rendered page may lack the one from the head.
-  if (canvasRenderer) runInPage(REACT_RENDERER_CAPTURE_SCRIPT);
+  if (canvasRenderer) captureReactRenderers();
   const urlSwitch = readNudgeUiQuerySwitch(window.location.href);
   // Only the editor document proves the host honored `?nudge-ui=on`; a plain document must not remember it.
   if (urlSwitch === "off" || (urlSwitch === "on" && editorDocument)) rememberNudgeUiTabSwitch(urlSwitch);
@@ -85,13 +84,6 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
   configureNudgeUiRuntime(prepareRuntime(payload, runtimeDocument()));
   bootstrapNudgeUi(createMountElement());
   subscribeToManifestReloads(payload, manifestUrl, runtimeDocument);
-}
-
-function runInPage(code: string): void {
-  const script = document.createElement("script");
-  script.textContent = code;
-  document.head.append(script);
-  script.remove();
 }
 
 async function fetchManifest(manifestUrl: string) {

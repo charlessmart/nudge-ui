@@ -13,7 +13,6 @@ export {
 } from "./sidecar.ts";
 export {
   transformNextModuleSource,
-  hasUseClientDirective,
   directivePrologueEnd,
   instrumentRootLayout,
   type NextModuleTransformOptions,

@@ -69,24 +69,19 @@ export function transformExpoModuleSource(
   if (!isExpoProjectSource(file, settings)) return null;
   const framework = createReactNativeComponentFramework(settings.primitiveModules);
   const server = target.environment === "node" || target.environment === "react-server";
-  const result = framework.instrument(source, file, settings.root, { instrumentComponents: !server });
-  if (!result) return null;
-  const bootstrapImport = settings.bootstrap ? `import ${JSON.stringify(settings.bootstrap)};` : "";
-  return result.prelude ? inlinePrelude(result.code, result.prelude, bootstrapImport) : result.code;
+  const code = framework.instrument(source, file, settings.root, { instrumentComponents: !server })?.finish().code;
+  if (code === undefined) return null;
+  return settings.bootstrap && !server ? importFirst(settings.bootstrap, code) : code;
 }
 
 /**
- * Metro gets no input source map from a Babel transformer, so the prelude must not add a line: it moves onto the first
- * line, after any directive prologue (`"use dom"`, `"use client"`), keeping every later line where the author wrote it.
- * The bootstrap import leads it, so every instrumented module pulls the bootstrap into the graph; Expo's web
- * serializer drops `getPolyfills`, and `getModulesRunBeforeMainModule` only runs modules the graph already holds.
+ * Every marked module pulls the bootstrap into the graph; Expo's web serializer drops `getPolyfills`, and
+ * `getModulesRunBeforeMainModule` only runs modules the graph already holds. Metro gets no input source map from a
+ * Babel transformer, so the import joins the first line, after any directive prologue (`"use dom"`, `"use client"`).
  */
-function inlinePrelude(code: string, prelude: string, leading: string): string {
-  if (!code.startsWith(prelude)) return code;
-  const body = code.slice(prelude.length);
-  const statement = `${leading}${prelude.trimEnd()}`;
-  const offset = directivePrologueEnd(body);
-  return `${body.slice(0, offset)}${statement}${body.slice(offset)}`;
+function importFirst(module: string, code: string): string {
+  const offset = directivePrologueEnd(code);
+  return `${code.slice(0, offset)}import ${JSON.stringify(module)};${code.slice(offset)}`;
 }
 
 function directivePrologueEnd(code: string): number {

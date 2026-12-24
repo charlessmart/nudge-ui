@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { componentContracts } from "virtual:nudge-ui-components";
 import { registerComponentRuntimeAdapter } from "../componentSemantics/adapterRegistry.ts";
-import type { ComponentRuntimeAdapter } from "../componentSemantics/types.ts";
+import type { ComponentInvocationMeta, ComponentRuntimeAdapter } from "../componentSemantics/types.ts";
 import { clearActiveDraft, getChangesList, redo, undo } from "../drafts/store.ts";
 import * as draftStore from "../drafts/store.ts";
 import { serializeChange } from "../changes/codecs.ts";
@@ -19,16 +19,12 @@ import {
 } from "./inlineTextEditor.ts";
 import { getInlineTextFeedback } from "./inlineTextFeedback.ts";
 import { getTextProjectionReports, TEXT_PROJECTION_ATTR } from "../projection/textProjection.ts";
-import { reactComponentRuntimeAdapter } from "../componentSemantics/react/runtime.tsx";
+import { registerReactCallsites } from "../componentSemantics/react/callsites.ts";
+import { reactComponentRuntimeAdapter } from "../componentSemantics/react/runtime.ts";
 
-function boundary(meta: Record<string, unknown>, props: Record<string, unknown>) {
-  const type = Object.assign(() => null, {
-    [Symbol.for("nudge-ui.react-component-boundary")]: true,
-  });
-  return {
-    type,
-    memoizedProps: { meta, element: { props } },
-  };
+function usedAt(meta: ComponentInvocationMeta, props: Record<string, unknown>) {
+  registerReactCallsites([meta]);
+  return { type: () => null, memoizedProps: { ...props, "data-src": meta.callsiteId } };
 }
 
 function fixture(): HTMLElement {
@@ -37,7 +33,7 @@ function fixture(): HTMLElement {
   element.textContent = "Publish";
   (element as unknown as Record<string, unknown>)["__reactFiber$test"] = {
     type: "button",
-    return: boundary({
+    return: usedAt({
       callsiteId: "src/App.tsx:4:3",
       componentId: "src/ui/Button#Button",
       componentName: "Button",
@@ -63,7 +59,7 @@ function mixedFixture(): HTMLElement {
   element.append(icon, label);
   (element as unknown as Record<string, unknown>)["__reactFiber$test"] = {
     type: "button",
-    return: boundary({
+    return: usedAt({
       callsiteId: "src/App.tsx:9:3",
       componentId: "src/ui/IconButton#IconButton",
       componentName: "IconButton",

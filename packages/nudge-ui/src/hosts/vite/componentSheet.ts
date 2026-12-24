@@ -165,7 +165,7 @@ function fsSpecifier(file: string): string {
 
 export function serializeComponentSheetEntry(input: ComponentSheetEntryInput): string {
   const framework = input.framework ?? reactComponentFramework;
-  const runtime = framework.runtimeModules.sheet;
+  const runtime = framework.sheetModule;
   if (runtime === null) throw new Error(`[nudge-ui] ${framework.label} has no component sheet renderer.`);
   return [
     ...input.styles.map((style) => `import ${JSON.stringify(style)};`),

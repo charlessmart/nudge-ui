@@ -9,6 +9,7 @@ import { createProjectContextPlugin } from "./projectContext.ts";
 import { isNudgeUiEnabled } from "../environment.ts";
 import { installMarkdownIdentity } from "./markdownIdentity.ts";
 import { DOCUMENT_HEAD_SCRIPT } from "../../inspector/canvas/documentHeadScript.ts";
+import { REACT_RENDERER_CAPTURE_SCRIPT } from "../../inspector/componentSemantics/react/rendererCaptureScript.ts";
 
 export type { NudgeUiOptions };
 
@@ -59,6 +60,8 @@ export function nudgeUiAstro(options: NudgeUiAstroOptions = {}): AstroIntegratio
 
         // Inline in every page's `<head>`, ahead of page scripts, so animation libraries see the slowed clock.
         injectScript("head-inline", DOCUMENT_HEAD_SCRIPT);
+        // React islands load later, and React DOM looks for its DevTools hook only once.
+        injectScript("head-inline", REACT_RENDERER_CAPTURE_SCRIPT);
         injectScript("page", BOOTSTRAP_ENTRY_CONTENT);
 
         addMiddleware({ entrypoint: MIDDLEWARE_ENTRYPOINT, order: "pre" });

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement, type ComponentType, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { childrenSlotInvocation, sourceSlotInvocation } from "./childrenSlot.ts";
-import { instrumentReactComponent, reactComponentRuntimeAdapter, resetReactComponentRuntime } from "../componentSemantics/react/runtime.tsx";
+import { registerReactCallsites } from "../componentSemantics/react/callsites.ts";
+import { reactComponentRuntimeAdapter } from "../componentSemantics/react/runtime.ts";
 import { inspectRootInvocations, registerComponentRuntimeAdapter } from "../componentSemantics/adapterRegistry.ts";
 import type { ComponentRootInvocation, RuntimeComponentTarget } from "../componentSemantics/types.ts";
 
@@ -138,20 +139,11 @@ describe("childrenSlotInvocation with React", () => {
   afterEach(() => {
     if (root) act(() => root?.unmount());
     root = null;
-    resetReactComponentRuntime();
   });
 
-  function at(callsiteId: string, componentName: string, element: ReactElement): ReactElement {
-    const [file, line, column] = callsiteId.split(":");
-    return instrumentReactComponent(element as ReactElement<Record<string, unknown>>, {
-      callsiteId,
-      componentId: `src/ui/${componentName}.tsx#${componentName}`,
-      componentName,
-      file: file!,
-      line: Number(line),
-      column: Number(column),
-      authoredProps: {},
-    });
+  function at(callsiteId: string, component: ComponentType<{ "data-src": string }>): ReactElement {
+    registerReactCallsites([invocation(callsiteId, component.name).meta]);
+    return createElement(component, { "data-src": callsiteId });
   }
 
   it("names no invocation for an empty root shared by composed components", () => {
@@ -159,12 +151,12 @@ describe("childrenSlotInvocation with React", () => {
       return createElement("div", { "data-cid": "Box", "data-src": "src/ui/Box.tsx:3:10" });
     }
     function Stack(): ReactElement {
-      return at("src/ui/Stack.tsx:8:10", "Box", createElement(Box));
+      return at("src/ui/Stack.tsx:8:10", Box);
     }
     const host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    act(() => root?.render(at("src/Page.tsx:12:5", "Stack", createElement(Stack))));
+    act(() => root?.render(at("src/Page.tsx:12:5", Stack)));
 
     const box = host.querySelector<HTMLElement>('[data-cid="Box"]')!;
 

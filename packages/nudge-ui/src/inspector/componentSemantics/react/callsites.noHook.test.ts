@@ -2,12 +2,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { registerReactCallsites } from "./callsites.ts";
 import {
   inspectReactComponentTargets,
-  registerReactCallsites,
   replaceReactComponentOverrides,
-  resetReactComponentRuntime,
-} from "./runtime.tsx";
+  startReactComponentRuntime,
+} from "./runtime.ts";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,7 +26,8 @@ function Label({ tone }: { tone: string; [tag: `data-${string}`]: string }) {
 }
 
 describe("tagged React callsites without a DevTools hook", () => {
-  afterEach(() => resetReactComponentRuntime());
+  const stop = startReactComponentRuntime();
+  afterEach(() => stop());
 
   it("still names the component, counts it, and marks it prompt-only", () => {
     expect(Reflect.get(globalThis, "__REACT_DEVTOOLS_GLOBAL_HOOK__")).toBeUndefined();

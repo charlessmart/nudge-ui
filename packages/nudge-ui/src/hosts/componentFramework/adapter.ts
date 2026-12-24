@@ -1,28 +1,16 @@
 import type {
   ComponentCatalog,
   ComponentContract,
-  ComponentModuleAdapter,
-  ComponentModuleProtocols,
-  HostComponentPolicy,
+  ComponentTracer,
+  MarkedModule,
   PackageComponentImport,
-  ResolveHostComponentPolicyOptions,
 } from "../../compiler/index.ts";
-import type { SourceMap } from "magic-string";
 import type { ComponentFramework } from "../../inspector/componentSemantics/types.ts";
 import type { NudgeUiRuntimeFramework } from "../../inspector/runtime/runtimeConfig.ts";
 import type { ContractRunner } from "./typeAwareContracts.ts";
 
 export interface FrameworkInstrumentOptions {
   instrumentComponents: boolean;
-  hostPolicy?: HostComponentPolicy;
-  componentRuntimeModule?: string;
-}
-
-export interface FrameworkInstrumentResult {
-  code: string;
-  map: SourceMap | null;
-  /** The exact single line prepended to bind the runtime, or null; hosts with a directive prologue relocate it. */
-  prelude: string | null;
 }
 
 export interface ComponentFrameworkAdapter {
@@ -31,21 +19,13 @@ export interface ComponentFrameworkAdapter {
   readonly sourceFile: RegExp;
   readonly singletonPackages: readonly string[];
   readonly singletonSpecifiers: readonly string[];
-  readonly runtimeModules: {
-    readonly components: string;
-    readonly sheet: string | null;
-  };
+  /** The module that draws component sheets, with the app's own copy of the framework. */
+  readonly sheetModule: string | null;
   readonly documentHeadScript: string | null;
   readonly sheetWrapperFiles: readonly string[];
-  readonly defaultProtocols: ComponentModuleProtocols;
 
-  instrument(code: string, id: string, root: string | undefined, options: FrameworkInstrumentOptions): FrameworkInstrumentResult | null;
-  resolvePolicy(
-    code: string,
-    id: string,
-    modules: ComponentModuleAdapter,
-    options: ResolveHostComponentPolicyOptions,
-  ): Promise<HostComponentPolicy>;
+  instrument(code: string, id: string, root: string | undefined, options: FrameworkInstrumentOptions): MarkedModule | null;
+  createComponentTracer(): ComponentTracer;
   extractFileContracts(code: string, catalogPath: string): ComponentCatalog;
   collectPackageImports(code: string, file: string): PackageComponentImport[];
   extractPackageContracts(hostFile: string, imports: readonly PackageComponentImport[]): ComponentContract[];

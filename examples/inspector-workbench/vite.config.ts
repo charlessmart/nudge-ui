@@ -37,12 +37,8 @@ export default defineConfig({
     sourceRoots: [inspector],
   }) as PluginOption],
   resolve: {
-    alias: [
-      { find: "nudge-ui/internal/component-runtime", replacement: resolve(inspector, "componentSemantics/react/runtime.tsx") },
-      { find: "@inspector", replacement: inspector },
-    ],
+    alias: [{ find: "@inspector", replacement: inspector }],
     dedupe: ["react", "react-dom"],
   },
-  optimizeDeps: { exclude: ["nudge-ui/internal/component-runtime"] },
   server: { port: 5186, strictPort: true },
 });

@@ -63,11 +63,6 @@
       "import": "./dist/inspector/index.js",
       "default": "./dist/inspector/index.js"
     },
-    "./internal/component-runtime": {
-      "types": "./dist/inspector/componentSemantics/react/runtime.d.ts",
-      "import": "./dist/inspector/componentSemantics/react/runtime.js",
-      "default": "./dist/inspector/componentSemantics/react/runtime.js"
-    },
     "./internal/component-sheet": {
       "types": "./dist/componentSheet/sheet.d.ts",
       "import": "./dist/componentSheet/sheet.js",

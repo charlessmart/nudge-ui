@@ -1,8 +1,8 @@
 export * from "./reactIdentity.ts";
-export * from "./componentInstrumentation.ts";
-export * from "./componentPolicyResolution.ts";
-export * from "./reactComponentProtocols.ts";
+export * from "./callsiteRecords.ts";
+export * from "./componentOrigins.ts";
 export * from "./componentContractTypes.ts";
 export * from "./componentContracts.ts";
 export * from "./packageComponentContracts.ts";
+export type { ImportedExport } from "./importBindings.ts";
 export { relativePath } from "./sourcePaths.ts";

@@ -11,39 +11,19 @@ interface NudgeUiLoaderContext {
     context: string,
     request: string,
   ) => Promise<string>;
-  addDependency?: (path: string) => void;
-  emitWarning?: (warning: Error) => void;
 }
 
 interface LoaderOptions {
   root?: string;
-  pagesDir?: string;
-  componentProtocols?: import("../../compiler/index.ts").ComponentModuleProtocols;
   sourceRoots?: readonly string[];
 }
 
-// SAFETY: A local require of the sibling loader module, whose export shape is asserted by its own module contract.
-const { transformNextModuleSource } = require("./loader.ts") as {
-  transformNextModuleSource: (
-    source: string,
-    moduleId: string,
-    options?: {
-      root?: string;
-      pagesDir?: string;
-      hostPolicy?: import("../../compiler/index.ts").HostComponentPolicy;
-      instrumentComponents?: boolean;
-      componentRuntimeModule?: string;
-    },
-  ) => { code: string } | null;
-};
 // SAFETY: `typeof import(...)` derives the shape from the module's declaration, so exports cannot drift.
-const {
-  formatComponentPolicyWarning,
-  groupComponentPolicyDiagnostics,
-  mergeComponentModuleProtocols,
-} = require("../../compiler/index.ts") as typeof import("../../compiler/index.ts");
+const { markNextModule } = require("./loader.ts") as typeof import("./loader.ts");
 // SAFETY: `typeof import(...)` derives the shape from the module's declaration, so exports cannot drift.
 const { reactComponentFramework: framework } = require("../componentFramework/react.ts") as typeof import("../componentFramework/react.ts");
+// SAFETY: `typeof import(...)` derives the shape from the module's declaration, so exports cannot drift.
+const { projectModulesOnDisk } = require("../componentFramework/projectModules.ts") as typeof import("../componentFramework/projectModules.ts");
 // SAFETY: A local require of the sibling repository-scope module, whose export shape is asserted by its own contract.
 const { nudgeUiRepositoryPackagePattern } = require("./repositoryScope.ts") as {
   nudgeUiRepositoryPackagePattern: RegExp;
@@ -55,19 +35,7 @@ const nodeFs = require("node:fs");
 /** Compilers report canonical resourcePaths while the wrapper's root comes from `process.cwd()`, whose textual form can differ on symlinked paths (macOS /tmp vs /private/tmp); canonicalizing both keeps the sidecar's aggregation key identical. */
 const canonicalRootCache = new Map<string, string>();
 const canonicalFileCache = new Map<string, string>();
-const reportedComponentPolicyDiagnostics = new Set<string>();
-let reportedMissingResolver = false;
-
-function warnMissingResolver(context: NudgeUiLoaderContext): void {
-  if (reportedMissingResolver) return;
-  reportedMissingResolver = true;
-  const message =
-    "[nudge-ui] The Next.js loader runner exposed no import resolver (getResolve/async), so "
-    + "semantic component callsites fall back to identity attributes only. Turbopack and "
-    + "webpack provide one; custom runners must implement both.";
-  if (context.emitWarning) context.emitWarning(new Error(message));
-  else process.emitWarning(message);
-}
+const componentTracer = framework.createComponentTracer();
 
 function canonicalProjectRoot(root: string): string {
   const cached = canonicalRootCache.get(root);
@@ -174,74 +142,34 @@ function nudgeUiLoader(
     }
   }
 
-  const instrumentComponents = isProjectSource(moduleId);
-  const transform = (hostPolicy?: import("../../compiler/index.ts").HostComponentPolicy) =>
-    transformNextModuleSource(source, moduleId, {
-      root,
-      pagesDir: options.pagesDir,
-      hostPolicy,
-      instrumentComponents,
-      componentRuntimeModule: framework.runtimeModules.components,
-    });
-
-  const resolveImport = this.getResolve?.({
-    dependencyType: "esm",
-    extensions: [".tsx", ".ts", ".jsx", ".js", ".mjs", ".cjs", ".json", "..."],
+  const marked = markNextModule(source, moduleId, {
+    root,
+    instrumentComponents: isProjectSource(moduleId),
   });
-  const asyncCallback = resolveImport && instrumentComponents ? this.async?.() : undefined;
-  if (resolveImport && asyncCallback) {
-    void framework.resolvePolicy(source, moduleId, {
-      resolve: async (specifier: string, importer: string) => {
-        try {
-          return await resolveImport(nodePath.dirname(importer), specifier);
-        } catch {
-          return null;
-        }
-      },
-      read: async (resolvedId: string) => {
-        try {
-          this.addDependency?.(resolvedId);
-          return nodeFs.readFileSync(resolvedId, "utf8");
-        } catch {
-          return null;
-        }
-      },
-      isProjectSource,
-      sourcePath,
-    }, {
-      moduleProtocols: mergeComponentModuleProtocols(
-        framework.defaultProtocols,
-        options.componentProtocols,
-      ),
-    }).then((hostPolicy: import("../../compiler/index.ts").HostComponentPolicy) => {
-      for (const grouped of groupComponentPolicyDiagnostics(hostPolicy.diagnostics)) {
-        if (reportedComponentPolicyDiagnostics.has(grouped.key)) continue;
-        reportedComponentPolicyDiagnostics.add(grouped.key);
-        this.emitWarning?.(new Error(formatComponentPolicyWarning(
-          grouped,
-          sourcePath(moduleId),
-          "Add component protocol metadata to opt in compatible package exports.",
-        )));
-      }
-      const result = transform(hostPolicy);
-      asyncCallback(null, result?.code ?? source);
-    }).catch((error: unknown) => {
-      asyncCallback(error instanceof Error ? error : new Error(String(error)));
-    });
+  if (!marked) return source;
+
+  const resolveImport = marked.imported.size > 0
+    ? this.getResolve?.({
+      dependencyType: "esm",
+      extensions: [".tsx", ".ts", ".jsx", ".js", ".mjs", ".cjs", ".json", "..."],
+    })
+    : undefined;
+  const asyncCallback = resolveImport && this.async?.();
+  if (!resolveImport || !asyncCallback) {
+    this.callback?.(null, marked.finish()?.code ?? source);
     return undefined;
   }
 
-  if (instrumentComponents && !asyncCallback) {
-    warnMissingResolver(this);
-  }
-
-  const result = transform();
-
-  if (!result) {
-    return source;
-  }
-
-  this.callback?.(null, result.code);
+  // What this reads is no dependency of the module: saving a component must not rebuild every file that uses it.
+  componentTracer.trace(marked.imported, moduleId, projectModulesOnDisk({
+    resolve: (specifier, importer) => resolveImport(nodePath.dirname(importer), specifier),
+    isProjectSource,
+    sourcePath,
+  })).then((componentIds) => {
+    asyncCallback(null, marked.finish(componentIds)?.code ?? source);
+  }).catch((error: unknown) => {
+    asyncCallback(error instanceof Error ? error : new Error(String(error)));
+  });
   return undefined;
 }
 

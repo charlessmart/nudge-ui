@@ -11,6 +11,8 @@ export interface Fiber {
   sibling?: Fiber | null;
   alternate?: Fiber | null;
   stateNode?: unknown;
+  /** The component whose code made this one, in development only. For a server component it is a plain record. */
+  _debugOwner?: object | null;
 }
 
 const HOST_PORTAL_TAG = 4;

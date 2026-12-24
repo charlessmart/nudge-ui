@@ -38,6 +38,7 @@ import { isNudgeUiDev } from "../runtime/devFlag.ts";
 import { getNudgeUiRuntimeConfig, subscribeNudgeUiRuntime } from "../runtime/runtimeConfig.ts";
 import { APP_INTERACTION_KEY, canvasZoomStepForEvent } from "./keyboardShortcuts.ts";
 import { isInspectorUiEvent } from "./pageSurface.ts";
+import { startReactComponentRuntime } from "../componentSemantics/react/runtime.ts";
 import { disposeRuntimeIdentityClaims } from "../runtime/runtimeIdentityClaims.ts";
 import { createPageAnimationSpeed } from "./pageAnimationSpeed.ts";
 import { replayPageAnimations } from "./pageAnimationReplay.ts";
@@ -221,6 +222,9 @@ export function bootstrapRenderer(resources: RendererBootstrapResources = {}): R
   try {
     observeFrameMetadata(owner);
     owner.resourceDisposers.push(() => disposeRuntimeIdentityClaims(document));
+    if (getNudgeUiRuntimeConfig().capabilities.componentSemantics) {
+      owner.resourceDisposers.push(startReactComponentRuntime());
+    }
     owner.resourceDisposers.push(subscribeNudgeUiRuntime(() => sendFrameRuntime(owner)));
     const disposeDiagnostics = (resources.startProjectionDiagnostics ?? startRendererProjectionDiagnostics)();
     if (disposeDiagnostics) owner.resourceDisposers.push(disposeDiagnostics);

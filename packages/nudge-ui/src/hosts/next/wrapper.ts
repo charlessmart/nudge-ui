@@ -1,7 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
-import type { ComponentModuleProtocols } from "../../compiler/componentPolicyResolution.ts";
 import type { ComponentContract } from "../../compiler/componentContractTypes.ts";
 import { reactComponentFramework } from "../componentFramework/react.ts";
 import { nextSheetPaths, removeSheetRoute, withSheetPageExtension, writeSheetRoute } from "./componentSheet.ts";
@@ -33,7 +32,8 @@ export interface NudgeUiNextConfig {
 
 export interface NudgeUiNextOptions {
   readonly enabled?: boolean;
-  readonly componentProtocols?: ComponentModuleProtocols;
+  /** @deprecated Has no effect. Components are no longer wrapped, so none has to be declared safe. */
+  readonly componentProtocols?: object;
   readonly sourceRoots?: readonly string[];
   readonly typeAwareComponents?: boolean;
   readonly componentMetadata?: readonly ComponentContract[];
@@ -215,7 +215,6 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
   const paths = loaderPaths();
   const loaderOptions = {
     root,
-    ...(options.componentProtocols ? { componentProtocols: options.componentProtocols } : {}),
     ...(sourceRoots ? { sourceRoots } : {}),
   };
   if (process.env.NUDGE_UI_NEXT_TURBOPACK_RULES !== "0") {
@@ -254,20 +253,13 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
   // Nudge UI carries its own react copy for standalone consumers; without an alias SWC loads both, and two Reacts in one document silently break inspector rendering.
   const hostReact = hostPackageDir(root, "react");
   const hostReactDom = hostPackageDir(root, "react-dom");
-  const componentRuntime = adapterPackageExport("nudge-ui/internal/component-runtime");
-  if (hostReact || hostReactDom || componentRuntime) {
+  if (hostReact || hostReactDom) {
     const userAlias = (source.turbopack?.resolveAlias as Record<string, unknown> | undefined) ?? {};
     nextConfig.turbopack = {
       ...nextConfig.turbopack,
       resolveAlias: {
         ...(hostReact ? { react: relativeTurbopackAlias(root, hostReact) } : {}),
         ...(hostReactDom ? { "react-dom": relativeTurbopackAlias(root, hostReactDom) } : {}),
-        ...(componentRuntime
-          ? {
-            "nudge-ui/internal/component-runtime":
-              relativeTurbopackAlias(root, componentRuntime),
-          }
-          : {}),
         ...userAlias,
       },
     };
@@ -283,8 +275,6 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
     const merged = userWebpack ? userWebpack(webpackConfig, context) : webpackConfig;
     if (!context.dev) return merged;
     const module = (merged.module ?? {}) as Record<string, unknown>;
-    const resolveConfig = (merged.resolve ?? {}) as Record<string, unknown>;
-    const userAlias = (resolveConfig.alias ?? {}) as Record<string, unknown>;
     const rules = Array.isArray(module.rules) ? [...(module.rules as unknown[])] : [];
     const paths = loaderPaths();
     // Next 16 removed the webpack CSS pipeline entirely (nextjs.org/docs/messages/built-in-css-disabled); registration stays so Next 15.x works, and the combination is flagged loudly.
@@ -305,19 +295,7 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
         options: loaderOptions,
       }],
     });
-    return {
-      ...merged,
-      resolve: {
-        ...resolveConfig,
-        alias: {
-          ...(componentRuntime
-            ? { "nudge-ui/internal/component-runtime": componentRuntime }
-            : {}),
-          ...userAlias,
-        },
-      },
-      module: { ...module, rules },
-    };
+    return { ...merged, module: { ...module, rules } };
   };
 
   const proxyRewrite = (port: number): RewritesSource => sheet

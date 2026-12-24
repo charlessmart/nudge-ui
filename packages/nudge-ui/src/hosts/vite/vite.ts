@@ -172,13 +172,17 @@ export function transformIndexHtmlHtml(
   if (html.includes("data-nudge-ui-client")) return null;
   const script = demo || demoBuild ? LEGACY_INSPECTOR_SCRIPT : INSPECTOR_SCRIPT;
   const inject = `\n${debug ? DEBUG_MOUNT_DIV : MOUNT_DIV}\n${script}\n`;
-  const withFramework = headScript ? prependToHead(html, `<script data-nudge-ui-head>${headScript}</script>`) : html;
+  const withFramework = headScript ? prependToHead(html, frameworkHeadTag(headScript)) : html;
   // First of all, so animation libraries read the clock the Inspection tool can slow.
   const withHead = prependToHead(withFramework, `<script data-nudge-ui-clock>${DOCUMENT_HEAD_SCRIPT}</script>`);
   if (withHead.includes("</body>")) {
     return withHead.replace("</body>", `${inject}</body>`);
   }
   return withHead + inject;
+}
+
+function frameworkHeadTag(headScript: string): string {
+  return `<script data-nudge-ui-head>${headScript}</script>`;
 }
 
 /** Classic inline scripts run in document order, ahead of every module script. */
@@ -607,7 +611,7 @@ export function createVitePlugins(
 
   function componentSheetEnabled(): boolean {
     return framework !== null
-      && framework.adapter.runtimeModules.sheet !== null
+      && framework.adapter.sheetModule !== null
       && command === "serve"
       && options.componentSheet !== false;
   }
@@ -737,8 +741,6 @@ export function createVitePlugins(
     configureServer(server) {
       if (!enabled || command !== "serve") return;
       devServer = server;
-      const runtimeWarning = framework?.unresolvedRuntimeWarning();
-      if (runtimeWarning) server.config.logger.warn(runtimeWarning);
       framework?.onContractsChanged(() => void refreshAfterAsyncContracts(server));
       const refreshSheets = (file: string): void => {
         if (root && framework && isSheetWrapperFile(framework.adapter, file, root)) void refreshAfterAsyncContracts(server);
@@ -904,14 +906,14 @@ export function createVitePlugins(
             const resolved = await this.resolve(specifier, importer, { skipSelf: true });
             return resolved ? stripCssQuery(resolved.id) : null;
           },
-          warn: (message) => this.warn(message),
         }, code, id);
       },
     },
     transformIndexHtml(html) {
-      // The static demo build imports the virtual module from the app entry; Vite cannot preserve the dev HTML URL.
-      if (!enabled || demoBuild) return;
+      if (!enabled) return;
       const headScript = framework?.documentHeadScript;
+      // The static demo build imports the virtual module from the app entry; Vite cannot preserve the dev HTML URL.
+      if (demoBuild) return headScript ? prependToHead(html, frameworkHeadTag(headScript)) : undefined;
       const out = transformIndexHtmlHtml(html, command, {
         debug: options.debug === true,
         demoBuild,
