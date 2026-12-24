@@ -7,11 +7,24 @@ import { NudgeLogoIcon } from "./NudgeLogoIcon.tsx";
 
 const CLOSED_ROOT_ID = "nudge-ui-closed-root";
 
+/** React empties the page, or replaces it, when what the server sent is not what it draws. */
+function keepInPage(host: HTMLElement): void {
+  const observer = new MutationObserver(attach);
+  function attach(): void {
+    if (!host.isConnected) document.body?.append(host);
+    observer.disconnect();
+    for (const node of [document, document.documentElement, document.body]) {
+      if (node) observer.observe(node, { childList: true });
+    }
+  }
+  attach();
+}
+
 export function mountClosedNudge(): void {
   if (document.getElementById(CLOSED_ROOT_ID)) return;
   const host = document.createElement("div");
   host.id = CLOSED_ROOT_ID;
-  document.body.append(host);
+  keepInPage(host);
   const shadow = host.attachShadow({ mode: "open" });
   if (allowsStyleElements(document)) {
     const style = document.createElement("style");
