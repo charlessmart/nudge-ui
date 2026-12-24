@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import type { AstroIntegration, AstroUserConfig } from "astro";
 import { nudgeUi, type NudgeUiOptions } from "../vite/index.ts";
+import type { NudgeUiViteApi } from "../vite/vite.ts";
 import { NUDGE_UI_CLIENT_PATH, NUDGE_UI_MANIFEST_PATH } from "../../transport/index.ts";
 import {
   createAstroClientTransportPlugin,
@@ -43,6 +44,7 @@ export function nudgeUiAstro(options: NudgeUiAstroOptions = {}): AstroIntegratio
       "astro:config:setup"({ command, config, updateConfig, injectScript, addMiddleware }) {
         if (!enabled || command !== "dev") return;
 
+        const shared = nudgeUi(sharedOptions);
         const markdown = installMarkdownIdentity(config.markdown, fileURLToPath(config.root));
 
         // Plain Vite plugin records; the monorepo typechecks them against a different Vite major than Astro resolves, but the runtime contract is identical.
@@ -51,8 +53,8 @@ export function nudgeUiAstro(options: NudgeUiAstroOptions = {}): AstroIntegratio
           vite: {
             // SAFETY: Astro and this package resolve different Vite type versions, but both consume the same runtime Plugin contract.
             plugins: [
-              createAstroClientTransportPlugin(),
-              ...nudgeUi(sharedOptions),
+              createAstroClientTransportPlugin(shared[0]!.api as NudgeUiViteApi),
+              ...shared,
               createProjectContextPlugin(),
             ] as never,
           },

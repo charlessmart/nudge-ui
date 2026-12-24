@@ -13,6 +13,7 @@ import {
   transformIndexHtmlHtml,
   withNudgeUi,
 } from "./index.ts";
+import type { NudgeUiViteApi } from "./vite.ts";
 import { interpretDialects } from "../../css/dialects/index.ts";
 import { REACT_RENDERER_CAPTURE_SCRIPT } from "../../inspector/componentSemantics/react/rendererCaptureScript.ts";
 import { DOCUMENT_HEAD_SCRIPT } from "../../inspector/canvas/documentHeadScript.ts";
@@ -41,6 +42,9 @@ function startDevServer(plugin: Pick<DevPlugin, "configResolved" | "configureSer
 function nullServer(moduleGraph?: unknown) {
   return { pluginContainer: { resolveId: async () => null }, transformRequest: async () => null, ...(moduleGraph ? { moduleGraph } : {}) };
 }
+
+/** Longer than Nudge waits after a save, so what did not happen by now will not. */
+const quiet = () => new Promise((resolve) => setTimeout(resolve, 200));
 
 function parseTokenCatalog<T>(code: string | null | undefined): T[] {
   return JSON.parse(code?.match(/^export const tokenCatalog = (.*);$/m)?.[1] ?? "[]") as T[];
@@ -815,6 +819,8 @@ describe("nudgeUi token catalog compiler", () => {
 
     const updated = "export const App = () => null;";
     writeFileSync(component, updated);
+    // Vite marks a saved module stale before it calls the plugins.
+    moduleGraph.invalidateModule(componentModule);
     await plugin.handleHotUpdate({
         file: component,
         read: async () => updated,
@@ -822,7 +828,9 @@ describe("nudgeUi token catalog compiler", () => {
         modules: [componentModule],
     });
 
-    expect(await plugin.load(tokenVirtual.id)).not.toContain("--package-active");
+    await vi.waitFor(async () => {
+      expect(await plugin.load(tokenVirtual.id)).not.toContain("--package-active");
+    });
   });
 
   it("tells open pages where elements went when their file changes", async () => {
@@ -1300,10 +1308,11 @@ describe("nudgeUi token catalog compiler", () => {
     mkdirSync(root, { recursive: true });
     writeFileSync(appCss, ':root { --color-brand: #123456; }');
     const invalidations: string[] = [];
-    const virtual = { id: "\0virtual:design-tokens" };
+    const virtual = { id: "\0virtual:design-tokens", importers: new Set([{}]) };
     const server = {
       pluginContainer: { resolveId: async () => null },
       transformRequest: async () => null,
+      reloadModule: async () => undefined,
       moduleGraph: {
         getModuleById: (id: string) => id === "\0virtual:design-tokens" ? virtual : undefined,
         invalidateModule: (m: { id: string }) => { invalidations.push(m.id); },
@@ -1327,7 +1336,7 @@ describe("nudgeUi token catalog compiler", () => {
       server,
       modules: [],
     });
-    expect(invalidations).toHaveLength(1);
+    await vi.waitFor(() => expect(invalidations).toHaveLength(1));
     const changed = await generation();
     expect(changed).not.toBe(first);
 
@@ -1337,6 +1346,7 @@ describe("nudgeUi token catalog compiler", () => {
       server,
       modules: [],
     });
+    await quiet();
     expect(invalidations).toHaveLength(1);
     expect(await generation()).toBe(changed);
 
@@ -1347,81 +1357,103 @@ describe("nudgeUi token catalog compiler", () => {
       server,
       modules: [],
     });
-    expect(invalidations).toHaveLength(2);
+    await vi.waitFor(() => expect(invalidations).toHaveLength(2));
     const bumped = await generation();
     expect(bumped).not.toBe(changed);
     expect(bumped).not.toBe(first);
   });
 
-  it("reloads an external-client page when token or component knowledge changes", async () => {
+  it("tells an open editor about new token and component knowledge without reloading a page", async () => {
     const root = tempDir("nudge-ui-external-client-hmr-");
     const cssFile = join(root, "app.css");
     const componentFile = join(root, "App.tsx");
     writeFileSync(cssFile, ":root { --tone: red; }");
-    writeFileSync(componentFile, [
-      'export interface AppProps { tone?: "quiet" | "loud"; }',
-      'export function App({ tone = "quiet" }: AppProps) { return <button>{tone}</button>; }',
-    ].join("\n"));
-    const reloads: string[] = [];
+    const component = (props: string): string => `export function App(props: { ${props} }) { return <button>{props.tone}</button>; }`;
+    writeFileSync(componentFile, component('tone?: "quiet" | "loud"'));
+    const sent: string[] = [];
     const server = {
-      pluginContainer: { resolveId: async () => null },
-      transformRequest: async () => null,
-      ws: { send: (message: { type: string }) => reloads.push(message.type) },
-      moduleGraph: {
-        idToModuleMap: new Map(),
-        getModuleById: () => undefined,
-        invalidateModule: () => undefined,
-      },
+      ...nullServer({ idToModuleMap: new Map(), getModuleById: () => undefined, invalidateModule: () => undefined }),
+      ws: { send: (message: { type: string }) => sent.push(message.type) },
+    };
+    const plugin = devPlugin({ typeAwareComponents: false });
+    startDevServer(plugin, root, server);
+    const { api } = plugin as unknown as { api: NudgeUiViteApi };
+    const publish = vi.spyOn(api.reload, "publish");
+    const save = (file: string, code: string) => {
+      writeFileSync(file, code);
+      return plugin.handleHotUpdate({ file, read: async () => code, server, modules: [], timestamp: 1 });
+    };
+
+    const first = await api.manifest();
+    expect(first.reload).toEqual({ endpoint: "/__nudge_ui__/reload", strategy: "refresh-manifest" });
+
+    await save(cssFile, ":root { --tone: blue; }");
+    await vi.waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
+    const second = await api.manifest();
+    expect(second.revision).toBeGreaterThan(first.revision);
+    expect(second.runtime.tokens).toContainEqual(expect.objectContaining({ cssName: "--tone", value: "blue" }));
+
+    await save(componentFile, component('tone?: "quiet" | "loud"; size?: "small" | "large"'));
+    await vi.waitFor(() => expect(publish).toHaveBeenCalledTimes(2));
+    const third = await api.manifest();
+    expect(third.revision).toBeGreaterThan(second.revision);
+    expect(third.runtime.componentContracts[0]?.props.map((prop) => prop.name)).toEqual(["tone", "size"]);
+
+    await save(componentFile, `${component('tone?: "quiet" | "loud"; size?: "small" | "large"')}\n`);
+    await quiet();
+    expect(publish).toHaveBeenCalledTimes(2);
+    expect(sent).not.toContain("full-reload");
+  });
+
+  it("only marks a virtual module stale when nothing imports it, because Vite would reload the page for it", async () => {
+    const root = tempDir("nudge-ui-unimported-virtual-");
+    const cssFile = join(root, "app.css");
+    writeFileSync(cssFile, ":root { --tone: red; }");
+    const virtual = { id: "\0virtual:design-tokens", importers: new Set<unknown>() };
+    const invalidateModule = vi.fn();
+    const reloadModule = vi.fn(async () => undefined);
+    const server = {
+      ...nullServer({ getModuleById: (id: string) => id === virtual.id ? virtual : undefined, invalidateModule }),
+      reloadModule,
     };
     const plugin = devPlugin();
     startDevServer(plugin, root, server);
+    await plugin.load(virtual.id);
+    const save = (code: string) => {
+      writeFileSync(cssFile, code);
+      return plugin.handleHotUpdate({ file: cssFile, read: async () => code, server, modules: [] });
+    };
 
-    writeFileSync(cssFile, ":root { --tone: blue; }");
-    await plugin.handleHotUpdate({
-      file: cssFile,
-      read: async () => ":root { --tone: blue; }",
-      server,
-      modules: [],
-      timestamp: 1,
-    });
-    expect(reloads).toEqual(["full-reload"]);
+    await save(":root { --tone: blue; }");
+    await vi.waitFor(() => expect(invalidateModule).toHaveBeenCalledWith(virtual));
+    expect(reloadModule).not.toHaveBeenCalled();
 
-    await plugin.handleHotUpdate({
-      file: componentFile,
-      read: async () => [
-        'export interface AppProps { tone?: "quiet" | "loud"; size?: "small" | "large"; }',
-        'export function App({ tone = "quiet", size = "small" }: AppProps) { return <button>{tone} {size}</button>; }',
-      ].join("\n"),
-      server,
-      modules: [],
-      timestamp: 2,
-    });
-
-    expect(reloads).toEqual(["full-reload", "full-reload"]);
+    virtual.importers.add({});
+    await save(":root { --tone: green; }");
+    await vi.waitFor(() => expect(reloadModule).toHaveBeenCalledWith(virtual));
   });
 
   it("publishes real watcher add and unlink events exactly once", async () => {
     const root = tempDir("nudge-ui-watch-hmr-");
     const addedCss = join(root, "added.css");
-    const callbacks: Partial<Record<"add" | "unlink", (file: string) => Promise<void>>> = {};
+    const callbacks: Partial<Record<"add" | "unlink", (file: string) => void>> = {};
     const watcher = {
-      on(event: "add" | "unlink", listener: (file: string) => Promise<void>) {
-        callbacks[event] = listener;
+      on(event: "add" | "unlink", listener: (file: string) => void) {
+        const previous = callbacks[event];
+        callbacks[event] = (file) => { previous?.(file); listener(file); };
         return watcher;
       },
     };
     const invalidations: string[] = [];
-    const reloads: string[] = [];
-    const virtual = { id: "\0virtual:design-tokens" };
+    const virtual = { id: "\0virtual:design-tokens", importers: new Set([{}]) };
     const server = {
       pluginContainer: { resolveId: async () => null },
       transformRequest: async () => null,
       watcher,
-      ws: { send: (message: { type: string }) => { reloads.push(message.type); } },
+      reloadModule: async () => undefined,
       moduleGraph: {
         getModuleById: (id: string) => id === virtual.id ? virtual : undefined,
         invalidateModule: (module: { id: string }) => { invalidations.push(module.id); },
-        onFileDelete: () => undefined,
       },
     };
     const plugin = devPlugin();
@@ -1432,7 +1464,8 @@ describe("nudgeUi token catalog compiler", () => {
     ) as string;
 
     writeFileSync(addedCss, ":root { --added-token: 8px; }");
-    await callbacks.add!(addedCss);
+    callbacks.add!(addedCss);
+    await vi.waitFor(() => expect(invalidations).toEqual([virtual.id]));
     const added = (await plugin.load(virtual.id))!;
     const addedGeneration = JSON.parse(
       added.match(/^export const tokenGeneration = (.*);$/m)?.[1] ?? '""',
@@ -1440,10 +1473,10 @@ describe("nudgeUi token catalog compiler", () => {
     expect(added).toContain("--added-token");
     expect(addedGeneration).not.toBe(initialGeneration);
     expect(invalidations).toEqual([virtual.id]);
-    expect(reloads).toEqual(["full-reload"]);
 
     rmSync(addedCss);
-    await callbacks.unlink!(addedCss);
+    callbacks.unlink!(addedCss);
+    await vi.waitFor(() => expect(invalidations).toEqual([virtual.id, virtual.id]));
     const removed = (await plugin.load(virtual.id))!;
     const removedGeneration = JSON.parse(
       removed.match(/^export const tokenGeneration = (.*);$/m)?.[1] ?? '""',
@@ -1451,7 +1484,6 @@ describe("nudgeUi token catalog compiler", () => {
     expect(removed).not.toContain("--added-token");
     expect(removedGeneration).not.toBe(addedGeneration);
     expect(invalidations).toEqual([virtual.id, virtual.id]);
-    expect(reloads).toEqual(["full-reload", "full-reload"]);
   });
 
   it("bumps the published generation exactly once for a theme-contract HMR change and ignores an identical refresh", async () => {
@@ -1465,7 +1497,7 @@ describe("nudgeUi token catalog compiler", () => {
     };
     let cachedContract = contract;
     const invalidations: string[] = [];
-    const virtual = { id: "\0virtual:design-tokens" };
+    const virtual = { id: "\0virtual:design-tokens", importers: new Set([{}]) };
     const contractModule = { id: contractId };
     const server = {
       pluginContainer: {
@@ -1476,6 +1508,7 @@ describe("nudgeUi token catalog compiler", () => {
       },
       ssrLoadModule: async () => cachedContract,
       transformRequest: async () => null,
+      reloadModule: async () => undefined,
       moduleGraph: {
         getModuleById: (id: string) => id === "\0virtual:design-tokens" ? virtual : undefined,
         invalidateModule: (module: { id: string }) => {
@@ -1504,7 +1537,7 @@ describe("nudgeUi token catalog compiler", () => {
       server,
       modules: [contractModule],
     });
-    expect(invalidations).toHaveLength(1);
+    await vi.waitFor(() => expect(invalidations).toHaveLength(1));
     const changed = await generation();
     expect(changed).not.toBe(first);
     const changedCode = (await plugin.load!("\0virtual:design-tokens"))!;
@@ -1517,6 +1550,7 @@ describe("nudgeUi token catalog compiler", () => {
       server,
       modules: [contractModule],
     });
+    await quiet();
     expect(invalidations).toHaveLength(1);
     expect(await generation()).toBe(changed);
   });
