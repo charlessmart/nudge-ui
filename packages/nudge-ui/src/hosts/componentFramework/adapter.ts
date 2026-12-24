@@ -2,6 +2,7 @@ import type {
   ComponentCatalog,
   ComponentTracer,
   MarkedModule,
+  PageScripts,
 } from "../../compiler/index.ts";
 import type { ComponentFramework } from "../../inspector/componentSemantics/types.ts";
 import type { NudgeUiRuntimeFramework } from "../../inspector/runtime/runtimeConfig.ts";
@@ -9,6 +10,7 @@ import type { ContractRunner } from "./typeAwareContracts.ts";
 
 export interface FrameworkInstrumentOptions {
   instrumentComponents: boolean;
+  page?: PageScripts;
 }
 
 export interface ComponentFrameworkAdapter {

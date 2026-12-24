@@ -207,17 +207,20 @@ describe("component roles", () => {
     export function AudioProvider({ children }: { children?: React.ReactNode }) {
       return <Ctx.Provider value={1}>{children}<audio hidden /></Ctx.Provider>;
     }
+    export function Layout({ lang, children }: { lang: string; children?: React.ReactNode }) {
+      return <html lang={lang}><body><Card tone="calm">{children}</Card></body></html>;
+    }
     export function AppShell(props: PropsWithChildren) { return <QueryProvider><ThemeContext value="x">{props.children}</ThemeContext></QueryProvider>; }
   `;
 
-  it("marks components that render only providers, boundaries or children as wrappers", () => {
+  it("marks components that render only providers, boundaries, children or the page itself as wrappers", () => {
     const roles = Object.fromEntries(extractComponentCatalog(code, "src/App.tsx").contracts
       .map((contract) => [contract.name, contract.role ?? "ui"]));
-    expect(roles).toEqual({ ThemeProvider: "wrapper", Guard: "wrapper", Card: "ui", Row: "ui", AudioProvider: "wrapper" });
+    expect(roles).toEqual({ ThemeProvider: "wrapper", Guard: "wrapper", Card: "ui", Row: "ui", AudioProvider: "wrapper", Layout: "wrapper" });
   });
 
   it("reports wrappers whose props only the type checker can read", () => {
     expect(extractComponentCatalog(code, "src/App.tsx").wrapperIds)
-      .toEqual(["src/App#Theme", "src/App#ThemeProvider", "src/App#Guard", "src/App#AudioProvider", "src/App#AppShell"]);
+      .toEqual(["src/App#Theme", "src/App#ThemeProvider", "src/App#Guard", "src/App#AudioProvider", "src/App#Layout", "src/App#AppShell"]);
   });
 });

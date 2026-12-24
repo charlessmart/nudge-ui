@@ -33,6 +33,8 @@ export interface ComponentCatalog {
   /** Whether `readProject` has finished once. */
   isComplete(): boolean;
   contracts(): readonly ComponentContract[];
+  /** The files that draw the page, in an app without an `index.html`. */
+  pageModules(): readonly string[];
   onContractsChanged(listener: () => void): void;
   dispose(): void;
 }
@@ -308,6 +310,10 @@ export function createComponentCatalog(
     contracts() {
       merged ??= mergeContracts();
       return merged;
+    },
+
+    pageModules() {
+      return [...sources].filter(([, { drawsPage }]) => drawsPage).map(([file]) => file).sort();
     },
 
     onContractsChanged(next) {

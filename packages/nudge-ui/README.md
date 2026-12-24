@@ -24,8 +24,9 @@ open the local URL. Nudge starts closed: click the floating Nudge button in the
 top-right corner, or add `?nudge-ui=on`, to open the editor.
 
 Requires Node.js 20 or later. Your framework or build tool may require a newer
-version. Supported host versions are Vite 5+, Next.js 15.3–16.x, Astro 5+, and
-Expo web bundled with Metro (its CommonJS `metro.config.js` needs Node.js 20.19+);
+version. Supported host versions are Vite 5+, React Router 7+ in framework mode,
+Next.js 15.3–16.x, Astro 5+, and Expo web bundled with Metro (its CommonJS
+`metro.config.js` needs Node.js 20.19+);
 React integrations support React 18 and 19. Framework peer dependencies are
 optional, so you only need the tools your app uses.
 
@@ -116,6 +117,27 @@ For authored workspace packages outside the app root, pass their directories
 with `sourceRoots`, for example `withNudgeUi(config, { sourceRoots: ["../../packages/ui"] })`.
 Dependency and generated-output directories remain excluded. Vite and Astro
 also accept `debug: true` for experimental DOM parent and child navigation.
+
+### React Router (framework mode)
+
+With or without server rendering, wrap the same `vite.config.ts`, here with React
+Router's plugin instead of React's:
+
+```ts
+import { reactRouter } from "@react-router/dev/vite";
+import { defineConfig } from "vite";
+import { withNudgeUi } from "nudge-ui/vite";
+
+export default withNudgeUi(defineConfig({
+  plugins: [reactRouter()],
+}));
+```
+
+During development, the dev server adds Nudge's scripts to the `<html>` from your `root.tsx`.
+The file itself does not change.
+
+In the component library, a component that uses `Link` or reads the route needs a router
+around it. Choose **Copy setup prompt** on its page, and your agent adds one.
 
 ### Next.js
 

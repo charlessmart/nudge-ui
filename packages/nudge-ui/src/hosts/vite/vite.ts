@@ -22,6 +22,7 @@ import {
   type InventoryDiagnostic,
 } from "../../css/token-inventory/index.ts";
 import {
+  REACT_ROUTER_HOT_RELOAD_ID,
   RESOLVED_COMPONENT_SHEET_ID,
   VIRTUAL_COMPONENT_SHEET_ID,
   collectSheetStyleImports,
@@ -58,7 +59,7 @@ import {
   type TailwindV3Config,
   type ThemeContract,
 } from "../../css/dialects/index.ts";
-import type { ComponentContract } from "../../compiler/index.ts";
+import type { ComponentContract, PageScripts } from "../../compiler/index.ts";
 import {
   createNudgeUiClientManifest,
   type NudgeUiClientManifest,
@@ -109,6 +110,22 @@ const MOUNT_DIV = `<div id="nudge-ui-root"></div>`;
 const DEBUG_MOUNT_DIV = `<div id="nudge-ui-root" data-nudge-ui-debug="true"></div>`;
 const INSPECTOR_SCRIPT = `<script type="module" src="${CLIENT_PATH}" data-nudge-ui-client data-nudge-ui-manifest="${MANIFEST_PATH}"></script>`;
 const LEGACY_INSPECTOR_SCRIPT = `<script type="module" src="/@id/__x00__virtual:nudge-ui-inspector"></script>`;
+
+/** What `transformIndexHtml` adds to a page, for an app that draws its own `<html>` in JSX, such as React Router's. */
+function createPageScripts(headScript: string | null): PageScripts {
+  const inline = (attributes: string, code: string): string =>
+    `<script ${attributes} dangerouslySetInnerHTML={{ __html: ${JSON.stringify(code)} }} />`;
+  return {
+    head: (attributes) => inline(`data-nudge-ui-clock="" ${attributes}`, DOCUMENT_HEAD_SCRIPT)
+      + (headScript ? inline(`data-nudge-ui-head="" ${attributes}`, headScript) : ""),
+    // `async`, because a page that streams slow data ends only when the last of it is in. And without a `src`,
+    // because React moves an async script that has one to the `<head>`, where it can run before there is a body.
+    body: (attributes) => inline(
+      `type="module" async data-nudge-ui-client="" data-nudge-ui-manifest="${MANIFEST_PATH}" ${attributes}`,
+      `import ${JSON.stringify(CLIENT_PATH)};`,
+    ),
+  };
+}
 
 export function extractViteModuleCss(code: string): string | null {
   const match = /(?:^|;)\s*(?:const|let|var)\s+__vite__css\s*=\s*("(?:[^"\\]|\\.)*")/m.exec(code);
@@ -252,6 +269,7 @@ export function createVitePlugins(
     isHostSource,
     catalogPath,
   }) ?? null;
+  const pageScripts = createPageScripts(framework?.documentHeadScript ?? null);
 
   function createStylesheetArtifact(
     input: Parameters<typeof createViteStylesheetArtifact>[0],
@@ -696,11 +714,13 @@ export function createVitePlugins(
     const override = options.componentSheet;
     if (override && override.styles && override.styles.length > 0) return override.styles;
     const htmlFile = join(root, "index.html");
+    const pageModules = framework?.pageModules() ?? [];
     let source: string;
     try {
       source = readFileSync(htmlFile, "utf8");
     } catch {
-      return [];
+      // The app draws its pages itself, so the code that does is where they start.
+      source = pageModules.map((file) => `<script type="module" src="/@fs/${file.replace(/^\//, "")}"></script>`).join("\n");
     }
     const server = devServer;
     const files = await collectSheetStyleImports({ file: htmlFile, source }, {
@@ -716,6 +736,7 @@ export function createVitePlugins(
         return (await server.pluginContainer.resolveId(specifier, importer))?.id ?? null;
       },
       isProjectSource: (file) => isHostSource(file),
+      drawsPage: (file) => pageModules.includes(file),
     });
     return files.map((file) => `/@fs/${file.replace(/^\//, "")}`);
   }
@@ -852,9 +873,13 @@ export function createVitePlugins(
           response.statusCode = 200;
           response.setHeader("Content-Type", "text/html; charset=utf-8");
           response.setHeader("Cache-Control", "no-store");
+          const hotReload = await server.pluginContainer.resolveId(REACT_ROUTER_HOT_RELOAD_ID);
           response.end(request.method === "HEAD" ? undefined : await server.transformIndexHtml(
             request.url ?? pathname,
-            createComponentSheetDocument(new URL(request.url ?? pathname, "http://nudge.local").searchParams.get("component")),
+            createComponentSheetDocument(
+              new URL(request.url ?? pathname, "http://nudge.local").searchParams.get("component"),
+              hotReload ? [`/@id/__x00__${REACT_ROUTER_HOT_RELOAD_ID}`] : [],
+            ),
           ));
           return;
         }
@@ -975,6 +1000,7 @@ export function createVitePlugins(
             const resolved = await this.resolve(specifier, importer, { skipSelf: true });
             return resolved ? stripCssQuery(resolved.id) : null;
           },
+          ...(command === "serve" && options.demo !== true ? { page: pageScripts } : {}),
         }, code, id);
       },
     },

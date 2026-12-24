@@ -8,9 +8,15 @@ export const VIRTUAL_COMPONENT_SHEET_ID = "virtual:nudge-ui-component-sheet";
 export const RESOLVED_COMPONENT_SHEET_ID = `\0${VIRTUAL_COMPONENT_SHEET_ID}`;
 const COMPONENT_SHEET_SCRIPT_SRC = `/@id/__x00__${VIRTUAL_COMPONENT_SHEET_ID}`;
 
+/** React Router's plugin replaces React's, hot reload included, and starts it only from the pages the app draws. */
+export const REACT_ROUTER_HOT_RELOAD_ID = "virtual:react-router/inject-hmr-runtime";
+
 const STYLESHEET = /\.(?:css|scss|sass|less|styl|stylus|pcss|postcss)(?:$|[?#])/i;
 const SCRIPT = /\.(?:[cm]?[jt]sx?)(?:$|[?#])/i;
 const CSS_MODULE = /\.module\.[a-z]+(?:$|[?#])/i;
+/** Styles written in script, as vanilla-extract has them: loading the module loads its CSS. */
+const SCRIPTED_STYLESHEET = /\.css\.[cm]?[jt]s$/i;
+const LINKED_STYLESHEET = /[?&]url(?:&|$)/i;
 const NON_SIDE_EFFECT_QUERY = /[?&](?:inline|url|raw|worker|sharedworker)(?:&|$|=)/i;
 
 export function componentSheetModuleTarget(id: string): string | null | undefined {
@@ -23,7 +29,10 @@ export function isComponentSheetRequest(pathname: string): boolean {
   return pathname === NUDGE_UI_COMPONENTS_PATH;
 }
 
-export function createComponentSheetDocument(componentId: string | null = null): string {
+export function createComponentSheetDocument(
+  componentId: string | null = null,
+  scripts: readonly string[] = [],
+): string {
   const src = componentId === null
     ? COMPONENT_SHEET_SCRIPT_SRC
     : `${COMPONENT_SHEET_SCRIPT_SRC}?component=${encodeURIComponent(componentId)}`;
@@ -36,7 +45,8 @@ export function createComponentSheetDocument(componentId: string | null = null):
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="${src.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"></script>
+${[...scripts, src].map((script) =>
+  `    <script type="module" src="${script.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"></script>`).join("\n")}
   </body>
 </html>
 `;
@@ -95,6 +105,8 @@ export interface SheetStyleGraphDependencies {
   read(file: string): string | null;
   resolve(specifier: string, importer: string): Promise<string | null>;
   isProjectSource(file: string): boolean;
+  /** Whether the module draws the page. A stylesheet it imports as a URL is one it links. */
+  drawsPage?(file: string): boolean;
 }
 
 function stripQuery(id: string): string {
@@ -123,12 +135,17 @@ export async function collectSheetStyleImports(
       } catch {
       }
       if (!resolved || resolved.startsWith("\0")) continue;
+      const file = stripQuery(resolved);
       if (STYLESHEET.test(resolved)) {
-        if (CSS_MODULE.test(resolved) || NON_SIDE_EFFECT_QUERY.test(resolved)) continue;
-        addStyle(stripQuery(resolved));
+        const linked = LINKED_STYLESHEET.test(resolved) && dependencies.drawsPage?.(importer);
+        if (CSS_MODULE.test(resolved) || (NON_SIDE_EFFECT_QUERY.test(resolved) && !linked)) continue;
+        addStyle(file);
         continue;
       }
-      const file = stripQuery(resolved);
+      if (SCRIPTED_STYLESHEET.test(file)) {
+        addStyle(file);
+        continue;
+      }
       if (!SCRIPT.test(file) || !dependencies.isProjectSource(file)) continue;
       await visitFile(file);
     }

@@ -9,6 +9,7 @@ import {
   extractPackageComponentContractCatalog,
   type PackageComponentImport,
 } from "./packageComponentContracts.ts";
+import { drawsPage } from "./pageScripts.ts";
 import { extractProjectComponentContracts } from "./projectComponentContracts.ts";
 
 export interface SourceRequest {
@@ -22,6 +23,7 @@ export interface SourceKnowledge {
   readonly contracts: readonly ComponentContract[];
   readonly wrapperIds: readonly string[];
   readonly packageImports: readonly PackageComponentImport[];
+  readonly drawsPage: boolean;
 }
 
 /** Everything that parses project or package sources, so none of it runs on the dev server's own thread. */
@@ -51,6 +53,7 @@ export function createContractTasks(): ContractTasks {
         return {
           ...extractComponentCatalog(source, catalogPath),
           packageImports: collectPackageComponentImports(source, file),
+          drawsPage: drawsPage(source),
         };
       } catch {
         return null;

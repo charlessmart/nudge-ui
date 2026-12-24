@@ -13,6 +13,7 @@ import { importedExport, readImportBindings, type ImportBinding, type ImportedEx
 import { componentIdentity, relativePath } from "./sourcePaths.ts";
 import type { ComponentInvocationMeta } from "./componentContractTypes.ts";
 import { DEFINITION_ATTRIBUTE, IDENTITY_ATTRIBUTES } from "./identityAttributes.ts";
+import { insertPageScripts, isHtmlElement, type PageScripts } from "./pageScripts.ts";
 import { compiledStyleSheetNames, styleProvenance } from "./styleProvenance.ts";
 import { STYLE_PROVENANCE_ATTRIBUTE } from "./styleProvenanceFormat.ts";
 
@@ -34,6 +35,8 @@ export interface InjectIdentityOptions {
   instrumentComponents?: boolean;
   /** Platform-element modules (e.g. `react-native`): identity goes in `dataSet` because `data-*` props are dropped. */
   primitiveModules?: readonly string[];
+  /** For a server that never sees the HTML, because the app draws all of it. */
+  page?: PageScripts;
 }
 
 const PARSEABLE_EXT = /\.(tsx|jsx)$/;
@@ -292,6 +295,8 @@ function walk(node: Node, scopeStack: string[], state: WalkState): void {
     scopeStack.pop();
     return;
   }
+
+  if (options.page && isHtmlElement(node)) insertPageScripts(node, options.page, state.ms);
 
   if (node.type === "JSXElement" && options.instrumentComponents) {
     const opening = node.openingElement as Node | undefined;

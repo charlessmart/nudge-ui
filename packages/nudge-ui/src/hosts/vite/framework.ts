@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { Alias } from "vite";
-import type { ComponentContract, InjectResult } from "../../compiler/index.ts";
+import type { ComponentContract, InjectResult, PageScripts } from "../../compiler/index.ts";
 import type { NudgeUiRuntimeConfig } from "../../inspector/clientManifest.ts";
 import type { ComponentFrameworkAdapter } from "../componentFramework/adapter.ts";
 import { createComponentCatalog } from "../componentFramework/catalog.ts";
@@ -29,6 +29,7 @@ export interface FrameworkHost {
 
 export interface FrameworkTransformContext {
   resolve(specifier: string, importer: string): Promise<string | null>;
+  readonly page?: PageScripts;
 }
 
 const VITE_HOST_LABELS: Record<ComponentFrameworkAdapter["id"], NudgeUiRuntimeConfig["host"]> = {
@@ -114,12 +115,17 @@ export function createViteFrameworkSupport(
 
       const marked = framework.instrument(code, id, host.root(), {
         instrumentComponents: isProjectSource,
+        ...(context.page ? { page: context.page } : {}),
       });
       return marked && marked.finish(await tracer.trace(marked.imported, id, projectModulesOnDisk({
         resolve: context.resolve,
         isProjectSource: host.isHostSource,
         sourcePath: host.catalogPath,
       })));
+    },
+
+    pageModules(): readonly string[] {
+      return catalog.pageModules();
     },
 
     contracts(): readonly ComponentContract[] {

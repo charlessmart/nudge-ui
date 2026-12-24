@@ -80,6 +80,26 @@ describe("collectSheetStyleImports", () => {
       "/app/src/lazy.css",
     ]);
   });
+
+  it("includes styles written in script, and the ones that the code of the page links by their address", async () => {
+    const files: Record<string, string> = {
+      "/app/src/root.tsx": `import href from "./page.css?url"; import { theme } from "./theme.css"; import { Card } from "./Card.tsx";`,
+      "/app/src/Card.tsx": `import href from "./download.css?url";`,
+      "/app/src/theme.css.ts": `import { style } from "@vanilla-extract/css";`,
+    };
+    const result = await collectSheetStyleImports(
+      { file: "/app/index.html", source: '<script type="module" src="/src/root.tsx"></script>' },
+      {
+        ...graph(files),
+        async resolve(specifier) {
+          const path = `/app/src/${specifier.replace(/^(?:\/src|\.)\//, "")}`;
+          return files[`${path}.ts`] === undefined ? path : `${path}.ts`;
+        },
+        drawsPage: (file) => file === "/app/src/root.tsx",
+      },
+    );
+    expect(result).toEqual(["/app/src/page.css", "/app/src/theme.css.ts"]);
+  });
 });
 
 describe("serializeComponentSheetEntry", () => {
@@ -106,6 +126,12 @@ describe("serializeComponentSheetEntry", () => {
 describe("createComponentSheetDocument", () => {
   it("references the virtual sheet entry", () => {
     expect(createComponentSheetDocument()).toContain("virtual:nudge-ui-component-sheet");
+  });
+
+  it("loads what the app's framework needs ahead of the components", () => {
+    const html = createComponentSheetDocument(null, ["/@id/start-hot-reload"]);
+    expect(html.indexOf('<script type="module" src="/@id/start-hot-reload">')).toBeGreaterThan(-1);
+    expect(html.indexOf("start-hot-reload")).toBeLessThan(html.indexOf("virtual:nudge-ui-component-sheet"));
   });
 });
 
