@@ -96,6 +96,22 @@ export const PACKED_CONSUMER_MATRIX = [
     ],
   },
   {
+    adapter: "react-router",
+    installerFramework: "vite-react",
+    fixture: "react-router",
+    frameworkVersion: "@react-router/dev@7.18.8",
+    reactVersion: "19.2.8",
+    packageManager: "npm",
+    topology: "flat",
+    expectedApplicationText: "Packed React Router consumer",
+    expectedComponent: "app/badge#Badge",
+    port: 5618,
+    start: (port) => [
+      "npm",
+      ["run", "dev", "--", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+    ],
+  },
+  {
     adapter: "vite-react-monorepo",
     installerFramework: "vite-react",
     fixture: "vite-react-monorepo",
@@ -289,6 +305,9 @@ function runBrowserSmoke(consumer, url, diagnostics) {
         NUDGE_UI_PACKED_URL: url,
         ...(consumer.expectedApplicationText
           ? { NUDGE_UI_PACKED_EXPECTED_TEXT: consumer.expectedApplicationText }
+          : {}),
+        ...(consumer.expectedComponent
+          ? { NUDGE_UI_PACKED_EXPECTED_COMPONENT: consumer.expectedComponent }
           : {}),
       },
       stdio: ["ignore", "pipe", "pipe"],

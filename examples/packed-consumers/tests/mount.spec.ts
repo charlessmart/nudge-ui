@@ -7,6 +7,7 @@ interface NudgeUiWindow extends Window {
 const adapter = process.env.NUDGE_UI_PACKED_ADAPTER;
 const url = process.env.NUDGE_UI_PACKED_URL;
 const expectedApplicationText = process.env.NUDGE_UI_PACKED_EXPECTED_TEXT;
+const expectedComponent = process.env.NUDGE_UI_PACKED_EXPECTED_COMPONENT;
 
 if (!adapter || !url) {
   throw new Error("The packed-consumer harness must provide an Adapter name and URL.");
@@ -52,6 +53,13 @@ test(`${adapter}: the packed Adapter mounts the versioned browser bridge`, async
         && !frame.url().includes("/__nudge_ui__/editor"));
       if (!preview) throw new Error("Packed Adapter preview frame did not become ready.");
       await expect(preview.locator("body")).toContainText(expectedApplicationText);
+      await expect.poll(() => preview.evaluate(() => (window as NudgeUiWindow).__nudgeUi?.version ?? null)).toBe(1);
+      // Component props can only be edited when this ran before React did.
+      await expect(preview.locator("script[data-nudge-ui-head]")).toHaveCount(1);
+    }
+    if (expectedComponent) {
+      await page.goto(new URL(`/__nudge_ui__/components?component=${encodeURIComponent(expectedComponent)}`, url).href);
+      await expect(page.locator(`[data-cid="${expectedComponent.split("#")[1]}"]`).first()).toBeVisible({ timeout: 20_000 });
     }
     expect(reactIdentityDiagnostics, reactIdentityDiagnostics.join("\n")).toEqual([]);
   } catch (error) {

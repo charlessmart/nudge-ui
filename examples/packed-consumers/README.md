@@ -26,14 +26,20 @@ pnpm --filter packed-consumers test:e2e -- vite-react standalone
 ```
 
 The packed matrix covers Vite 6 with React 18, Vite 8 with React 19 and a
-declarative React Router tree, Next.js 16.1 and 16.3, Astro 5, npm and pnpm,
-and flat and workspace-monorepo layouts. The current Vite fixtures use
-callback-form configuration exports, and the workspace fixture declares the
-copied `packages/ui` directory through `sourceRoots`.
+declarative React Router tree, a server-rendered React Router 7 app, Next.js
+16.1 and 16.3, Astro 5, npm and pnpm, and flat and workspace-monorepo layouts.
+The current Vite fixtures use callback-form configuration exports, and the
+workspace fixture declares the copied `packages/ui` directory through
+`sourceRoots`.
 
-Every entry must mount the Nudge bridge. The two Vite React 19 fixtures also
+Every entry must mount the Nudge bridge. The three Vite React 19 fixtures also
 declare `expectedApplicationText`, so for those a mounted inspector cannot hide
-a host render failure; the remaining entries assert the bridge alone.
+a host render failure, and Nudge must have started in the application's own page
+too. The remaining entries assert the bridge alone.
+
+A server-rendered React Router app has no `index.html` that Nudge can add its
+scripts to, and its Vite plugin replaces React's. So `react-router` also declares
+`expectedComponent`, which must render on its own page.
 
 Astro 5 is intentional because `nudge-ui/astro` supports Astro 5 and this stack
 reproduces the external-consumer regression that the suite must retain: a
