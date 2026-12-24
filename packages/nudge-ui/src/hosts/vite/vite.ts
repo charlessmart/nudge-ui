@@ -1,6 +1,8 @@
 import { createReloadStream, createReservedRoutes, type ReloadStream } from "../../project/routes.ts";
 import { createSourceRevision, watchSourceRevision } from "../../project/sourceRevision.ts";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { listFiles } from "../../project/listFiles.ts";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import {
   basename,
@@ -63,6 +65,7 @@ import {
 } from "../../inspector/clientManifest.ts";
 import type { FrameworkHost, FrameworkSupport, ReactOptions } from "./framework.ts";
 import { automationManifestFields, isNudgeUiEnabled } from "../environment.ts";
+import { fingerprintSource } from "../../compiler/sourceFingerprint.ts";
 import { createSiteTracker } from "../../compiler/siteMoves.ts";
 import { DOCUMENT_HEAD_SCRIPT } from "../../inspector/canvas/documentHeadScript.ts";
 
@@ -118,40 +121,6 @@ export function extractViteModuleCss(code: string): string | null {
   }
 }
 
-
-function scanCssFiles(
-  rootDir: string,
-  files: string[] = [],
-  dir = rootDir,
-  ignoredDirectory?: string,
-): string[] {
-  let entries: string[];
-  try {
-    entries = readdirSync(dir);
-  } catch {
-    return files;
-  }
-  for (const entry of entries) {
-    if (
-      entry === "node_modules"
-      || entry === ".git"
-      || entry === "build"
-      || entry.startsWith("dist")
-    ) continue;
-    const full = join(dir, entry);
-    try {
-      const st = statSync(full);
-      if (st.isDirectory()) {
-        if (ignoredDirectory && resolve(full) === ignoredDirectory) continue;
-        scanCssFiles(rootDir, files, full, ignoredDirectory);
-      }
-      else if (CSS_EXT.test(entry)) files.push(full);
-    } catch {
-    }
-  }
-  return files;
-}
-
 export interface TransformIndexHtmlOptions {
   debug?: boolean;
   demoBuild?: boolean;
@@ -204,7 +173,8 @@ export interface NudgeUiViteApi {
 
 interface Knowledge {
   readonly tokenGeneration: string;
-  readonly contracts: string;
+  /** The catalog hands out the same list until something in it changes. */
+  readonly contracts: readonly ComponentContract[];
 }
 
 export function createVitePlugins(
@@ -239,8 +209,13 @@ export function createVitePlugins(
   /** What open editors were last told about; null until something asks. */
   let announced: Knowledge | null = null;
   let loadedTokenGeneration: string | null = null;
-  let loadedContracts: string | null = null;
+  let loadedContracts: readonly ComponentContract[] | null = null;
   const loadedSheets = new Map<string, string>();
+  /** Stylesheets as Vite compiled them, parsed once somebody looks. */
+  const compiledStylesheets = new Map<string, { id: string; code: string; stage: ArtifactStage }>();
+  const compiledFingerprints = new Map<string, string>();
+  let stylesheetsChanged = true;
+  let stylesheetsFound: Promise<void> | null = null;
   let refreshTimer: NodeJS.Timeout | null = null;
   let refreshing = Promise.resolve();
   // Starts at the clock so an editor that outlives a server restart never sees the count go back.
@@ -295,6 +270,23 @@ export function createVitePlugins(
     return relativeFile === "build" || relativeFile.startsWith(`build${sep}`);
   }
 
+  /** Called while a page waits for this stylesheet, so it only takes note. */
+  function noteCompiledStylesheet(id: string, code: string, stage: ArtifactStage): void {
+    const key = `${stage}:${stripCssQuery(id)}`;
+    compiledStylesheets.set(key, { id, code, stage });
+    const fingerprint = fingerprintSource(code);
+    if (compiledFingerprints.get(key) === fingerprint) return;
+    compiledFingerprints.set(key, fingerprint);
+    stylesheetsChanged = true;
+    noteChange();
+  }
+
+  function readCompiledStylesheets(): void {
+    const compiled = [...compiledStylesheets.values()];
+    compiledStylesheets.clear();
+    for (const { id, code, stage } of compiled) feedCssArtifact(id, code, stage);
+  }
+
   function feedCssArtifact(
     id: string,
     rawCode: string,
@@ -347,6 +339,7 @@ export function createVitePlugins(
     if (!CSS_EXT.test(id)) return;
     const fileId = id.split(/[?#]/, 1)[0] ?? id;
     if (isGeneratedBuildOutput(fileId)) return;
+    readCompiledStylesheets();
     inventory.apply(createStylesheetArtifact({
       id: fileId,
       projectRoot: root,
@@ -418,6 +411,7 @@ export function createVitePlugins(
 
 
   function syncInventoryContributions(): DialectInterpretation {
+    readCompiledStylesheets();
     const detected = new Set([...authoredStylesheetDialects.values()].flat());
     const interpretation = interpretDialects({
       ...(options.tailwindV3 === undefined ? {} : { tailwindV3: options.tailwindV3 }),
@@ -458,7 +452,7 @@ export function createVitePlugins(
   }
 
   function currentKnowledge(): Knowledge {
-    return { tokenGeneration: currentTokenGeneration(), contracts: JSON.stringify(componentContractCatalog()) };
+    return { tokenGeneration: currentTokenGeneration(), contracts: componentContractCatalog() };
   }
 
   async function readChangedStylesheets(): Promise<void> {
@@ -486,6 +480,7 @@ export function createVitePlugins(
   async function refreshActiveStylesheetTokens(): Promise<void> {
     if (!devServer || !root) return;
     const graphModules = devServer.moduleGraph?.idToModuleMap;
+    const before = [...activeHostCssFiles].join("\n");
     if (graphModules) {
       activeHostCssFiles.clear();
       for (const module of graphModules.values()) {
@@ -494,6 +489,8 @@ export function createVitePlugins(
           && module.importers.size > 0) activeHostCssFiles.add(id);
       }
     }
+    if (!stylesheetsChanged && [...activeHostCssFiles].join("\n") === before) return;
+    stylesheetsChanged = false;
     const graph = await discoverCssImportGraph([...activeHostCssFiles], {
       read: (id) => readFileSync(id, "utf8"),
       resolve: async (specifier, importer) => {
@@ -534,6 +531,21 @@ export function createVitePlugins(
     activePackageCssFiles = nextPackageFiles;
   }
 
+  /** A page can use a stylesheet Vite never compiles, such as one in the public folder, and its tokens count too. */
+  async function findStylesheets(): Promise<void> {
+    if (!root) return;
+    const files = await listFiles(root, {
+      accepts: (name) => CSS_EXT.test(name),
+      skipsDirectory: (name, path) => name === "node_modules" || name === ".git" || name === "build"
+        || name.startsWith("dist") || path === buildOutputDirectory,
+    });
+    for (const file of files) {
+      if (discoveredHostCssFiles.has(file)) continue;
+      if (isHostSource(file)) discoveredHostCssFiles.add(file);
+      changedStylesheets.set(file, () => readFile(file, "utf8"));
+    }
+  }
+
   async function transformStylesheets(files: Iterable<string>): Promise<void> {
     await Promise.all([...files].map(async (file) => {
       try {
@@ -549,10 +561,12 @@ export function createVitePlugins(
     const components = [...changedComponents];
     changedComponents.clear();
     await Promise.all(components.map((file) => devServer?.transformRequest(file).catch(() => null)));
+    await (stylesheetsFound ??= findStylesheets());
+    readCompiledStylesheets();
     await readChangedStylesheets();
     if (command === "serve") {
       await refreshActiveStylesheetTokens();
-      await transformStylesheets(activeHostCssFiles.size > 0 ? activeHostCssFiles : discoveredHostCssFiles);
+      await transformStylesheets(activeHostCssFiles);
     }
     await ensurePublishedThemeContract();
   }
@@ -626,6 +640,7 @@ export function createVitePlugins(
 
   function noteStylesheet(file: string, read: () => string | Promise<string>): void {
     changedStylesheets.set(stripCssQuery(file), read);
+    stylesheetsChanged = true;
     noteChange();
   }
 
@@ -664,6 +679,7 @@ export function createVitePlugins(
       tokenGeneration: snapshot.generation,
       componentContracts: componentContractCatalog(),
       ...(componentSheetEnabled() ? { componentSheet: true } : {}),
+      ...(framework ? { componentCatalog: framework.isProjectRead() ? "complete" as const : "partial" as const } : {}),
     };
   }
 
@@ -709,7 +725,7 @@ export function createVitePlugins(
     return findSheetWrapperFile(framework.adapter, root, configured, (file) => existsSync(file) && statSync(file).isFile());
   }
 
-  function sheetContracts(id: string): ComponentContract[] {
+  function sheetContracts(id: string): readonly ComponentContract[] {
     const componentId = componentSheetModuleTarget(id) ?? null;
     const catalog = componentContractCatalog();
     return componentId === null ? catalog : catalog.filter((contract) => contract.componentId === componentId);
@@ -720,6 +736,7 @@ export function createVitePlugins(
   }
 
   async function serializeComponentSheet(id: string): Promise<string> {
+    await ensureProjectRead();
     loadedSheets.set(id, sheetInputs(id));
     const wrapper = sheetWrapperFile();
     return serializeComponentSheetEntry({
@@ -736,7 +753,12 @@ export function createVitePlugins(
     });
   }
 
-  function componentContractCatalog(): ComponentContract[] {
+  /** For what lists or renders components the app may not have loaded. */
+  async function ensureProjectRead(): Promise<void> {
+    if (framework && !framework.isProjectRead()) await framework.readProject();
+  }
+
+  function componentContractCatalog(): readonly ComponentContract[] {
     return framework?.contracts() ?? [];
   }
 
@@ -805,6 +827,7 @@ export function createVitePlugins(
         reload,
         transformHtml: (url, html) => server.transformIndexHtml(url, html),
         library: componentSheetEnabled,
+        readComponents: () => void framework?.readProject(),
         sourceRevision: () => sourceRevision.value(),
       });
       server.middlewares?.use(async (request, response, next) => {
@@ -837,25 +860,6 @@ export function createVitePlugins(
       server.watcher?.on("add", stylesheetChanged);
       server.watcher?.on("unlink", stylesheetChanged);
     },
-    buildStart() {
-      // The browser may load virtual:design-tokens before styles.css transforms, so collect CSS up front.
-      if (!enabled || (command !== "serve" && !demoBuild) || !root) return;
-      for (const cssPath of scanCssFiles(root, [], root, buildOutputDirectory)) {
-        try {
-          const code = readFileSync(cssPath, "utf8");
-          if (isHostSource(cssPath)) discoveredHostCssFiles.add(cssPath);
-          feedCssArtifact(cssPath, code, "authored");
-        } catch {
-          const rel = catalogPath(cssPath);
-          sourceScanDiagnostics.set(rel, {
-            code: "stylesheet-unreadable",
-            artifact: rel,
-            message: `Could not read stylesheet ${rel}.`,
-          });
-        }
-      }
-      framework?.warmUp();
-    },
     closeBundle() {
       if (command === "build" && !watchBuild) framework?.dispose();
     },
@@ -877,6 +881,8 @@ export function createVitePlugins(
           return `export const tokenCatalog = [];\nexport const tokens = [];\nexport const tokenDiagnostics = [];\nexport const tokenGeneration = "";\nexport const nudgeUiProjectId = "";\nexport default tokens;\n`;
         }
         await ensureTokenInputs();
+        // A page that imports the tokens can ask before it has loaded a stylesheet.
+        if (command === "serve" && activeHostCssFiles.size === 0) await transformStylesheets(discoveredHostCssFiles);
         const runtime = buildRuntimeSnapshot();
         announced ??= currentKnowledge();
         loadedTokenGeneration = runtime.tokenGeneration;
@@ -934,9 +940,10 @@ export function createVitePlugins(
       }
       if (framework && id === resolvedFrameworkModule()) {
         if (command === "build" && !demoBuild) return framework.serializeVirtualModule([]);
+        await ensureProjectRead();
         announced ??= currentKnowledge();
-        loadedContracts = JSON.stringify(framework.contracts());
-        return framework.serializeVirtualModule(framework.contracts());
+        loadedContracts = framework.contracts();
+        return framework.serializeVirtualModule(loadedContracts);
       }
       return null;
     },
@@ -952,7 +959,7 @@ export function createVitePlugins(
             activeHostCssFiles.add(fileId);
             discoveredHostCssFiles.add(fileId);
           }
-          feedCssArtifact(id, code, "authored");
+          noteCompiledStylesheet(id, code, "authored");
           return null;
         }
         if (!framework) return null;
@@ -1011,7 +1018,7 @@ export function createVitePlugins(
     apply: "serve",
     transform(code, id) {
       if (!enabled || command !== "serve" || !CSS_EXT.test(id)) return null;
-      feedCssArtifact(id, code, "transformed");
+      noteCompiledStylesheet(id, code, "transformed");
       const virtual = devServer?.moduleGraph.getModuleById(RESOLVED_TOKENS_ID);
       if (virtual) devServer?.moduleGraph.invalidateModule(virtual);
       return null;

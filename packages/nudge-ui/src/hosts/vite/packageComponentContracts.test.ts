@@ -6,7 +6,6 @@ import { nudgeUi } from "./index.ts";
 
 interface TestPlugin {
   configResolved(config: { root: string; command: "serve" }): void;
-  buildStart(): void;
   transform: {
     handler(code: string, id: string): Promise<{ code: string } | null>;
   };
@@ -86,7 +85,6 @@ describe("npm package component contracts", () => {
       const [rawPlugin] = nudgeUi();
       const plugin = rawPlugin as unknown as TestPlugin;
       plugin.configResolved({ root, command: "serve" });
-      plugin.buildStart();
 
       const appResult = await plugin.transform.handler.call({
         resolve: async () => null,

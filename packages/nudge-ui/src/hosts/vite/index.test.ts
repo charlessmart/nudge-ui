@@ -24,19 +24,18 @@ const nudgeUi = (...args: Parameters<typeof createNudgeUiPlugins>) =>
 interface DevPlugin {
   configResolved(config: { root: string; command: "serve" | "build"; mode?: string; build?: { outDir?: string } }): void;
   configureServer(server: unknown): void;
-  buildStart(): void;
   resolveId(id: string): string | null;
   load(id: string): string | null | Promise<string | null>;
   handleHotUpdate(context: { file: string; read(): Promise<string>; server: unknown; modules: unknown[]; timestamp?: number }): Promise<unknown>;
+  transform: { handler(code: string, id: string): Promise<unknown> };
   transformIndexHtml(html: string): string | undefined;
 }
 
 const devPlugin = (...args: Parameters<typeof createNudgeUiPlugins>) => nudgeUi(...args) as unknown as DevPlugin;
 
-function startDevServer(plugin: Pick<DevPlugin, "configResolved" | "configureServer" | "buildStart">, root: string, server: unknown): void {
+function startDevServer(plugin: Pick<DevPlugin, "configResolved" | "configureServer">, root: string, server: unknown): void {
   plugin.configResolved({ root, command: "serve" });
   plugin.configureServer(server);
-  plugin.buildStart();
 }
 
 function nullServer(moduleGraph?: unknown) {
@@ -63,6 +62,7 @@ interface ThemeContractFixture {
 function activeModuleGraph(...ids: string[]) {
   return {
     idToModuleMap: new Map(ids.map((id) => [id, { id, importers: new Set([{}]) }])),
+    getModuleById: (): unknown => undefined,
   };
 }
 
@@ -560,7 +560,7 @@ describe("withNudgeUi Vite configuration wrapper", () => {
 });
 
 describe("nudgeUi component contract catalog", () => {
-  it("scans local TypeScript component contracts into a dev virtual module", async () => {
+  it("reads local TypeScript component contracts into a dev virtual module", async () => {
     const root = tempDir("nudge-ui-components-");
     writeFileSync(
       join(root, "Button.tsx"),
@@ -568,7 +568,6 @@ describe("nudgeUi component contract catalog", () => {
     );
     const plugin = devPlugin();
     plugin.configResolved!({ root, command: "serve" });
-    plugin.buildStart!();
     expect(plugin.resolveId!("virtual:nudge-ui-components")).toBe(
       "\0virtual:nudge-ui-components",
     );
@@ -577,6 +576,41 @@ describe("nudgeUi component contract catalog", () => {
     expect(code).toContain('"options":["primary","secondary"]');
     expect(code).toContain('"control":"boolean"');
   });
+
+  it("reads nothing of the project at start, what the app loads once it is quiet, and the rest on request", async () => {
+    const root = tempDir("nudge-ui-on-demand-");
+    const source = (name: string): string => `export function ${name}(props: { size: "small" | "large" }) { return <i title={props.size} /> }`;
+    writeFileSync(join(root, "Loaded.tsx"), source("Loaded"));
+    writeFileSync(join(root, "Unused.tsx"), source("Unused"));
+    const routes: Array<(request: unknown, response: unknown, next: () => void) => unknown> = [];
+    const server = { ...nullServer({ getModuleById: () => undefined }), middlewares: { use: (route: typeof routes[number]) => routes.push(route) } };
+    const plugin = devPlugin();
+    startDevServer(plugin, root, server);
+    const { api } = plugin as unknown as { api: NudgeUiViteApi };
+    const publish = vi.spyOn(api.reload, "publish");
+    const names = async (): Promise<string[]> => (await api.manifest()).runtime.componentContracts.map((contract) => contract.name);
+
+    await quiet();
+    expect(await names()).toEqual([]);
+
+    await plugin.transform.handler(source("Loaded"), join(root, "Loaded.tsx"));
+    expect(await names()).toEqual([]);
+    await vi.waitFor(() => expect(publish).toHaveBeenCalled(), { timeout: 10_000 });
+    expect(await names()).toEqual(["Loaded"]);
+    expect((await api.manifest()).runtime.componentCatalog).toBe("partial");
+
+    const post = async (headers: Record<string, string>): Promise<number> => {
+      const response = { statusCode: 0, setHeader: () => undefined, end: () => undefined };
+      await routes[0]!({ method: "POST", url: "/__nudge_ui__/library/components", headers }, response, () => undefined);
+      return response.statusCode;
+    };
+    expect(await post({ host: "localhost:5173", origin: "https://elsewhere.example" })).toBe(403);
+    expect(await post({ host: "localhost:5173", origin: "http://localhost:5173" })).toBe(202);
+    await vi.waitFor(async () => {
+      expect((await api.manifest()).runtime.componentCatalog).toBe("complete");
+    }, { timeout: 10_000 });
+    expect(await names()).toEqual(["Loaded", "Unused"]);
+  }, 25_000);
 
   it("returns an empty component catalog for production builds", async () => {
     const plugin = devPlugin();
@@ -718,7 +752,6 @@ describe("nudgeUi token catalog compiler", () => {
       transform?: { handler?: (code: string, id: string) => unknown };
       configResolved(config: { root: string; command: "serve" }): void;
       configureServer(server: unknown): void;
-      buildStart(): void;
       load(id: string): string | null | Promise<string | null>;
     };
     let mainPlugin: MainPlugin;
@@ -1065,7 +1098,6 @@ describe("nudgeUi token catalog compiler", () => {
     writeFileSync(join(root, "app.css"), '@import "tailwindcss"; @theme { --color-brand: #123456; }');
     const plugin = devPlugin();
     plugin.configResolved!({ root, command: "serve" });
-    plugin.buildStart!();
     const code = await plugin.load!("\0virtual:design-tokens");
     const catalog = parseTokenCatalog<{
       cssName: string;
@@ -1090,13 +1122,8 @@ describe("nudgeUi token catalog compiler", () => {
       writeFileSync(appCss, authored);
       const [plugin, transformedObserver] = createNudgeUiPlugins() as unknown as [DevPlugin, { transform?: (code: string, id: string) => unknown }];
       plugin.configResolved!({ root, command: "serve" });
-      if (transformFirst) {
-        transformedObserver.transform!(transformed, appCss);
-        plugin.buildStart!();
-      } else {
-        plugin.buildStart!();
-        transformedObserver.transform!(transformed, appCss);
-      }
+      if (!transformFirst) await plugin.load!("\0virtual:design-tokens");
+      transformedObserver.transform!(transformed, appCss);
       const code = (await plugin.load!("\0virtual:design-tokens"))!;
       return parseTokenCatalog<{
         cssName: string;
@@ -1384,6 +1411,7 @@ describe("nudgeUi token catalog compiler", () => {
       return plugin.handleHotUpdate({ file, read: async () => code, server, modules: [], timestamp: 1 });
     };
 
+    await plugin.transform.handler(component('tone?: "quiet" | "loud"'), componentFile);
     const first = await api.manifest();
     expect(first.reload).toEqual({ endpoint: "/__nudge_ui__/reload", strategy: "refresh-manifest" });
 

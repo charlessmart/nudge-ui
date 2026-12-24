@@ -1,29 +1,16 @@
 import { relative } from "node:path";
 import { Worker } from "node:worker_threads";
-import type { ComponentContract } from "../../compiler/index.ts";
 import type {
-  ProjectContractRequest,
-  ProjectContractResponse,
+  ContractTaskRequest,
+  ContractTaskResponse,
+  ContractTasks,
 } from "../../compiler/projectComponentContractsWorker.ts";
 
 export interface ContractRunner {
-  run(request: Omit<ProjectContractRequest, "id">): Promise<ComponentContract[]>;
-  dispose(): void;
-}
-
-export interface TypeAwareContractsOptions {
-  root(): string | undefined;
-  files(): readonly string[];
-  catalogPath(file: string): string;
-  onChange(contracts: ReadonlyMap<string, ComponentContract>): void;
-  warn(message: string): void;
-  debounceMs?: number;
-  createRunner: () => ContractRunner;
-}
-
-export interface TypeAwareContracts {
-  refresh(): void;
-  schedule(): void;
+  run<Task extends keyof ContractTasks>(
+    task: Task,
+    ...args: Parameters<ContractTasks[Task]>
+  ): Promise<ReturnType<ContractTasks[Task]>>;
   dispose(): void;
 }
 
@@ -55,116 +42,40 @@ export function createWorkerRunner(workerUrl: URL): ContractRunner {
     ...(needsTypeStripping ? { execArgv: [...process.execArgv, "--experimental-strip-types"] } : {}),
     resourceLimits: { maxOldGenerationSizeMb: 4096 },
   });
-  worker.unref();
   let nextId = 0;
-  const pending = new Map<number, { resolve(contracts: ComponentContract[]): void; reject(error: Error): void }>();
+  const pending = new Map<number, { resolve(result: unknown): void; reject(error: Error): void }>();
+  // Only unfinished work keeps the process alive, so a build that waits for it is not cut short.
+  worker.unref();
+  const settle = (id: number): void => {
+    pending.delete(id);
+    if (pending.size === 0) worker.unref();
+  };
   const failAll = (error: Error): void => {
     for (const entry of pending.values()) entry.reject(error);
     pending.clear();
   };
-  worker.on("message", (message: ProjectContractResponse) => {
+  worker.on("message", (message: ContractTaskResponse) => {
     const entry = pending.get(message.id);
     if (!entry) return;
-    pending.delete(message.id);
+    settle(message.id);
     if ("error" in message) entry.reject(new Error(message.error));
-    else entry.resolve(message.contracts);
+    else entry.resolve(message.result);
   });
-  worker.on("error", (error) => failAll(error));
-  worker.on("exit", (code) => failAll(new Error(`type-aware contract worker exited with code ${code}`)));
+  worker.on("error", (error) => failAll(error instanceof Error ? error : new Error(String(error))));
+  worker.on("exit", (code) => failAll(new Error(`component contract worker exited with code ${code}`)));
   return {
-    run(request) {
+    run(task, ...args) {
       const id = nextId++;
       return new Promise((resolve, reject) => {
-        pending.set(id, { resolve, reject });
-        worker.postMessage({ id, ...request } satisfies ProjectContractRequest);
+        // SAFETY: the worker answers each id with the result of the task it was sent.
+        pending.set(id, { resolve: resolve as (result: unknown) => void, reject });
+        worker.ref();
+        worker.postMessage({ id, task, args } satisfies ContractTaskRequest);
       });
     },
     dispose() {
       failAll(new Error("disposed"));
       void worker.terminate();
-    },
-  };
-}
-
-export function createTypeAwareContracts(options: TypeAwareContractsOptions): TypeAwareContracts {
-  const debounceMs = options.debounceMs ?? 300;
-  let runner: ContractRunner | null = null;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let running = false;
-  let rerun = false;
-  let failed = false;
-  let truncationReported = false;
-  let disposed = false;
-  let fingerprint = "";
-
-  async function pass(): Promise<void> {
-    const root = options.root();
-    if (disposed || failed || !root) return;
-    if (running) {
-      rerun = true;
-      return;
-    }
-    running = true;
-    try {
-      runner ??= options.createRunner();
-      const { roots: files, truncated } = selectTypeAwareRoots(options.files(), root);
-      if (truncated && !truncationReported) {
-        truncationReported = true;
-        options.warn(
-          `[nudge-ui] Type-aware component contracts cover the ${files.length} shallowest of ${options.files().length} component files.`,
-        );
-      }
-      const catalogPaths = Object.fromEntries(files.map((file) => [file, options.catalogPath(file)]));
-      const contracts = await runner.run({ root, files, catalogPaths });
-      if (disposed) return;
-      const next = JSON.stringify(contracts);
-      if (next === fingerprint) return;
-      fingerprint = next;
-      try {
-        options.onChange(new Map(contracts.map((contract) => [contract.componentId, contract])));
-      } catch (error) {
-        options.warn(`[nudge-ui] Could not apply type-aware contracts: ${String(error)}`);
-      }
-    } catch (error) {
-      if (!disposed && !failed) {
-        failed = true;
-        options.warn(
-          "[nudge-ui] Type-aware component contracts are unavailable; using syntactic contracts. "
-          + (error instanceof Error ? error.message.split("\n")[0] : String(error)),
-        );
-      }
-      runner?.dispose();
-      runner = null;
-    } finally {
-      running = false;
-      if (rerun && !failed && !disposed) {
-        rerun = false;
-        void pass();
-      }
-    }
-  }
-
-  return {
-    refresh() {
-      if (timer) clearTimeout(timer);
-      timer = null;
-      void pass();
-    },
-    schedule() {
-      if (disposed || failed) return;
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = null;
-        void pass();
-      }, debounceMs);
-      timer.unref?.();
-    },
-    dispose() {
-      disposed = true;
-      if (timer) clearTimeout(timer);
-      timer = null;
-      runner?.dispose();
-      runner = null;
     },
   };
 }

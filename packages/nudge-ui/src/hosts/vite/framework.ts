@@ -79,8 +79,12 @@ export function createViteFrameworkSupport(
       };
     },
 
-    warmUp(): void {
-      catalog.warmUp();
+    readProject(): Promise<void> {
+      return catalog.readProject();
+    },
+
+    isProjectRead(): boolean {
+      return catalog.isComplete();
     },
 
     onContractsChanged(listener: () => void): void {
@@ -118,7 +122,7 @@ export function createViteFrameworkSupport(
       })));
     },
 
-    contracts(): ComponentContract[] {
+    contracts(): readonly ComponentContract[] {
       return catalog.contracts();
     },
 

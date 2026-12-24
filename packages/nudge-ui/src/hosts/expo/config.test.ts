@@ -124,12 +124,15 @@ describe("withNudgeUi for Expo", () => {
     }, {});
     const origin = await listen((request, response) => middleware(request, response, () => response.writeHead(404).end()));
 
-    const manifest = await (await fetch(`${origin}/__nudge_ui__/manifest`)).json() as {
+    const readManifest = async () => await (await fetch(`${origin}/__nudge_ui__/manifest`)).json() as {
       runtime: { host: string; framework: string; componentContracts: Array<{ name: string }> };
     };
+    const manifest = await readManifest();
     expect(manifest.runtime.host).toBe("expo");
     expect(manifest.runtime.framework).toBe("React Native");
-    expect(manifest.runtime.componentContracts.map((contract) => contract.name)).toContain("RideCard");
+    await vi.waitFor(async () => {
+      expect((await readManifest()).runtime.componentContracts.map((contract) => contract.name)).toContain("RideCard");
+    }, { timeout: 10_000 });
 
     const editor = await fetch(`${origin}/rides?nudge-ui=on`, { headers: { accept: "text/html" } });
     expect(await editor.text()).toContain("data-nudge-ui-editor");

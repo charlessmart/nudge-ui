@@ -1,8 +1,6 @@
 import {
-  collectPackageComponentImports,
   createComponentTracer,
   extractComponentCatalog,
-  extractPackageComponentContractCatalog,
   markModule,
 } from "../../compiler/index.ts";
 import { REACT_RENDERER_CAPTURE_SCRIPT } from "../../inspector/componentSemantics/react/rendererCaptureScript.ts";
@@ -28,11 +26,7 @@ export const reactComponentFramework: ComponentFrameworkAdapter = {
   instrument: markModule,
   createComponentTracer,
   extractFileContracts: extractComponentCatalog,
-  collectPackageImports: collectPackageComponentImports,
-  extractPackageContracts(hostFile, imports) {
-    return extractPackageComponentContractCatalog({ hostFile, imports });
-  },
-  createTypeAwareRunner() {
+  createContractRunner() {
     // Same relative layout in source and in dist; only the extension differs.
     return createWorkerRunner(new URL(
       `../../compiler/projectComponentContractsWorker${import.meta.url.endsWith(".ts") ? ".ts" : ".js"}`,

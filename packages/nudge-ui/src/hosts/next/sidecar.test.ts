@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   appendFileSync,
   chmodSync,
@@ -541,18 +541,8 @@ describe("sidecar source contract scan", () => {
     const handle = await ensureSidecar(root);
     handles.push(handle);
 
-    const response = await fetch(`http://127.0.0.1:${handle.port}/__nudge_ui__/manifest`);
-    const manifest = (await response.json()) as {
-      runtime: {
-        componentContracts: Array<{
-          componentId: string;
-          props: Array<{ name: string }>;
-        }>;
-      };
-    };
-    const badge = manifest.runtime.componentContracts.find((c) => c.componentId === "app/Badge#Badge");
-    expect(badge).toBeTruthy();
-    expect(badge!.props.map((p) => p.name)).toEqual(["label", "tone", "disabled"]);
+    const names = await waitForContractProps(handle.port, "app/Badge#Badge", (props) => props.length > 0);
+    expect(names).toEqual(["label", "tone", "disabled"]);
   });
 
   it("re-extracts edited sources on settled watcher batches", async () => {
@@ -618,8 +608,10 @@ describe("sidecar component catalog", () => {
     const handle = await ensureSidecar(root, { componentSheet: {}, typeAwareComponents: false });
     handles.push(handle);
 
-    const definition = readFileSync(join(root, ".nudge", "next", "component-sheet.ts"), "utf8");
-    expect(definition).toContain('"app/Badge#Badge": () => import("../../app/Badge.tsx")');
+    await vi.waitFor(() => {
+      const definition = readFileSync(join(root, ".nudge", "next", "component-sheet.ts"), "utf8");
+      expect(definition).toContain('"app/Badge#Badge": () => import("../../app/Badge.tsx")');
+    }, { timeout: 10_000 });
     const library = await fetch(`http://127.0.0.1:${handle.port}/__nudge_ui__/library`);
     expect(library.status).toBe(200);
   });

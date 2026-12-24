@@ -145,16 +145,13 @@ function createExpoDevServer(options: ExpoDevServerOptions, onClose: () => void)
       if (change.kind === "remove") catalog.forget(file);
       else if (!observe(file)) rescan = true;
     }
-    if (rescan) catalog.rescan();
+    if (rescan) void catalog.readProject();
     await refreshTokens();
   };
 
   const watcher = createProjectFileWatcher({ rootDirectory: root, debounceMs: 60, onSettled: settle });
   const ready = (async () => {
-    try {
-      catalog.warmUp();
-    } catch {
-    }
+    void catalog.readProject();
     await refreshTokens();
     await watcher.start();
   })().catch((error) => {

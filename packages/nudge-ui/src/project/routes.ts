@@ -6,10 +6,12 @@ import {
   NUDGE_UI_CLIENT_PATH,
   NUDGE_UI_EDITOR_PATH,
   NUDGE_UI_MANIFEST_PATH,
+  NUDGE_UI_READ_COMPONENTS_PATH,
   NUDGE_UI_RELOAD_PATH,
 } from "../transport/routes.ts";
 import { handleHtmlArtifactRequest } from "./artifacts.ts";
 import { handleFlowsRequest } from "./flows.ts";
+import { isSameOriginRequest } from "./sameOrigin.ts";
 import { handleLibraryVisibilityRequest } from "./libraryVisibility.ts";
 
 const packageRequire = createRequire(import.meta.url);
@@ -66,6 +68,8 @@ export interface ReservedRouteOptions {
   manifest(): object | Promise<object>;
   transformHtml?(url: string, html: string): Promise<string>;
   library?(): boolean;
+  /** Starts reading the whole project; the result arrives as a new manifest revision. */
+  readComponents?(): void;
   reload?: ReloadStream;
   clientPath?: string;
   sourceRevision?(): string;
@@ -96,6 +100,16 @@ export function createReservedRoutes(
     if (options.library?.() && await handleLibraryVisibilityRequest(request, response, root)) return true;
 
     const pathname = new URL(requestUrl, "http://nudge-ui.local").pathname;
+    if (options.readComponents && pathname === NUDGE_UI_READ_COMPONENTS_PATH) {
+      if (request.method === "POST" && isSameOriginRequest(request)) {
+        options.readComponents();
+        response.statusCode = 202;
+      } else {
+        response.statusCode = request.method === "POST" ? 403 : 405;
+      }
+      response.end();
+      return true;
+    }
     const reserved = pathname === NUDGE_UI_EDITOR_PATH
       || pathname === NUDGE_UI_CLIENT_PATH
       || pathname === NUDGE_UI_MANIFEST_PATH

@@ -1,9 +1,12 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, sep } from "node:path";
+import { existsSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import type { ComponentContract, PackageComponentImport } from "../../compiler/index.ts";
 import { mergeComponentContracts } from "../../compiler/projectComponentContracts.ts";
+import type { SourceKnowledge, SourceRequest } from "../../compiler/projectComponentContractsWorker.ts";
+import { fingerprintSource } from "../../compiler/sourceFingerprint.ts";
+import { listFiles } from "../../project/listFiles.ts";
 import type { ComponentFrameworkAdapter } from "./adapter.ts";
-import { createTypeAwareContracts, type TypeAwareContracts } from "./typeAwareContracts.ts";
+import { selectTypeAwareRoots, type ContractRunner } from "./typeAwareContracts.ts";
 
 export interface ComponentCatalogHost {
   root(): string | undefined;
@@ -22,27 +25,30 @@ export interface ComponentCatalogOptions {
 export interface ComponentCatalog {
   readonly framework: ComponentFrameworkAdapter;
   owns(file: string): boolean;
-  warmUp(): void;
-  rescan(): void;
-  observe(file: string, code: string, refreshPackages?: boolean): void;
+  /** Notes a source the app loaded or somebody saved. It is read once things are quiet, so this costs the caller nothing. */
+  observe(file: string, code: string): void;
   forget(file: string): void;
-  contracts(): ComponentContract[];
+  /** Reads what the app has not loaded, or what changed since the last call, without holding up the server. */
+  readProject(): Promise<void>;
+  /** Whether `readProject` has finished once. */
+  isComplete(): boolean;
+  contracts(): readonly ComponentContract[];
   onContractsChanged(listener: () => void): void;
   dispose(): void;
 }
 
-const ALWAYS_SKIPPED = new Set(["node_modules", ".git", ".next", ".nudge", "build"]);
-const PACKAGE_MANIFESTS_KEY = "package-manifests";
-const PACKAGE_TYPES_PREFIX = "package-types:";
-
-function fingerprintSource(code: string): string {
-  let hash = 5381;
-  for (let index = 0; index < code.length; index++) hash = ((hash << 5) + hash + code.charCodeAt(index)) | 0;
-  return `${code.length}:${hash}`;
-}
+const SKIPPED_DIRECTORIES = ["node_modules", ".git", ".next", ".nudge", "build"];
+/** A page load compiles its files in a burst; reading them starts after it. */
+const QUIET_MS = 300;
+/** Small enough that taking in one answer never holds the server up. */
+const SOURCES_PER_TASK = 200;
 
 function stripQuery(id: string): string {
   return id.split(/[?#]/, 1)[0] ?? id;
+}
+
+function importKey(entry: PackageComponentImport): string {
+  return `${entry.moduleSpecifier}#${entry.exportName}`;
 }
 
 export function createComponentCatalog(
@@ -50,179 +56,258 @@ export function createComponentCatalog(
   host: ComponentCatalogHost,
   options: ComponentCatalogOptions = {},
 ): ComponentCatalog {
-  const contractsByFile = new Map<string, ComponentContract[]>();
-  const wrapperIdsByFile = new Map<string, readonly string[]>();
-  const packageImportsByFile = new Map<string, PackageComponentImport[]>();
-  const manualComponentIds = new Set(options.componentMetadata?.map((contract) => contract.componentId) ?? []);
-  const observedSources = new Map<string, string>();
-  let packageFingerprint = "";
-  let typeAwareContracts = new Map<string, ComponentContract>();
+  const metadata = (options.componentMetadata ?? []).map((contract) => ({ ...contract, provenance: "package-manifest" as const }));
+  const metadataIds = new Set(metadata.map((contract) => contract.componentId));
+  const sources = new Map<string, SourceKnowledge>();
+  /** By catalog path, which is what the type checker's contracts carry. */
+  const checked = new Map<string, readonly ComponentContract[]>();
+  /** Null for an import that turned out to have no contract, so it is not looked up again. */
+  const packages = new Map<string, ComponentContract | null>();
+  /** Fingerprints of the sources the app loaded or somebody saved. */
+  const observed = new Map<string, string>();
+  const diskStamps = new Map<string, string>();
+  /** Sources to read next, or to forget when null. */
+  const waiting = new Map<string, string | null>();
+  const warned = new Set<string>();
+  const skipped = new Set([...SKIPPED_DIRECTORIES, ...(options.ignoredDirectories ?? [])]);
+  let merged: readonly ComponentContract[] | null = null;
   let listener: (() => void) | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  // One job at a time, so an older reading of a file never replaces a newer one.
+  let work: Promise<void> = Promise.resolve();
+  let projectRead: Promise<void> | null = null;
+  let complete = false;
+  let disposed = false;
+  let typeCheckFailed = options.typeAware === false;
+  /** Stays between saves and keeps the types of the loaded files warm. */
+  let runner: ContractRunner | null = null;
+  /** Holds the types of the whole project, so it is ended as soon as the project is read. */
+  let projectRunner: ContractRunner | null = null;
 
-  const typeAware: TypeAwareContracts | null = options.typeAware === false || !framework.createTypeAwareRunner
-    ? null
-    : createTypeAwareContracts({
-      root: () => host.root(),
-      files: () => [...observedSources.keys()],
-      catalogPath: (file) => host.catalogPath(file),
-      warn: (message) => host.warn(message),
-      createRunner: () => framework.createTypeAwareRunner!(),
-      onChange(contracts) {
-        typeAwareContracts = new Map(contracts);
-        listener?.();
-      },
+  function warnOnce(message: string): void {
+    if (disposed || warned.has(message)) return;
+    warned.add(message);
+    host.warn(message);
+  }
+
+  function changed(): void {
+    merged = null;
+    listener?.();
+  }
+
+  function enqueue(job: () => Promise<void>): Promise<void> {
+    work = work.then(job).catch((error) => {
+      warnOnce(`[nudge-ui] Component contracts could not be read. ${errorLine(error)}`);
     });
-
-  if (options.componentMetadata?.length) {
-    contractsByFile.set(PACKAGE_MANIFESTS_KEY, options.componentMetadata.map((contract) => ({
-      ...contract,
-      provenance: "package-manifest",
-    })));
+    return work;
   }
 
-  function refreshPackageContracts(): void {
-    const importsByKey = new Map<string, PackageComponentImport>();
-    for (const imports of packageImportsByFile.values()) {
-      for (const packageImport of imports) {
-        importsByKey.set(`${packageImport.moduleSpecifier}#${packageImport.exportName}`, packageImport);
-      }
-    }
-    const fingerprint = [...importsByKey.keys()].sort().join("\n");
-    if (fingerprint === packageFingerprint) return;
+  function schedule(): void {
+    if (disposed) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      void enqueue(readWaiting);
+    }, QUIET_MS);
+    timer.unref();
+  }
 
-    for (const key of [...contractsByFile.keys()]) {
-      if (key.startsWith(PACKAGE_TYPES_PREFIX)) contractsByFile.delete(key);
+  function drop(file: string): boolean {
+    observed.delete(file);
+    diskStamps.delete(file);
+    checked.delete(host.catalogPath(file));
+    return sources.delete(file);
+  }
+
+  function takeWaiting(): { requests: SourceRequest[]; dropped: boolean } {
+    const requests: SourceRequest[] = [];
+    let dropped = false;
+    for (const [file, code] of waiting) {
+      if (code === null) dropped = drop(file) || dropped;
+      else requests.push({ file, catalogPath: host.catalogPath(file), code });
     }
+    waiting.clear();
+    return { requests, dropped };
+  }
+
+  async function readWaiting(): Promise<void> {
     const root = host.root();
-    const catalog = root
-      ? framework.extractPackageContracts(join(root, "__nudge_ui_package_contracts__.tsx"), [...importsByKey.values()])
-      : [];
-    const moduleSpecifiers = new Set([...importsByKey.values()].map((entry) => entry.moduleSpecifier));
-    for (const moduleSpecifier of moduleSpecifiers) {
-      contractsByFile.set(
-        `${PACKAGE_TYPES_PREFIX}${moduleSpecifier}`,
-        catalog.filter((contract) =>
-          contract.file === moduleSpecifier && !manualComponentIds.has(contract.componentId)),
-      );
+    if (!root || disposed) return;
+    const { requests, dropped } = takeWaiting();
+    if (dropped) changed();
+    if (requests.length === 0) return;
+    runner ??= framework.createContractRunner();
+    try {
+      await readSources(runner, root, requests);
+      if (await checkTypes(runner, root, [...observed.keys()])) return;
+    } catch (error) {
+      runner.dispose();
+      runner = null;
+      throw error;
     }
-    packageFingerprint = fingerprint;
+    // The checker may have taken its worker down with it.
+    runner.dispose();
+    runner = null;
   }
 
-  function scanSources(rootDir: string): { files: string[]; truncated: boolean } {
-    const files: string[] = [];
-    const ignored = new Set(options.ignoredDirectories ?? []);
-    const limit = options.maxScannedFiles ?? Number.POSITIVE_INFINITY;
-    const visit = (dir: string): void => {
-      let entries: string[];
-      try {
-        entries = readdirSync(dir).sort();
-      } catch {
-        return;
+  async function readSources(using: ContractRunner, root: string, requests: readonly SourceRequest[]): Promise<void> {
+    let different = false;
+    for (let start = 0; start < requests.length; start += SOURCES_PER_TASK) {
+      const batch = requests.slice(start, start + SOURCES_PER_TASK);
+      const results = await using.run("readSources", batch);
+      for (const [index, { file }] of batch.entries()) {
+        const knowledge = results[index];
+        if (!knowledge || JSON.stringify(knowledge) === JSON.stringify(sources.get(file))) continue;
+        sources.set(file, knowledge);
+        different = true;
       }
-      for (const entry of entries) {
-        if (files.length >= limit) return;
-        if (ALWAYS_SKIPPED.has(entry) || entry.startsWith("dist")) continue;
-        const full = join(dir, entry);
-        try {
-          if (statSync(full).isDirectory()) {
-            if (!ignored.has(full)) visit(full);
-          } else if (framework.sourceFile.test(entry)) {
-            files.push(full);
-          }
-        } catch {
-        }
-      }
-    };
-    visit(rootDir);
-    const truncated = files.length >= limit;
+    }
+    const imports = [...usedPackageImports()].filter(([key]) => !packages.has(key)).map(([, entry]) => entry);
+    if (imports.length > 0) {
+      const contracts = await using.run("packageContracts", root, imports);
+      for (const entry of imports) packages.set(importKey(entry), null);
+      for (const contract of contracts) packages.set(`${contract.file}#${contract.name}`, contract);
+    }
+    if (different) changed();
+  }
+
+  /** False when the checker failed, after which it is not asked again. Files outside `files` keep what it said before. */
+  async function checkTypes(using: ContractRunner, root: string, files: readonly string[]): Promise<boolean> {
+    if (typeCheckFailed) return true;
+    const { roots, truncated } = selectTypeAwareRoots([...files].sort(), root);
     if (truncated) {
-      host.warn(`[nudge-ui] Component contract scan stopped at ${limit} sources; later files are read when they compile.`);
+      warnOnce(`[nudge-ui] Type-aware component contracts cover the ${roots.length} shallowest of ${files.length} component files.`);
     }
-    return { files, truncated };
+    const requests = roots.map((file) => ({ file, catalogPath: host.catalogPath(file) }));
+    let contracts: readonly ComponentContract[];
+    try {
+      contracts = await using.run("typeContracts", root, requests);
+    } catch (error) {
+      warnOnce(`[nudge-ui] Type-aware component contracts are unavailable; using syntactic contracts. ${errorLine(error)}`);
+      typeCheckFailed = true;
+      return false;
+    }
+    const byFile = new Map<string, ComponentContract[]>(requests.map(({ catalogPath }) => [catalogPath, []]));
+    for (const contract of contracts) byFile.get(contract.file)?.push(contract);
+    let different = false;
+    for (const [file, found] of byFile) {
+      if (JSON.stringify(found) === JSON.stringify(checked.get(file) ?? [])) continue;
+      checked.set(file, found);
+      different = true;
+    }
+    if (different) changed();
+    return true;
   }
 
-  function sync(): boolean {
+  async function readWholeProject(): Promise<void> {
     const root = host.root();
-    if (!root) return false;
-    const before = new Map(observedSources);
-    const { files, truncated } = scanSources(root);
+    if (!root || disposed) return;
+    const { requests, dropped } = takeWaiting();
+    const files = await listFiles(root, {
+      accepts: (name) => framework.sourceFile.test(name),
+      skipsDirectory: (name) => skipped.has(name) || name.startsWith("dist"),
+      ...(options.maxScannedFiles === undefined ? {} : { limit: options.maxScannedFiles }),
+    });
+    if (files.length === options.maxScannedFiles) {
+      warnOnce(`[nudge-ui] Component contract scan stopped at ${files.length} sources; later files are read when they compile.`);
+    }
+    const present = new Set(files);
+    const gone = [...sources.keys()].filter((file) => !present.has(file) && !existsSync(file));
+    for (const file of gone) drop(file);
+    if (dropped || gone.length > 0) changed();
+    const fresh = new Set(requests.map(({ file }) => file));
     for (const file of files) {
+      if (fresh.has(file) || !host.isHostSource(file)) continue;
+      const info = await stat(file).catch(() => null);
+      const stamp = `${info?.mtimeMs}:${info?.size}`;
+      if (!info || diskStamps.get(file) === stamp) continue;
+      diskStamps.set(file, stamp);
+      requests.push({ file, catalogPath: host.catalogPath(file) });
+    }
+    if (requests.length > 0 && !disposed) {
+      projectRunner = framework.createContractRunner();
       try {
-        catalog.observe(file, readFileSync(file, "utf8"), false);
-      } catch {
+        await readSources(projectRunner, root, requests);
+        await checkTypes(projectRunner, root, [...sources.keys()]);
+      } finally {
+        projectRunner.dispose();
+        projectRunner = null;
       }
     }
-    let changed = false;
-    if (!truncated) {
-      const scanned = new Set(files);
-      const prefix = root.endsWith(sep) ? root : `${root}${sep}`;
-      for (const file of before.keys()) {
-        if (!scanned.has(file) && file.startsWith(prefix)) {
-          forgetFile(file);
-          changed = true;
-        }
+  }
+
+  function usedPackageImports(): Map<string, PackageComponentImport> {
+    const imports = new Map<string, PackageComponentImport>();
+    for (const { packageImports } of sources.values()) {
+      for (const entry of packageImports) {
+        if (!framework.primitiveModules?.includes(entry.moduleSpecifier)) imports.set(importKey(entry), entry);
       }
     }
-    refreshPackageContracts();
-    return changed
-      || observedSources.size !== before.size
-      || [...observedSources].some(([file, fingerprint]) => before.get(file) !== fingerprint);
+    return imports;
   }
 
-  function forgetFile(file: string): void {
-    contractsByFile.delete(file);
-    wrapperIdsByFile.delete(file);
-    packageImportsByFile.delete(file);
-    observedSources.delete(file);
+  function mergeContracts(): readonly ComponentContract[] {
+    const read = [...sources].sort(([left], [right]) => left < right ? -1 : 1).map(([, knowledge]) => knowledge);
+    const fromPackages = [...usedPackageImports().keys()].sort()
+      .map((key) => packages.get(key))
+      .filter((contract): contract is ComponentContract => Boolean(contract) && !metadataIds.has(contract!.componentId));
+    const syntactic = [...metadata, ...read.flatMap(({ contracts }) => contracts), ...fromPackages];
+    const types = new Map([...checked.values()].flat().map((contract) => [contract.componentId, contract]));
+    if (types.size === 0) return syntactic;
+    const wrapperIds = new Set(read.flatMap((knowledge) => knowledge.wrapperIds));
+    return mergeComponentContracts(syntactic, types, metadataIds)
+      .map((contract) => contract.role || !wrapperIds.has(contract.componentId)
+        ? contract
+        : { ...contract, role: "wrapper" as const });
   }
 
-  const catalog: ComponentCatalog = {
+  return {
     framework,
 
     owns(file) {
       return framework.sourceFile.test(file);
     },
 
-    warmUp() {
-      if (!host.root()) return;
-      sync();
-      typeAware?.refresh();
-    },
-
-    rescan() {
-      if (sync()) typeAware?.schedule();
-    },
-
-    observe(id, code, refreshPackages = true) {
+    observe(id, code) {
       if (!framework.sourceFile.test(id) || !host.isHostSource(id)) return;
       const file = stripQuery(id);
-      const parsed = framework.extractFileContracts(code, host.catalogPath(file));
-      contractsByFile.set(file, parsed.contracts);
-      wrapperIdsByFile.set(file, parsed.wrapperIds);
       const fingerprint = fingerprintSource(code);
-      const changed = observedSources.get(file) !== fingerprint;
-      observedSources.set(file, fingerprint);
-      if (changed && refreshPackages) typeAware?.schedule();
-      packageImportsByFile.set(file, framework.collectPackageImports(code, file));
-      if (refreshPackages) refreshPackageContracts();
+      if (observed.get(file) === fingerprint) return;
+      observed.set(file, fingerprint);
+      waiting.set(file, code);
+      schedule();
     },
 
     forget(id) {
       const file = stripQuery(id);
-      const known = observedSources.has(file);
-      forgetFile(file);
-      if (known) typeAware?.schedule();
-      refreshPackageContracts();
+      waiting.set(file, null);
+      if (drop(file)) changed();
+      schedule();
+    },
+
+    readProject() {
+      projectRead ??= enqueue(async () => {
+        // Cleared first: a call from here on may be about a file this reading has already passed.
+        projectRead = null;
+        try {
+          await readWholeProject();
+        } finally {
+          if (!complete && !disposed) {
+            complete = true;
+            changed();
+          }
+        }
+      });
+      return projectRead;
+    },
+
+    isComplete() {
+      return complete;
     },
 
     contracts() {
-      const syntactic = [...contractsByFile.values()].flat();
-      if (typeAwareContracts.size === 0) return syntactic;
-      const wrapperIds = new Set([...wrapperIdsByFile.values()].flat());
-      return mergeComponentContracts(syntactic, typeAwareContracts, manualComponentIds)
-        .map((contract) => contract.role || !wrapperIds.has(contract.componentId)
-          ? contract
-          : { ...contract, role: "wrapper" as const });
+      merged ??= mergeContracts();
+      return merged;
     },
 
     onContractsChanged(next) {
@@ -230,8 +315,14 @@ export function createComponentCatalog(
     },
 
     dispose() {
-      typeAware?.dispose();
+      disposed = true;
+      if (timer) clearTimeout(timer);
+      runner?.dispose();
+      projectRunner?.dispose();
     },
   };
-  return catalog;
+}
+
+function errorLine(error: unknown): string {
+  return error instanceof Error ? error.message.split("\n")[0]! : String(error);
 }

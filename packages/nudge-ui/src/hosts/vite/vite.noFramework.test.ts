@@ -17,7 +17,6 @@ interface HostPlugin {
     env: { command: "serve" | "build" },
   ) => unknown;
   configResolved?: (config: { root: string; command: "serve" | "build" }) => void;
-  buildStart?: () => void;
   resolveId?: (id: string) => string | null;
   load?: (id: string) => string | null | Promise<string | null>;
   transform?: { handler: (code: string, id: string) => unknown };
@@ -37,6 +36,7 @@ async function manifestFor(plugins: readonly unknown[], root: string): Promise<{
     framework: string;
     capabilities: { componentSemantics: boolean };
     componentContracts: Array<{ componentId: string }>;
+    componentCatalog?: string;
   };
 }> {
   type Middleware = (
@@ -55,7 +55,6 @@ async function manifestFor(plugins: readonly unknown[], root: string): Promise<{
     middlewares: { use: (handler: Middleware) => { middleware = handler; } },
     watcher: { on: () => undefined },
   });
-  plugin.buildStart!();
 
   let body = "";
   await middleware!(
@@ -81,7 +80,6 @@ function withProject(run: (root: string, plugin: HostPlugin) => Promise<void> | 
 
 describe("the Vite host with no framework", () => {
   it("observes stylesheets and publishes tokens", withProject(async (_root, plugin) => {
-    plugin.buildStart!();
     const code = (await plugin.load!("\0virtual:design-tokens"))!;
     expect(code).toContain("--brand");
     expect(code).toContain("--space");
@@ -118,7 +116,6 @@ describe("the Vite host with no framework", () => {
     // SAFETY: the returned Vite plugin is exercised through the hooks declared above.
     const plugin = createVitePlugins({ demo: true }, null)[0] as unknown as HostPlugin;
     plugin.configResolved!({ root, command: "serve" });
-    plugin.buildStart!();
 
     const bootstrap = (await plugin.load!("\0virtual:nudge-ui-inspector"))!;
     expect(bootstrap).not.toContain("virtual:nudge-ui-components");
@@ -144,10 +141,10 @@ describe("the same host composed with React", () => {
     // SAFETY: the returned Vite plugin is exercised through the hooks declared above.
     const plugin = createVitePlugins({}, createReactSupport)[0] as unknown as HostPlugin;
     plugin.configResolved!({ root, command: "serve" });
-    plugin.buildStart!();
 
     expect((await plugin.load!("\0virtual:design-tokens"))!).toContain("--brand");
     expect(plugin.resolveId!("virtual:nudge-ui-components")).toBe("\0virtual:nudge-ui-components");
+    expect(await plugin.load!("\0virtual:nudge-ui-components")).toContain("Card#Card");
 
     const config = plugin.config!({ root }, { command: "serve" }) as {
       resolve: { dedupe: string[] };
@@ -155,14 +152,13 @@ describe("the same host composed with React", () => {
     expect(config.resolve.dedupe).toEqual(expect.arrayContaining(["react", "react-dom"]));
   }));
 
-  it("relabels the manifest and finds the component it was pointed at", withProject(async (root) => {
+  it("relabels the manifest", withProject(async (root) => {
     const manifest = await manifestFor(createVitePlugins({}, createReactSupport), root);
     expect(manifest.runtime).toMatchObject({
       host: "vite-react",
       framework: "React",
       capabilities: { componentSemantics: true },
     });
-    expect(manifest.runtime.componentContracts.map((contract) => contract.componentId))
-      .toContain("Card#Card");
+    expect(manifest.runtime.componentCatalog).toBe("partial");
   }));
 });

@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { IconChevronRight, IconComponents, IconDots, IconSearch } from "@tabler/icons-react";
 import { focusCard, getComponentSheetCards, getSelectedCardId, openComponentSheet, useCanvasCards, useSelectedCardId } from "../canvas/canvasStore.ts";
 import { setCanvasPresentation } from "../canvas/viewStore.ts";
 import { removeFrame } from "../workspace/commands.ts";
+import { NUDGE_UI_READ_COMPONENTS_PATH } from "../../transport/routes.ts";
 import { useNudgeUiRuntimeConfig } from "../runtime/useRuntimeConfig.ts";
 import { setSelectedElement } from "../selection/selectionStore.ts";
 import { IconButton } from "../ui/IconButton.tsx";
@@ -43,6 +44,18 @@ export function ComponentLibraryPanel(): ReactElement {
   const pageTree = useMemo(() => buildProjectTree(groups, "page"), [groups]);
   const packages = useMemo(() => [...groups.filter((group) => group.kind === "package")]
     .sort((left, right) => right.components.length - left.components.length || left.label.localeCompare(right.label)), [groups]);
+
+  const readsOnRequest = config.componentCatalog !== undefined;
+  const [readError, setReadError] = useState(false);
+  useEffect(() => {
+    if (!readsOnRequest) return;
+    let current = true;
+    fetch(NUDGE_UI_READ_COMPONENTS_PATH, { method: "POST" })
+      .then((response) => { if (current) setReadError(!response.ok); })
+      .catch(() => { if (current) setReadError(true); });
+    return () => { current = false; };
+  }, [readsOnRequest]);
+  const reading = config.componentCatalog === "partial" && !readError;
 
   const selectedCard = cards.find((card) => card.id === selectedCardId);
   const activeComponentId = selectedCard?.content.kind === "component" ? selectedCard.content.componentId : null;
@@ -190,9 +203,17 @@ export function ComponentLibraryPanel(): ReactElement {
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
+        {reading ? (
+          <p className="component-library__empty" role="status" data-test="component-library-reading">Reading the project…</p>
+        ) : null}
+        {readError ? (
+          <p className="component-library__empty" role="alert" data-test="component-library-read-error">
+            The project could not be read. Only components the app has loaded are listed.
+          </p>
+        ) : null}
         <div className="component-library__list">
           {searching ? (
-            matches.length === 0 ? (
+            matches.length === 0 ? reading ? null : (
               <p className="component-library__empty" data-test="component-library-empty">No components match.</p>
             ) : (
               <ul>
@@ -202,7 +223,7 @@ export function ComponentLibraryPanel(): ReactElement {
                 ) : null}
               </ul>
             )
-          ) : groups.length === 0 && hidden.length === 0 ? (
+          ) : groups.length === 0 && hidden.length === 0 ? reading ? null : (
             <p className="component-library__empty" data-test="component-library-empty">
               No components found.
             </p>

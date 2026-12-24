@@ -1,9 +1,7 @@
 import type {
   ComponentCatalog,
-  ComponentContract,
   ComponentTracer,
   MarkedModule,
-  PackageComponentImport,
 } from "../../compiler/index.ts";
 import type { ComponentFramework } from "../../inspector/componentSemantics/types.ts";
 import type { NudgeUiRuntimeFramework } from "../../inspector/runtime/runtimeConfig.ts";
@@ -23,12 +21,12 @@ export interface ComponentFrameworkAdapter {
   readonly sheetModule: string | null;
   readonly documentHeadScript: string | null;
   readonly sheetWrapperFiles: readonly string[];
+  /** Packages whose components are the platform's own elements, so they get no contracts. */
+  readonly primitiveModules?: readonly string[];
 
   instrument(code: string, id: string, root: string | undefined, options: FrameworkInstrumentOptions): MarkedModule | null;
   createComponentTracer(): ComponentTracer;
   extractFileContracts(code: string, catalogPath: string): ComponentCatalog;
-  collectPackageImports(code: string, file: string): PackageComponentImport[];
-  extractPackageContracts(hostFile: string, imports: readonly PackageComponentImport[]): ComponentContract[];
-  createTypeAwareRunner?(): ContractRunner;
+  createContractRunner(): ContractRunner;
   isServerOnlyModule?(code: string): boolean;
 }

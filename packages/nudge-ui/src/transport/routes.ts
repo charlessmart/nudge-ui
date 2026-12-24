@@ -8,6 +8,8 @@ export const NUDGE_UI_RELOAD_PATH = `${NUDGE_UI_ROUTE_PREFIX}reload`;
 export const NUDGE_UI_ARTIFACTS_PATH = `${NUDGE_UI_ROUTE_PREFIX}artifacts`;
 export const NUDGE_UI_COMPONENTS_PATH = `${NUDGE_UI_ROUTE_PREFIX}components`;
 export const NUDGE_UI_LIBRARY_PATH = `${NUDGE_UI_ROUTE_PREFIX}library`;
+/** Asks the host to read the components the app has not loaded. */
+export const NUDGE_UI_READ_COMPONENTS_PATH = `${NUDGE_UI_LIBRARY_PATH}/components`;
 export const NUDGE_UI_FLOWS_PATH = `${NUDGE_UI_ROUTE_PREFIX}flows`;
 export const NUDGE_UI_FLOW_SNAPSHOTS_PATH = `${NUDGE_UI_FLOWS_PATH}/snapshots`;
 export const NUDGE_UI_MOUNT_ID = "nudge-ui-root";
