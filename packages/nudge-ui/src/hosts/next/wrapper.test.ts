@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -187,6 +188,21 @@ describe("withNudgeUi — development output shape", () => {
     expect(rules["*.tsx"]?.loaders[0]?.options.sourceRoots).toEqual([
       join(root, "../design-system/src"),
     ]);
+  });
+
+  it("names the loader's build, so an update redoes the marks Turbopack kept on disk", () => {
+    const root = makeProject();
+    projectRoots.push(root);
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+    const rules = resolveForDevelopment({} as NudgeUiNextConfig).turbopack?.rules as Record<
+      string,
+      { loaders: Array<{ options: { build?: string } }> }
+    >;
+    const loader = readFileSync(join(loaderDirectory, "loader-plugin.cjs"));
+
+    expect(rules["*.tsx"]?.loaders[0]?.options.build).toBe(
+      createHash("sha256").update(loader).digest("hex").slice(0, 16),
+    );
   });
 
   it("preserves user turbopack rules alongside the injected one", () => {

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
@@ -70,6 +72,15 @@ function loaderPaths(): LoaderPaths {
     plugin: fileURLToPath(new URL("loader-plugin.cjs", loaders)),
     identity: fileURLToPath(new URL("identity-loader.cjs", loaders)),
   };
+}
+
+/** Turbopack keeps marked modules on disk between runs and redoes them only when the loader's options change, so those name its build. */
+function loaderBuild(path: string): string {
+  try {
+    return createHash("sha256").update(readFileSync(path)).digest("hex").slice(0, 16);
+  } catch {
+    return "";
+  }
 }
 
 function hostPackageDir(root: string, name: string): string | null {
@@ -215,6 +226,7 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
   const paths = loaderPaths();
   const loaderOptions = {
     root,
+    build: loaderBuild(paths.plugin),
     ...(sourceRoots ? { sourceRoots } : {}),
   };
   if (process.env.NUDGE_UI_NEXT_TURBOPACK_RULES !== "0") {
