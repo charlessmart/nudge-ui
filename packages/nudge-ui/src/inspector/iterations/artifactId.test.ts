@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { artifactTitleSlug, createArtifactId, shortArtifactId } from "./artifactId.ts";
 
 describe("artifact IDs", () => {
@@ -27,6 +27,14 @@ describe("artifact IDs", () => {
 
   it("adds an eight-character lowercase hex suffix", () => {
     expect(createArtifactId("Landing page one", "4f3c2a1e")).toBe("landing-page-one-4f3c2a1e");
+    expect(shortArtifactId()).toMatch(/^[a-f0-9]{8}$/);
+  });
+
+  it("makes IDs on plain http, where browsers have no randomUUID", ({ onTestFinished }) => {
+    const { crypto } = globalThis;
+    vi.stubGlobal("crypto", { getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => crypto.getRandomValues(bytes) });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+
     expect(shortArtifactId()).toMatch(/^[a-f0-9]{8}$/);
   });
 });
