@@ -129,6 +129,37 @@
   color: var(--linked);
 }
 
+.component-library__item[data-part="true"] .component-library__item-icon {
+  color: var(--text-muted);
+}
+
+.component-library__expander {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  /* Centers the 12px chevron on the folder chevrons at the same depth. */
+  margin-left: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-4);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  translate: 0 -50%;
+}
+
+.component-library__expander:hover,
+.component-library__expander:focus-visible {
+  background: var(--surface-well-2x);
+  color: var(--text-primary);
+  outline: 0;
+}
+
 .component-library__item-name {
   flex: 1;
   min-width: 0;
@@ -174,7 +205,8 @@
   transition: transform 120ms ease;
 }
 
-.component-library__group-toggle[aria-expanded="true"] .component-library__group-chevron {
+.component-library__group-toggle[aria-expanded="true"] .component-library__group-chevron,
+.component-library__expander[aria-expanded="true"] .component-library__group-chevron {
   transform: rotate(90deg);
 }
 
@@ -208,12 +240,3 @@
   color: var(--text-secondary);
   font-size: var(--font-size-base);
 }
-
-.component-library__item-source {
-  display: block;
-  overflow: hidden;
-  color: var(--text-muted-subtle);
-  font-size: var(--font-size-base);
-  text-overflow: ellipsis;
-}
-

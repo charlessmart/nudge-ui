@@ -25,7 +25,7 @@ test("a detected provider waits in the Hidden folder until the user restores it,
 
   await openHidden(page);
   await expect(item(page, PROVIDER_ID)).toBeVisible();
-  const row = page.locator("li.component-library__row", { has: item(page, PROVIDER_ID) });
+  const row = page.locator(".component-library__row", { has: item(page, PROVIDER_ID) });
   await row.hover();
   await row.locator('[data-test="component-library-more"]').click();
   await page.locator('[data-test="component-library-visibility"]').click();
@@ -38,7 +38,7 @@ test("a detected provider waits in the Hidden folder until the user restores it,
 
 test("a component the user hides moves to the Hidden folder and can be brought back", async ({ page }) => {
   await openLibrary(page);
-  const row = page.locator("li.component-library__row", { has: item(page, PROBE_ID) });
+  const row = page.locator(".component-library__row", { has: item(page, PROBE_ID) });
   await row.hover();
   await row.locator('[data-test="component-library-more"]').click();
   await page.locator('[data-test="component-library-visibility"]').click();
@@ -46,7 +46,7 @@ test("a component the user hides moves to the Hidden folder and can be brought b
   await expect.poll(async () => (await (await page.request.get("/__nudge_ui__/library")).json()).hidden).toEqual([PROBE_ID]);
 
   await openHidden(page);
-  const hiddenRow = page.locator('[data-test="component-library-hidden"] li.component-library__row', { has: item(page, PROBE_ID) });
+  const hiddenRow = page.locator('[data-test="component-library-hidden"] .component-library__row', { has: item(page, PROBE_ID) });
   await hiddenRow.hover();
   await hiddenRow.locator('[data-test="component-library-more"]').click();
   await page.locator('[data-test="component-library-visibility"]').click();
