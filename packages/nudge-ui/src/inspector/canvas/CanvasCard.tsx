@@ -24,6 +24,7 @@ import {
 } from "./canvasStore.ts";
 import { getBoardCamera, type CanvasPresentation } from "./viewStore.ts";
 import { IconArrowsDiagonal } from "@tabler/icons-react";
+import { ensureFrameClient } from "./frameClientScript.ts";
 import { connectFrame } from "./frameConnection.ts";
 import { registerCardFrame, registerCardFrameSource, unregisterCardFrame, sendProjectionToCard, invalidateCanvasPreviewDocument } from "./projection.ts";
 import { Button } from "../ui/Button.tsx";
@@ -344,6 +345,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
       clearCanvasRenderedInstanceProjectionReports(card.id);
       clearCanvasTextProjectionReports(card.id);
       bindDocumentSession();
+      ensureFrameClient(iframeRef.current?.contentDocument);
       sendParentReady();
     }
     iframe.addEventListener("load", onLoad);
