@@ -211,6 +211,75 @@ describe("a compiled module on the page", () => {
     expect(host.textContent).toBe("loud");
   });
 
+  describe("directly inside a boundary", () => {
+    const Button = ({ tone, size }: { tone?: string; size?: string }) => React.createElement("button", null, `${tone} ${size}`);
+    const LazyButton = React.lazy(async () => ({ default: Button }));
+    const packages = { "@acme/ui": { Button, LazyButton } };
+    const imports = `import { Button, LazyButton } from "@acme/ui";`;
+
+    it.each([
+      ["alone", `<React.Suspense><Button tone="calm" size="s" /></React.Suspense>`],
+      ["lazy", `<React.Suspense><LazyButton tone="calm" size="s" /></React.Suspense>`],
+      ["in a list", `<React.Suspense>{null}<i /><Button tone="calm" size="s" /></React.Suspense>`],
+      ["in a fragment", `<React.Suspense><><i /><Button tone="calm" size="s" /></></React.Suspense>`],
+      ["in Activity", `<React.Activity><Button tone="calm" size="s" /></React.Activity>`],
+    ])("edits a component %s, and gives its own value back", async (_, jsx) => {
+      const { App } = load(`${imports}\nexport const App = () => ${jsx};`, packages);
+      render(App);
+      await React.act(async () => undefined);
+      const { callsiteId } = runtime.inspectReactComponentTargets(element("button"))[0]!.meta;
+      const change = (prop: string, value: string) => ({ framework: "react" as const, callsiteId, prop, value });
+
+      await React.act(async () => runtime.replaceReactComponentOverrides([change("tone", "loud"), change("size", "l")]));
+      expect(host.textContent).toBe("loud l");
+      render(App);
+      await React.act(async () => undefined);
+      expect(host.textContent).toBe("loud l");
+      await React.act(async () => runtime.replaceReactComponentOverrides([change("size", "l")]));
+      expect(host.textContent).toBe("calm l");
+      await React.act(async () => runtime.replaceReactComponentOverrides([]));
+      expect(host.textContent).toBe("calm s");
+    });
+
+    it("edits two next to each other", async () => {
+      const { App } = load(`${imports}
+        export const App = () => <React.Suspense><Button tone="a" size="s" />
+          <Button tone="b" size="s" /></React.Suspense>;`, packages);
+      render(App);
+      const changes = [...host.querySelectorAll("button")].map((button) => ({
+        framework: "react" as const,
+        callsiteId: runtime.inspectReactComponentTargets(button)[0]!.meta.callsiteId,
+        prop: "size",
+        value: "l",
+      }));
+      await React.act(async () => runtime.replaceReactComponentOverrides(changes));
+      expect(host.textContent).toBe("a lb l");
+    });
+
+    it("stops trying when an override does not hold", async () => {
+      let renders = 0;
+      const Counted = ({ tone }: { tone?: string }) => {
+        renders += 1;
+        if (renders > 100) throw new Error("It never ends");
+        return React.createElement("button", null, tone);
+      };
+      // A child that is not an element yet, as a server sends them, cannot be edited on the boundary.
+      const Later = ({ children }: { children: React.ReactNode }) => {
+        const [later] = React.useState(() => Promise.resolve(children));
+        return React.createElement(React.Suspense, null, later);
+      };
+      const { App } = load(`
+        import { Counted, Later } from "@acme/ui";
+        export const App = () => <Later><Counted tone="calm" /></Later>;
+      `, { "@acme/ui": { Counted, Later } });
+      await React.act(async () => root.render(React.createElement(App!)));
+      expect(host.textContent).toBe("calm");
+      await override("button", "Counted", "tone", "loud");
+      expect(renders).toBeLessThan(20);
+      expect(host.textContent).toBe("calm");
+    });
+  });
+
   it("renders a component again for a change to its props, and not for a style", async () => {
     let renders = 0;
     const Button = ({ variant }: { variant?: string }): React.ReactElement => {

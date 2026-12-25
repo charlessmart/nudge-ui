@@ -5,7 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { createContractTasks } from "../../compiler/projectComponentContractsWorker.ts";
 import { createComponentCatalog } from "./catalog.ts";
 import { reactComponentFramework } from "./react.ts";
-import type { ContractRunner } from "./typeAwareContracts.ts";
+import { MAX_TYPE_AWARE_ROOTS, type ContractRunner } from "./typeAwareContracts.ts";
 
 const roots: string[] = [];
 
@@ -110,6 +110,26 @@ describe("createComponentCatalog", () => {
     await settled();
     expect(typeContracts).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls.filter(([message]) => String(message).includes("boom"))).toHaveLength(1);
+  });
+
+  it("goes by the source of a changed file that the type checker no longer covers", async () => {
+    const root = mkdtempSync(join(tmpdir(), "catalog-cap-"));
+    roots.push(root);
+    const tasks = createContractTasks();
+    const typeContracts = vi.fn((_: string, requests: Parameters<typeof tasks.typeContracts>[1]) =>
+      requests.filter(({ file }) => /Button|Chip/.test(file)).flatMap(({ file, catalogPath }) =>
+        tasks.readSources([{ file, catalogPath, code: BUTTON.replace("quiet", "typed") }])[0]!.contracts));
+    const catalog = catalogFor(root, inProcess({ typeContracts }), true);
+    const tones = () => catalog.contracts().map(({ file, props }) => [file, props[0]?.options]);
+    const [button, chip] = ["src/deep/er/Button.tsx", "src/deep/er/Chip.tsx"];
+    catalog.observe(join(root, button), BUTTON);
+    catalog.observe(join(root, chip), BUTTON);
+    await vi.waitFor(() => expect(tones()).toEqual([[button, ["primary", "typed"]], [chip, ["primary", "typed"]]]));
+
+    for (let index = 0; index < MAX_TYPE_AWARE_ROOTS; index += 1) catalog.observe(join(root, `${index}.tsx`), "export {};");
+    catalog.observe(join(root, button), BUTTON.replace("quiet", "bold"));
+    await vi.waitFor(() => expect(typeContracts).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(tones()).toEqual([[button, ["primary", "bold"]], [chip, ["primary", "typed"]]]));
   });
 
   it("forgets sources a later reading no longer finds", async () => {
