@@ -1,4 +1,5 @@
 import { getElementComputedStyle } from "../runtime/domRealm.ts";
+import { easingProperties } from "../runtime/transitions.ts";
 import { notifyBrowserStylesheetChange } from "../inspection/browserCssInspectionRegistry.ts";
 import type { StyleRuleContext } from "../changes/editModel.ts";
 import { escapeAttrValue, escapeCssString } from "./cssEscapes.ts";
@@ -299,6 +300,7 @@ export function verifyPreview(el: HTMLElement | null, property: string, requeste
   const probe = doc.createElement(property.startsWith("--") ? "span" : el.tagName.toLowerCase());
   probe.setAttribute("data-nudge-ui", "value-probe");
   probe.style.setProperty(property, requestedValue);
+  const longhands = Array.from(probe.style);
   probe.style.setProperty("position", "fixed", "important");
   probe.style.setProperty("visibility", "hidden", "important");
   probe.removeAttribute("id");
@@ -307,7 +309,11 @@ export function verifyPreview(el: HTMLElement | null, property: string, requeste
   if (!probe.isConnected) doc.body.appendChild(probe);
   const expectedValue = getElementComputedStyle(probe).getPropertyValue(property).trim() || requestedValue.trim();
   probe.remove();
-  if (computedValue === expectedValue) return { requestedValue, computedValue, status: "applied" };
+  if (computedValue === expectedValue) {
+    return easingProperties(el).some((name) => longhands.includes(name))
+      ? { requestedValue, computedValue, status: "conflict", reason: "animation" }
+      : { requestedValue, computedValue, status: "applied" };
+  }
   // An out-of-flow probe computes `min-width: auto` as `0px`, unlike a flex or grid item.
   if ((property === "min-width" || property === "min-height") && requestedValue.trim() === "auto" && computedValue === "auto") {
     return { requestedValue, computedValue, status: "applied" };
