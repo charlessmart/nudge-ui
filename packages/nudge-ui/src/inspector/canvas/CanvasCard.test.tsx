@@ -6,7 +6,7 @@ import { createElement, type ReactElement } from "react";
 import { CanvasCard } from "./CanvasCard.tsx";
 import { CanvasCardHeader } from "./CanvasCardHeader.tsx";
 import { PROTOCOL_VERSION } from "./frameProtocol.ts";
-import { activateIframeWorkspace, getCanvasCards, hydrateCanvasStore, resizeCard, type CanvasCard as CanvasCardData, useCanvasCards } from "./canvasStore.ts";
+import { activateIframeWorkspace, getCanvasCards, hydrateCanvasStore, navigateCard, resizeCard, selectCard, type CanvasCard as CanvasCardData, useCanvasCards } from "./canvasStore.ts";
 import { configureNudgeUiRuntime } from "../runtime/runtimeConfig.ts";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -266,6 +266,34 @@ describe("CanvasCard renderer handshake", () => {
     });
 
     expect(iframe?.getAttribute("src")).toBe(requested);
+  });
+
+  it("has no frame until its page is near the view, and then opens the address it has by then", async () => {
+    vi.useFakeTimers();
+    try {
+      const url = (path: string): string => window.location.origin + path;
+      const near = { id: "card-1", content: { kind: "route" as const, url: url("/one") }, title: null, x: 0, y: 0, width: 800, height: 600 };
+      const far = { ...near, id: "card-2", content: { kind: "route" as const, url: url("/two") }, x: 50_000 };
+      hydrateCanvasStore([near, far], { x: 0, y: 0, zoom: 1 }, near.id, "canvas");
+      const FarCard = (): ReactElement | null => {
+        const card = useCanvasCards()[1];
+        return card ? createElement(CanvasCard, { card }) : null;
+      };
+      root = createRoot(host);
+      act(() => root!.render(createElement(FarCard)));
+      await act(() => vi.advanceTimersByTimeAsync(120_000));
+      expect(host.querySelector("iframe")).toBeNull();
+      expect(host.querySelector('[data-test="canvas-card-error-card-2"]'), "A page that waits is not late").toBeNull();
+
+      act(() => navigateCard("card-2", url("/three")));
+      expect(host.querySelector("iframe")).toBeNull();
+      act(() => selectCard("card-2"));
+      expect(host.querySelector("iframe")!.src).toBe(url("/three"));
+      await act(() => vi.advanceTimersByTimeAsync(120_000));
+      expect(host.querySelector('[data-test="canvas-card-error-card-2"]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("returns the selected card to the focused preview", () => {

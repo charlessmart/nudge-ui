@@ -100,6 +100,21 @@ export function centerCamera(bounds: Bounds, zoom: number, viewport: { width: nu
   };
 }
 
+/** How far a card is from the view in screen pixels, which is 0 while any of it is in view. */
+export function cardScreenDistance(
+  card: Omit<LayoutCard, "id">,
+  camera: CanvasCamera,
+  viewport: { readonly width: number; readonly height: number },
+): number {
+  const left = card.x * camera.zoom + camera.x;
+  const top = card.y * camera.zoom + camera.y;
+  const right = left + card.width * camera.zoom;
+  const bottom = top + card.height * camera.zoom;
+  const dx = right < 0 ? -right : left > viewport.width ? left - viewport.width : 0;
+  const dy = bottom < 0 ? -bottom : top > viewport.height ? top - viewport.height : 0;
+  return Math.hypot(dx, dy);
+}
+
 export function layoutShifts(before: readonly LayoutCard[], after: readonly LayoutCard[]): LayoutShift[] {
   const previous = new Map(before.map((card) => [card.id, card]));
   return after.flatMap((card) => {

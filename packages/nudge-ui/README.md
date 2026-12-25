@@ -54,6 +54,9 @@ optional, so you only need the tools your app uses.
 Hold `Space` to pan the canvas. Use undo and redo to revisit edits and frame
 changes. Comments and pending edits are saved locally.
 
+Pages load as their frame comes near the view, and pause while it is out of
+view.
+
 Use **Duplicate** for a linked live frame, or the unlink button beside a frame's
 URL for an unlinked frame: an independent HTML design. Unlinked frames save HTML
 and CSS under `.nudge/artifacts/` in your project. They capture the rendered

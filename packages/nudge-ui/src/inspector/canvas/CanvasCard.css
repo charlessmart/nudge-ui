@@ -11,6 +11,11 @@
   overflow: hidden;
 }
 
+/* Chrome neither draws a page in here nor gives it animation frames. The page keeps its size, scroll position and state. */
+.canvas-card__frame.is-paused {
+  content-visibility: hidden;
+}
+
 /* Overlay border continues the URL bar edge without changing the frame's content box. */
 .canvas-card:not(.is-focus-presentation) .canvas-card__frame::before {
   content: "";

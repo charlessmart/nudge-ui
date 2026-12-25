@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { flowRecipeHash, flowScenarioName, parseFlowSnapshotMetadata, type FlowSnapshotMetadata } from "../../transport/flows.ts";
 import { NUDGE_UI_FLOW_SNAPSHOTS_PATH } from "../../transport/routes.ts";
-import { getCanvasCards, getSelectedCardId, getVisibleBoardViewport, subscribeCanvasCards, type CanvasCard } from "../canvas/canvasStore.ts";
+import { getCanvasCards, getSelectedCardId, getVisibleBoardViewport, subscribeCanvasCards } from "../canvas/canvasStore.ts";
 import { flowRouteUrl, flowStateOf, type FlowStateBinding } from "../canvas/frameContent.ts";
+import { cardScreenDistance } from "../canvas/layout.ts";
 import { CANVAS_RENDERER_ATTR } from "../canvas/roleDetection.ts";
 import { getBoardCamera, subscribeCanvasView } from "../canvas/viewStore.ts";
 import { canWriteWorkspace } from "../canvas/workspaceLease.ts";
@@ -53,20 +54,6 @@ export function pickNextCapture(candidates: readonly CaptureCandidate[]): Captur
   let best: CaptureCandidate | null = null;
   for (const candidate of candidates) if (!best || candidate.priority < best.priority) best = candidate;
   return best;
-}
-
-export function cardScreenDistance(
-  card: Pick<CanvasCard, "x" | "y" | "width" | "height">,
-  camera: { readonly x: number; readonly y: number; readonly zoom: number },
-  viewport: { readonly width: number; readonly height: number },
-): number {
-  const left = card.x * camera.zoom + camera.x;
-  const top = card.y * camera.zoom + camera.y;
-  const right = left + card.width * camera.zoom;
-  const bottom = top + card.height * camera.zoom;
-  const dx = right < 0 ? -right : left > viewport.width ? left - viewport.width : 0;
-  const dy = bottom < 0 ? -bottom : top > viewport.height ? top - viewport.height : 0;
-  return Math.hypot(dx, dy);
 }
 
 export function capturePriority(selected: boolean, live: boolean, distance: number): number {

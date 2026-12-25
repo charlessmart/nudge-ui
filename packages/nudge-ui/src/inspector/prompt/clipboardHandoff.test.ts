@@ -10,15 +10,19 @@ import {
 import type { ElementChangeRecord } from "../changes/types.ts";
 import { setNudgeUiHostDevFlag } from "../runtime/devFlag.ts";
 import { attachLoopbackFrame } from "../__stubs__/loopbackRenderer.ts";
+import { wakePage } from "../canvas/frameActivity.ts";
 import {
   clearClipboardHandoff,
   getClipboardHandoffSnapshot,
   getLastClipboardReconciledCount,
+  getPagesToCheck,
   hydrateClipboardHandoff,
   isClipboardHandoffSnapshot,
   recordClipboardHandoff,
   startClipboardHandoffController,
 } from "./clipboardHandoff.ts";
+
+vi.mock("../canvas/frameActivity.ts", () => ({ isPagePaused: () => false, wakePage: vi.fn(() => false) }));
 
 function styleChange(rawValue = "rgb(255, 0, 0)"): ElementChangeRecord {
   return {
@@ -102,6 +106,34 @@ describe("clipboard prompt handoff", () => {
     expect(getClipboardHandoffSnapshot()).toBeNull();
     expect(getLastClipboardReconciledCount()).toBe(0);
     stop();
+  });
+
+  it("wakes a page that stands still, and checks it once it runs", async () => {
+    vi.useFakeTimers();
+    vi.mocked(wakePage).mockReturnValueOnce(true);
+    appendChange(styleChange());
+    recordClipboardHandoff(getChangesList());
+    const authored = document.createElement("style");
+    authored.textContent = '[data-cid="Card"] { color: rgb(255, 0, 0); }';
+    document.head.prepend(authored);
+    const stop = startClipboardHandoffController();
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(wakePage).toHaveBeenLastCalledWith(document);
+    expect(getChangesList()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(getChangesList()).toEqual([]);
+    stop();
+  });
+
+  it("names the pages whose copied edits are not known to be in the code yet", () => {
+    const edit = { ...styleChange(), page: "http://localhost:3000/settings" };
+    appendChange(edit);
+    expect([...getPagesToCheck()]).toEqual([]);
+    recordClipboardHandoff(getChangesList());
+    expect([...getPagesToCheck()]).toEqual([getChangesList()[0]!.page]);
+    clearClipboardHandoff();
+    expect([...getPagesToCheck()]).toEqual([]);
   });
 
   it("backs off checks that find nothing while the page keeps changing", async () => {

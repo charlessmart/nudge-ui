@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { flowRecipeHash, type FlowDefinition, type FlowSnapshotMetadata } from "../../transport/flows.ts";
 import { getCanvasCards, openFlowCards, removeCanvasCard, selectCard } from "../canvas/canvasStore.ts";
 import { flowStateOf, type FlowStateBinding } from "../canvas/frameContent.ts";
+import { cardScreenDistance } from "../canvas/layout.ts";
 import { placeBoardCamera } from "../canvas/viewStore.ts";
 import {
   SOURCE_QUIET_MS,
   captureCandidates,
-  cardScreenDistance,
   createCaptureRunner,
   pickNextCapture,
   refreshFlowSnapshots,

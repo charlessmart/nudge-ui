@@ -11,7 +11,13 @@ import { getPageFrame } from "../canvas/pageSurface.ts";
 import { connectFrame } from "../canvas/frameConnection.ts";
 import { PROTOCOL_VERSION } from "../canvas/frameProtocol.ts";
 import { registerCardFrame, unregisterCardFrame } from "../canvas/projection.ts";
+import { wakePage } from "../canvas/frameActivity.ts";
 import { reconcileComments } from "./verification.ts";
+
+vi.mock("../canvas/frameActivity.ts", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../canvas/frameActivity.ts")>(),
+  wakePage: vi.fn(() => false),
+}));
 
 vi.mock("./verification.ts", async (importOriginal) => ({
   ...await importOriginal<typeof import("./verification.ts")>(),
@@ -195,4 +201,22 @@ it("checks again after a source change that landed while a check was running", a
   });
 
   expect(reconcileComments).toHaveBeenCalledTimes(2);
+});
+
+it("wakes a page that stands still, and checks it once it runs", async () => {
+  const iframe = document.createElement("iframe");
+  document.body.append(iframe);
+  const element = target(iframe);
+  saveComment({
+    id: "sent-note", route: commentRoute(element.ownerDocument), target: captureRenderedInstance(element)!,
+    tag: "button", note: "Rename Save", baseline: commentFingerprint(element),
+    viewport: commentViewport(element.ownerDocument), handedOff: true,
+  });
+  vi.mocked(wakePage).mockReturnValueOnce(true);
+
+  await act(async () => { root.render(<CommentsOverlay />); });
+  expect(wakePage).toHaveBeenLastCalledWith(iframe.contentDocument);
+  expect(reconcileComments).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+  expect(reconcileComments).toHaveBeenCalledTimes(1);
 });

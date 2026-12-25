@@ -1,5 +1,6 @@
 import { getDraftChanges } from "../drafts/store.ts";
 import { documentTarget, targetKey } from "../drafts/model.ts";
+import { isPagePaused } from "../canvas/frameActivity.ts";
 import { isCanvasProjectionRevisionCurrent, projectDraftToDocument } from "../canvas/projection.ts";
 import { easingProperties } from "../runtime/transitions.ts";
 import { commentFingerprint, commentViewport, resolveCommentElement } from "./element.ts";
@@ -54,7 +55,7 @@ export async function reconcileComments(
 ): Promise<number> {
   const revision = getCommentClearRevision();
   const sent = getComments().filter((item) => item.handedOff && item.route === commentRoute(doc));
-  if (sent.length === 0) return 0;
+  if (sent.length === 0 || isPagePaused(doc)) return 0;
   const resolved = await readCommentSource(doc, () => sent.filter((item) => {
     if (item.viewport !== commentViewport(doc)) return false;
     const element = resolveCommentElement(doc, item.target);

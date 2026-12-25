@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { IconAlertTriangle, IconCheck, IconTrash } from "@tabler/icons-react";
+import { wakePage } from "../canvas/frameActivity.ts";
 import { getRegisteredFrames } from "../canvas/projection.ts";
 import { subscribeCanvasRendererMessages } from "../canvas/rendererMessageRouter.ts";
 import { measureFrameViewport, toViewportPoint } from "../canvas/frameConnection.ts";
@@ -199,6 +200,7 @@ export function CommentsOverlay(): ReactElement | null {
     const run = (doc: Document, observation: Observation): void => {
       observation.timer = null;
       if (observation.checking) return;
+      if (wakePage(doc)) return schedule(doc, observation);
       observation.checking = true;
       void reconcileComments(doc).then((removed) => {
         observation.interval = removed > 0 ? CHECK_DELAY_MS : Math.min(observation.interval * 2, MAX_CHECK_DELAY_MS);

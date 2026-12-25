@@ -1,5 +1,6 @@
 import { draftIdForCard, getActiveDraftChanges, getDraftChanges, reconcileDraftChanges } from "../drafts/store.ts";
 import { getCanvasCards } from "../canvas/canvasStore.ts";
+import { isPagePaused } from "../canvas/frameActivity.ts";
 import { isPageSurface } from "../canvas/pageSurface.ts";
 import { getRegisteredFrames, getCanvasCardIdForDocument } from "../canvas/projection.ts";
 import { applicationTarget, pageRoute, targetFromKey, type DraftContents, type DraftTarget } from "../drafts/model.ts";
@@ -407,7 +408,7 @@ export async function verifyAndReconcileHandoff(
   snapshot: HandoffSnapshot,
   doc: Document | null = handoffDocument(snapshot.owner),
 ): Promise<number> {
-  if (!doc || !documentBelongsToHandoff(doc, snapshot.owner)) return 0;
+  if (!doc || isPagePaused(doc) || !documentBelongsToHandoff(doc, snapshot.owner)) return 0;
   const { draftId } = snapshot.owner;
   if (isPageSurface()) {
     const { changeKeys, structuralIds } = findImplementedEdits(snapshot);
@@ -418,7 +419,7 @@ export async function verifyAndReconcileHandoff(
     const previewRevision = await projectDraftToDocument(doc, rest);
     if (previewRevision === null) return 0;
     await afterBrowserPaint(doc);
-    if (!documentBelongsToHandoff(doc, snapshot.owner)) return 0;
+    if (isPagePaused(doc) || !documentBelongsToHandoff(doc, snapshot.owner)) return 0;
     if (!isCanvasProjectionRevisionCurrent(doc, previewRevision)) return 0;
     const { changeKeys, structuralIds } = implementedEdits(sent, draftId, doc);
     const { sent: stillSent } = splitDraft(snapshot);

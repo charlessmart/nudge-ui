@@ -1,6 +1,5 @@
 import { FlowBoardOverlay } from "../flows/FlowBoardOverlay.tsx";
 import { getCanonicalFrameProjection } from "./projection.ts";
-import { getDraftForCard } from "../drafts/store.ts";
 import { iterationId, contentSourceUrl, getLinkedFrameIds } from "./frameContent.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement } from "react";
 import { IconExternalLink } from "@tabler/icons-react";
@@ -52,15 +51,11 @@ import { getCanvasChromeScaleVariables } from "./resizeHandleScale.ts";
 import { followFocusBoardWidth } from "./canvasResize.ts";
 import { getActiveDraftChanges, getChangesList, getDraftChanges, subscribeActiveDraftChanges, subscribeDrafts } from "../drafts/store.ts";
 import { COMPONENTS_DRAFT_ID } from "./componentProjection.ts";
-import { subscribeOriginalPreview, isOriginalPreviewActive } from "../shell/originalPreview.ts";
+import { subscribeOriginalPreview } from "../shell/originalPreview.ts";
 import { recordCanvasStructuralProjectionReports } from "../projection/structuralProjection.ts";
 import { recordCanvasRenderedInstanceProjectionReports } from "../projection/renderedInstance.ts";
 import { recordCanvasTextProjectionReports } from "../projection/textProjection.ts";
-import { beginPreviewAttempt } from "../changes/previewDiagnostics.ts";
-import { verifyPreviewChanges } from "../changes/previewVerification.ts";
 import {
-  getCanvasPreviewDocument,
-  isCanvasCanonicalProjectionRevisionCurrent,
   projectToAllReadyCards,
   recordCanvasProjectionApplied,
   getFrameRegistryVersion,
@@ -101,6 +96,8 @@ import { getExplodeView, getOutlinesView, setAnimationSpeed, setAnimationsPaused
 import { MAX_ANIMATION_SPEED, PAUSED_ANIMATION_SPEED } from "./animationSpeed.ts";
 import { rendererDesiredState, sendRendererState, sendRendererStateToAll } from "./rendererState.ts";
 import { clearFramesExploded, setFrameExploded } from "./frameViewState.ts";
+import { refreshFrameActivity } from "./frameActivity.ts";
+import { verifyFrameEdits } from "./frameVerification.ts";
 import { InspectionBar } from "./InspectionBar.tsx";
 import canvasToolbarStyles from "./CanvasToolbar.css?inline";
 import sketchToolBarStyles from "./sketch/SketchToolBar.css?inline";
@@ -580,11 +577,14 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   useEffect(() => (runtimeConfig.componentSheet ? mirrorAppRootIntoSheets() : undefined), [runtimeConfig.componentSheet]);
 
   useEffect(() => {
-    setBoardViewportProvider(() => {
-      const board = boardRef.current;
-      return board && board.clientWidth > 0 ? { width: board.clientWidth, height: board.clientHeight } : null;
-    });
-    return () => setBoardViewportProvider(null);
+    const board = boardRef.current;
+    setBoardViewportProvider(() => (board && board.clientWidth > 0 ? { width: board.clientWidth, height: board.clientHeight } : null));
+    const observer = board && typeof ResizeObserver === "function" ? new ResizeObserver(refreshFrameActivity) : null;
+    if (board) observer?.observe(board);
+    return () => {
+      observer?.disconnect();
+      setBoardViewportProvider(null);
+    };
   }, []);
 
   const fitCanvasToBoard = useCallback(() => {
@@ -906,26 +906,7 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       };
       if (isProjectionAppliedMessage(msg, identity)) {
         recordCanvasProjectionApplied(frame.cardId, msg.revision);
-        if (isOriginalPreviewActive()) return;
-        const frameDocument = frame.document();
-        const plan = getCanonicalFrameProjection(frame.cardId, msg.revision);
-        const draft = getDraftForCard(frame.cardId);
-        if (frameDocument && plan && draft && isCanvasCanonicalProjectionRevisionCurrent(frameDocument, msg.revision)) {
-          const attempt = beginPreviewAttempt(
-            getCanvasPreviewDocument(frame.cardId),
-            plan.draftRevision,
-          );
-          if (attempt) {
-            verifyPreviewChanges({
-              changes: draft.contents.changes,
-              document: frameDocument,
-              attempt,
-              targetFor: () => null,
-              isCurrent: () => isCanvasCanonicalProjectionRevisionCurrent(frameDocument, msg.revision),
-              retryAnimation: (run) => window.setTimeout(run, 300),
-            });
-          }
-        }
+        verifyFrameEdits(frame.cardId, frame.document(), msg.revision);
         return;
       }
       if (isStructuralProjectionReportMessage(msg, identity)) {

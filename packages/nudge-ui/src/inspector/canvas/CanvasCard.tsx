@@ -25,8 +25,10 @@ import {
 import { getBoardCamera, type CanvasPresentation } from "./viewStore.ts";
 import { IconArrowsDiagonal } from "@tabler/icons-react";
 import { ensureFrameClient } from "./frameClientScript.ts";
+import { useFrameActivity } from "./frameActivity.ts";
 import { connectFrame } from "./frameConnection.ts";
-import { registerCardFrame, registerCardFrameSource, unregisterCardFrame, sendProjectionToCard, invalidateCanvasPreviewDocument } from "./projection.ts";
+import { verifyFrameEdits } from "./frameVerification.ts";
+import { getCanvasProjectionStatus, registerCardFrame, registerCardFrameSource, unregisterCardFrame, sendProjectionToCard, invalidateCanvasPreviewDocument } from "./projection.ts";
 import { Button } from "../ui/Button.tsx";
 import { setSelectedElement } from "../selection/selectionStore.ts";
 import { clearCanvasStructuralProjectionReports } from "../projection/structuralProjection.ts";
@@ -99,19 +101,18 @@ function focusWidths(handle: HTMLElement): { readonly frame: number; readonly bo
 // Memoised and camera-free: the board sets the zoom-derived scales as CSS variables, so a pan or zoom renders no card.
 export const CanvasCard = memo(function CanvasCard({ card, presentation = "canvas", presentationCard = true, linkedToActive = false, onShowFocus, onDuplicate, onCreateIteration, documentOwner }: CanvasCardProps): ReactElement {
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const initialUrlRef = useRef(contentNavigationUrl(card.content) ?? contentStartUrl(card.content));
+  const activity = useFrameActivity(card.id);
   const flowState = flowStateOf(card.content);
-  const flowRevision = flowStateRevision(flowState);
-  const flowRevisionRef = useRef(flowRevision);
-  if (flowRevisionRef.current !== flowRevision) {
-    flowRevisionRef.current = flowRevision;
-    initialUrlRef.current = contentStartUrl(card.content);
-  }
   const flows = useFlowsState();
   const flowSource = flowState ? flowFrameSource(flows, card.id, flowState) : null;
   const flowMode = flowSource?.mode ?? null;
+  const hasFrame = (activity === "running" || activity === "paused") && flowMode !== "pending";
   // A new document element per recipe and per mode, so a frame never carries a scenario or a renderer across them.
-  const frameKey = iterationId(card.content) ?? (flowState ? `${flowRevision ?? ""}:${flowMode ?? ""}` : "live");
+  const frameKey = !hasFrame ? "none"
+    : iterationId(card.content) ?? (flowState ? `${flowStateRevision(flowState) ?? ""}:${flowMode ?? ""}` : "live");
+  // Where the frame started. It has moved on by itself since, and another `src` would load the page again.
+  const startRef = useRef({ frameKey: "", url: "" });
+  if (startRef.current.frameKey !== frameKey) startRef.current = { frameKey, url: contentStartUrl(card.content) };
   const navigationUrlRef = useRef(contentNavigationUrl(card.content));
   const sheetComponentId = componentId(card.content);
   const sheetComponentIdRef = useRef(sheetComponentId);
@@ -176,6 +177,16 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
       unregisterCardFrame(card.id);
     };
   }, [bindDocumentSession, card.id, frameKey, disposeDocumentSession]);
+
+  const wasPausedRef = useRef(false);
+  useEffect(() => {
+    const resumed = wasPausedRef.current && activity === "running";
+    wasPausedRef.current = activity === "paused";
+    const page = resumed ? iframeRef.current?.contentDocument : null;
+    const applied = page ? getCanvasProjectionStatus(page)?.appliedRevision : undefined;
+    // Edits made while the page stood still were applied to it, but not checked.
+    if (page && applied !== undefined) verifyFrameEdits(card.id, page, applied);
+  }, [activity, card.id]);
 
   useEffect(() => {
     if (card.content.kind !== "iteration" || loadState !== "ready") return;
@@ -586,7 +597,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
           onPointerDown={handleToolbarPointerDown}
         />
       ) : null}
-      <div className="canvas-card__frame">
+      <div className={`canvas-card__frame${activity === "paused" ? " is-paused" : ""}`}>
         {loadState === "loading" && flowMode !== "pending" && flowMode !== "snapshot" ? (
           <div className="canvas-card__loading" data-test={`canvas-card-loading-${card.id}`}>
             Loading preview...
@@ -600,7 +611,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
             </div>
           </div>
         ) : null}
-        {flowMode === "pending" ? null : <iframe
+        {!hasFrame ? null : <iframe
           key={frameKey}
           {...(flowState && flowMode === "live" ? { name: flowScenarioName(flowState.scenario) } : {})}
           {...(flowMode === "snapshot" ? { "data-flow-snapshot": "" } : {})}
@@ -608,7 +619,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
           className="canvas-card__iframe"
           src={card.content.kind === "iteration"
             ? contentDocumentUrl(card.content)
-            : flowSource?.mode === "snapshot" ? flowSource.src : initialUrlRef.current}
+            : flowSource?.mode === "snapshot" ? flowSource.src : startRef.current.url}
           title={frameLabel}
           {...{ [CANVAS_RENDERER_ATTR]: "" }}
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"

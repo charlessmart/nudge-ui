@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getComments, markCommentsHandedOff, removeComment, saveComment } from "../comments/store.ts";
+import { recordFlowSnapshot, markFlowStateReplaying } from "../flows/flowsStore.ts";
+import { getCanvasCards, hydrateCanvasStore, setBoardViewportProvider, type CanvasCard } from "./canvasStore.ts";
+import {
+  getFrameActivity,
+  isPagePaused,
+  subscribeFrameActivity,
+  wakePage,
+} from "./frameActivity.ts";
+import type { FrameContent } from "./frameContent.ts";
+import { registerCardFrame, unregisterCardFrame } from "./projection.ts";
+import { placeBoardCamera, setCanvasPresentation } from "./viewStore.ts";
+
+const pages = new Map<string, HTMLIFrameElement>();
+let stop: () => void = () => undefined;
+
+function page(path: string): FrameContent {
+  return { kind: "route", url: `${window.location.origin}${path}` };
+}
+
+/** Cards in a row, each a little wider than the view, so that the view holds one and the next one is near. */
+function openCanvas(contents: readonly FrameContent[], active = "card-1"): void {
+  const cards: CanvasCard[] = contents.map((content, index) => (
+    { id: `card-${index + 1}`, content, title: null, x: index * 1_200, y: 0, width: 900, height: 700 }
+  ));
+  hydrateCanvasStore(cards, { x: 0, y: 0, zoom: 1 }, active, "canvas");
+  stop = subscribeFrameActivity(() => undefined);
+}
+
+function activity(): string {
+  return getCanvasCards().map((card) => getFrameActivity(card.id)).join(" ");
+}
+
+function lookAt(card: number): void {
+  placeBoardCamera({ x: (1 - card) * 1_200, y: 0, zoom: 1 });
+}
+
+/** The page of a card has loaded and answers. */
+function answer(card: number): Document {
+  const iframe = document.createElement("iframe");
+  document.body.append(iframe);
+  pages.set(`card-${card}`, iframe);
+  registerCardFrame(`card-${card}`, iframe);
+  return iframe.contentDocument!;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  setBoardViewportProvider(() => ({ width: 1_000, height: 800 }));
+});
+
+afterEach(async () => {
+  await vi.advanceTimersByTimeAsync(1_000);
+  stop();
+  for (const [id, iframe] of pages) {
+    unregisterCardFrame(id);
+    iframe.remove();
+  }
+  pages.clear();
+  for (const comment of getComments()) removeComment(comment.id);
+  hydrateCanvasStore([], { x: 0, y: 0, zoom: 1 });
+  setBoardViewportProvider(null);
+  vi.useRealTimers();
+});
+
+describe("loading", () => {
+  it("starts with the page that is worked on, then takes those near the view, and leaves the others", async () => {
+    openCanvas([page("/1"), page("/2"), page("/3"), page("/4")], "card-3");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(activity()).toBe("waiting waiting running away");
+    answer(3);
+    expect(activity()).toBe("running running running away");
+  });
+
+  it("loads two pages at a time, and does not wait for a slow one for ever", async () => {
+    openCanvas([page("/1"), page("/2"), page("/3"), page("/4"), page("/5")]);
+    placeBoardCamera({ x: 0, y: 0, zoom: 0.1 });
+    answer(1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(activity()).toBe("running running running waiting waiting");
+    answer(2);
+    expect(activity()).toBe("running running running running waiting");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(activity()).toBe("running running running running running");
+  });
+
+  it("loads nothing while the board moves", async () => {
+    openCanvas([page("/1"), page("/2"), page("/3"), page("/4"), page("/5")]);
+    answer(1);
+    for (let card = 2; card <= 5; card += 1) {
+      lookAt(card);
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(activity()).toBe("running running away waiting waiting");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(activity()).toBe("running running away waiting running");
+  });
+
+  it("loads only the page in front while that fills the view", async () => {
+    openCanvas([page("/1"), page("/2")]);
+    setCanvasPresentation("focus");
+    answer(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(activity()).toBe("running away");
+    setCanvasPresentation("canvas");
+    expect(activity()).toBe("running running");
+  });
+
+  it("loads a page for a component sheet, which copies the theme of the app", async () => {
+    const sheet = (name: string): FrameContent => ({ kind: "component", componentId: name, name });
+    openCanvas([sheet("Button"), sheet("Card"), sheet("Input"), page("/1"), page("/2")]);
+    answer(1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(activity()).toBe("running running away running away");
+  });
+
+  it("loads one page of each route that an agent was asked to change", async () => {
+    openCanvas([page("/1"), page("/2"), page("/3"), page("/far"), page("/far")]);
+    answer(1);
+    await vi.advanceTimersByTimeAsync(200);
+    answer(2);
+    expect(activity()).toBe("running running away away away");
+    const comment = {
+      id: "note", route: `${window.location.origin}/far`, tag: "button", note: "Make this bigger", baseline: "", viewport: "", handedOff: false,
+      target: { sourceSite: { cid: "Save", src: "src/App.tsx:1:1" }, locator: { occurrence: 0, text: null, props: null } },
+    } as unknown as Parameters<typeof saveComment>[0];
+    saveComment(comment);
+    expect(activity()).toBe("running running away away away");
+    markCommentsHandedOff([comment]);
+    expect(activity()).toBe("running running away running away");
+  });
+});
+
+describe("pausing", () => {
+  it("pauses a page that left the view a moment ago, and runs it again at once when it is back", async () => {
+    openCanvas([page("/1"), page("/2"), page("/3"), page("/4")]);
+    answer(1);
+    await vi.advanceTimersByTimeAsync(200);
+    const second = answer(2);
+    lookAt(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(getFrameActivity("card-2")).toBe("running");
+
+    lookAt(4);
+    await vi.advanceTimersByTimeAsync(900);
+    expect(isPagePaused(second)).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(isPagePaused(second)).toBe(true);
+    expect(getFrameActivity("card-1"), "The page that is worked on goes on").toBe("running");
+
+    lookAt(2);
+    expect(isPagePaused(second)).toBe(false);
+  });
+
+  it("gives a page that has only just answered the time to draw itself", async () => {
+    openCanvas([page("/1"), page("/2")]);
+    answer(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const second = answer(2);
+    await vi.advanceTimersByTimeAsync(2_900);
+    expect(isPagePaused(second)).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(isPagePaused(second)).toBe(true);
+  });
+
+  it("lets a paused page run for a few seconds when it has to be checked", async () => {
+    openCanvas([page("/1"), page("/2")]);
+    const first = answer(1);
+    await vi.advanceTimersByTimeAsync(200);
+    const second = answer(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(isPagePaused(second)).toBe(true);
+
+    expect(wakePage(first)).toBe(false);
+    expect(wakePage(second)).toBe(true);
+    expect(isPagePaused(second)).toBe(false);
+    expect(wakePage(second)).toBe(false);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(isPagePaused(second)).toBe(true);
+  });
+
+  it("does not pause a flow state while its steps run, which can wait for an animation", async () => {
+    const flowState = { flowId: "sign-up", stateId: "done", flowTitle: "Sign up", label: "Done", route: "/2", scenario: {}, steps: [] };
+    openCanvas([page("/1"), { kind: "route", url: `${window.location.origin}/2`, flowState } as unknown as FrameContent]);
+    recordFlowSnapshot({ flowId: "sign-up", stateId: "done", capturedAt: 1 } as unknown as Parameters<typeof recordFlowSnapshot>[0]);
+    answer(1);
+    await vi.advanceTimersByTimeAsync(200);
+    const second = answer(2);
+    markFlowStateReplaying("sign-up/done", true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(isPagePaused(second)).toBe(false);
+    markFlowStateReplaying("sign-up/done", false);
+    expect(isPagePaused(second)).toBe(true);
+  });
+});
