@@ -56,6 +56,18 @@ describe("HTML iteration capture", () => {
     frame.remove();
   });
 
+  it("does not wait for a lazy image that was never near the view, which does not load", async () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const image = frame.contentDocument!.createElement("img");
+    Object.defineProperties(image, {
+      loading: { value: "lazy" }, complete: { value: false }, decode: { value: () => new Promise(() => undefined) },
+    });
+    frame.contentDocument!.body.append(image);
+    await expect(captureHtmlIteration(frame, { inlineAssets: false })).resolves.toContain("<img");
+    frame.remove();
+  });
+
   it("keeps identity attributes and leaves pending edits out of a flow snapshot, so previews project onto it live", async () => {
     const frame = document.createElement("iframe");
     document.body.append(frame);

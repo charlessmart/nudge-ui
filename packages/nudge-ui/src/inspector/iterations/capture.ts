@@ -17,7 +17,9 @@ export async function captureHtmlIteration(frame: CanvasFrame, options: HtmlCapt
   if (!source || !view?.document.documentElement) throw new Error("The frame is not ready to capture.");
   await Promise.all([
     source.fonts?.ready,
-    ...[...source.images].map((image) => image.decode?.().catch(() => undefined)),
+    // A lazy image that was never near the view does not load, and would keep the copy waiting for ever.
+    ...[...source.images].filter((image) => image.complete || image.loading !== "lazy")
+      .map((image) => image.decode?.().catch(() => undefined)),
   ]);
   const original = source.documentElement;
   const copy = original.cloneNode(true) as HTMLElement;
