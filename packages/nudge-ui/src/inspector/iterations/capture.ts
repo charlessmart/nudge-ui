@@ -7,7 +7,13 @@ export interface HtmlCaptureOptions {
   readonly inlineAssets?: boolean;
   /** Keeps the managed preview stylesheet as plain CSS so pending edits join an unlinked frame's base; flow snapshots drop it. */
   readonly keepManagedStyles?: boolean;
+  /** For a copy that is only looked at: animations are at their end, and links keep the address that can decide how they look. */
+  readonly still?: boolean;
 }
+
+const STILL_CSS = `*, ::before, ::after {
+  animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important;
+}`;
 
 export async function captureHtmlIteration(frame: CanvasFrame, options: HtmlCaptureOptions = {}): Promise<string> {
   const inline = options.inlineAssets !== false;
@@ -65,10 +71,17 @@ export async function captureHtmlIteration(frame: CanvasFrame, options: HtmlCapt
   (copy.querySelector("head") ?? copy).prepend(base);
   copy.querySelectorAll('script, iframe, object, embed, meta[http-equiv="refresh"], meta[http-equiv="Content-Security-Policy"], link[rel=modulepreload], link[rel=preload]').forEach((element) => element.remove());
   copy.querySelectorAll(`[data-nudge-ui-mount], #nudge-ui-root, #${FRAME_SCROLLBAR_STYLE_ID}`).forEach((element) => element.remove());
-  copy.querySelectorAll("a, form").forEach((element) => {
-    element.removeAttribute("href");
-    element.removeAttribute("action");
-  });
+  if (options.still) {
+    copy.querySelectorAll("noscript").forEach((element) => element.remove());
+    const style = source.createElement("style");
+    style.textContent = STILL_CSS;
+    (copy.querySelector("head") ?? copy).append(style);
+  } else {
+    copy.querySelectorAll("a, form").forEach((element) => {
+      element.removeAttribute("href");
+      element.removeAttribute("action");
+    });
+  }
   copy.querySelectorAll("*").forEach((element) => {
     for (const attribute of [...element.attributes]) {
       if (/^on/i.test(attribute.name)) element.removeAttribute(attribute.name);

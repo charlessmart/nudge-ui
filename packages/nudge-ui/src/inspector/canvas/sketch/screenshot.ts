@@ -21,7 +21,7 @@ const CAPTURE_STYLES = `
 .canvas-workspace__board > :not(.canvas-workspace__board-content),
 .canvas-workspace__board-content > :not(.canvas-card),
 .canvas-card > :not(.canvas-card__frame),
-.canvas-card__frame > :not(.canvas-card__iframe):not(.sketch-marks) {
+.canvas-card__frame > :not(.canvas-card__iframe):not(.canvas-card__picture):not(.sketch-marks) {
   visibility: hidden !important;
 }
 .canvas-card__frame {

@@ -8,10 +8,13 @@ import {
   isPagePaused,
   subscribeFrameActivity,
   wakePage,
+  watchPageUse,
 } from "./frameActivity.ts";
 import type { FrameContent } from "./frameContent.ts";
 import { registerCardFrame, unregisterCardFrame } from "./projection.ts";
-import { placeBoardCamera, setCanvasPresentation } from "./viewStore.ts";
+import { placeBoardCamera, setAppToolActive, setCanvasPresentation } from "./viewStore.ts";
+
+vi.mock("./pagePictures.ts", () => ({ takePagePicture: async () => ({ html: "<p>Page</p>", scrolled: [] }) }));
 
 const pages = new Map<string, HTMLIFrameElement>();
 let stop: () => void = () => undefined;
@@ -46,6 +49,17 @@ function answer(card: number): Document {
   return iframe.contentDocument!;
 }
 
+/** Goes past the first pages, and gives each the time to load. */
+async function visitAll(count: number): Promise<void> {
+  for (let card = 1; card <= count; card += 1) {
+    lookAt(card);
+    await vi.advanceTimersByTimeAsync(200);
+    for (const { id } of getCanvasCards()) {
+      if (getFrameActivity(id) === "running" && !pages.has(id)) answer(Number(id.slice("card-".length)));
+    }
+  }
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   setBoardViewportProvider(() => ({ width: 1_000, height: 800 }));
@@ -60,6 +74,7 @@ afterEach(async () => {
   }
   pages.clear();
   for (const comment of getComments()) removeComment(comment.id);
+  setAppToolActive(false);
   hydrateCanvasStore([], { x: 0, y: 0, zoom: 1 });
   setBoardViewportProvider(null);
   vi.useRealTimers();
@@ -193,5 +208,48 @@ describe("pausing", () => {
     expect(isPagePaused(second)).toBe(false);
     markFlowStateReplaying("sign-up/done", false);
     expect(isPagePaused(second)).toBe(true);
+  });
+});
+
+describe("putting pages away", () => {
+  const tenPages = Array.from({ length: 10 }, (_, index) => page(`/${index + 1}`));
+
+  it("keeps eight pages, and the ones that were seen last", async () => {
+    openCanvas(tenPages);
+    await visitAll(10);
+    expect(activity()).not.toContain("away");
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(activity(), "Not before they were out of view for a minute").not.toContain("away");
+    await vi.advanceTimersByTimeAsync(60_000);
+    // The first one is the page that is worked on, and the last ones are near the view.
+    expect(activity()).toBe("running away away paused paused paused paused paused paused running");
+  });
+
+  it("loads a page again when somebody comes back to it", async () => {
+    openCanvas(tenPages);
+    await visitAll(10);
+    await vi.advanceTimersByTimeAsync(110_000);
+    unregisterCardFrame("card-2");
+    lookAt(2);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(getFrameActivity("card-2")).toBe("running");
+  });
+
+  it("never puts away a page that somebody clicked or typed in", async () => {
+    openCanvas(tenPages);
+    await visitAll(10);
+    const uses: ((event: Event) => void)[] = [];
+    const second = pages.get("card-2")!.contentDocument!;
+    const third = pages.get("card-3")!.contentDocument!;
+    for (const doc of [second, third]) {
+      vi.spyOn(doc, "addEventListener").mockImplementation((_type, listener) => { uses.push(listener as (event: Event) => void); });
+      watchPageUse(doc);
+    }
+    // A click that selects an element in the editor is no use of the app.
+    uses[2]!({ isTrusted: true } as Event);
+    setAppToolActive(true);
+    uses[0]!({ isTrusted: true } as Event);
+    await vi.advanceTimersByTimeAsync(110_000);
+    expect(activity()).toBe("running paused away away paused paused paused paused paused running");
   });
 });

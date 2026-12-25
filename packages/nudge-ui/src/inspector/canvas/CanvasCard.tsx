@@ -25,7 +25,7 @@ import {
 import { getBoardCamera, type CanvasPresentation } from "./viewStore.ts";
 import { IconArrowsDiagonal } from "@tabler/icons-react";
 import { ensureFrameClient } from "./frameClientScript.ts";
-import { useFrameActivity } from "./frameActivity.ts";
+import { dropPagePicture, useFrameActivity, watchPageUse } from "./frameActivity.ts";
 import { connectFrame } from "./frameConnection.ts";
 import { verifyFrameEdits } from "./frameVerification.ts";
 import { getCanvasProjectionStatus, registerCardFrame, registerCardFrameSource, unregisterCardFrame, sendProjectionToCard, invalidateCanvasPreviewDocument } from "./projection.ts";
@@ -55,6 +55,7 @@ import { getDraftContentsForCard } from "../drafts/store.ts";
 import { removeFrame } from "../workspace/commands.ts";
 import { artifactDocumentUrl } from "../iterations/client.ts";
 import { CanvasCardHeader } from "./CanvasCardHeader.tsx";
+import { PagePicture } from "./PagePicture.tsx";
 
 interface CanvasCardProps {
   card: CanvasCardData;
@@ -141,6 +142,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
   }, []);
 
   const loadFrame = useCallback((url?: string): void => {
+    dropPagePicture(card.id);
     const iframe = iframeRef.current;
     if (!iframe) return;
     if (getSelectedCardId() === card.id) setSelectedElement(null);
@@ -164,6 +166,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     session.registerCleanup(() => disposeInlineTextEdit("frame-disposed", frameDocument));
     session.registerCleanup(startClipboardHandoffController(frameDocument));
     session.registerCleanup(installFrameScrollbarStyles(frameDocument));
+    session.registerCleanup(watchPageUse(frameDocument));
     documentSessionRef.current = { document: frameDocument, session };
   }, [disposeDocumentSession, documentOwner]);
 
@@ -559,6 +562,9 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     commitResize();
   }
 
+  // What holds on to the page of this frame mounts with it. React keeps the last render of a component, and with it the page.
+  const readyFrame = loadState === "ready" ? iframeRef.current : null;
+
   return (
     <div
       className={`canvas-card${linkedToActive ? " is-linked" : ""}${isDragging ? " is-dragging" : ""}${isSelected ? " is-selected" : ""}${isFocused ? " is-focused" : ""}${isFocusPresentationCard ? " is-focus-presentation" : ""}${presentationCard ? " is-presentation-card" : ""}${entranceColumn === undefined ? "" : " is-entering"}`}
@@ -625,8 +631,9 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
           data-test={`canvas-card-iframe-${card.id}`}
         />}
+        {loadState === "error" ? null : <PagePicture cardId={card.id} frame={readyFrame} />}
         {flowState && flowSource ? <FlowFrameStatus cardId={card.id} binding={flowState} source={flowSource} /> : null}
-        <SketchMarks cardId={card.id} host={loadState === "ready" ? iframeRef.current : null} placement="card" />
+        {readyFrame ? <SketchMarks cardId={card.id} host={readyFrame} placement="card" /> : null}
       </div>
       {(presentation === "canvas" ? RESIZE_HANDLES : isFocusPresentationCard ? FOCUS_RESIZE_HANDLES : []).map((handle) => (
         <div

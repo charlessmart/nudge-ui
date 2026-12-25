@@ -13,12 +13,13 @@ import {
 } from "./canvasStore.ts";
 import { contentSourceUrl, flowStateOf } from "./frameContent.ts";
 import { cardScreenDistance } from "./layout.ts";
+import { takePagePicture, type PagePicture } from "./pagePictures.ts";
 import { findCanvasCardIdByDocument, getRegisteredFrames, subscribeFrameRegistry } from "./projection.ts";
-import { getBoardCamera, getCanvasPresentation, subscribeCanvasView, type CanvasCamera } from "./viewStore.ts";
+import { getBoardCamera, getCanvasPresentation, isAppInUse, subscribeCanvasView, type CanvasCamera } from "./viewStore.ts";
 
 /**
- * All pages share the editor's thread and memory, so a page loads once its card comes near the view, and stands still
- * while it is out of view.
+ * All pages share the editor's thread and memory, so a page loads once its card comes near the view, stands still while
+ * it is out of view, and is put away when it stays there and there are many.
  *
  * `away`: no page, and nowhere near the view. `waiting`: near the view, and next to load. `running`: loading or loaded.
  * `paused`: loaded, but Chrome neither draws it nor gives it animation frames. Its timers go on.
@@ -28,12 +29,15 @@ export type FrameActivity = "away" | "waiting" | "running" | "paused";
 interface Frame {
   activity: FrameActivity;
   inView: boolean;
+  near: boolean;
   /** When the card was last known to be in view. */
   seenAt: number;
   /** When its page began to load. */
   startedAt: number;
   /** Until when its page runs, seen or not. */
   runsUntil: number;
+  /** What its page looked like when it was put away. */
+  picture: PagePicture | null;
 }
 
 /** In screen pixels, so that a page runs again just before it shows. */
@@ -47,11 +51,16 @@ const CAMERA_REST_MS = 200;
 const LOADS_AT_ONCE = 2;
 /** A page that takes longer than this no longer keeps the next one waiting. */
 const LOAD_TURN_MS = 10_000;
+/** With more loaded pages than this, those that were not seen for a while go. */
+const KEPT_PAGES = 8;
+const PUT_AWAY_AFTER_MS = 60_000;
 
 const frames = new Map<string, Frame>();
+const usedPages = new WeakSet<Document>();
 const listeners = new Set<() => void>();
 let lastCamera: CanvasCamera | null = null;
 let cameraMovedAt = -Infinity;
+let puttingAway = false;
 let timer: number | undefined;
 
 function activeCardId(cards: readonly CanvasCard[]): string | undefined {
@@ -144,13 +153,14 @@ function update(): boolean {
     const distance = distances.get(card.id)!;
     const inView = distance <= VIEW_MARGIN_PX;
     let frame = frames.get(card.id);
-    if (!frame) frames.set(card.id, frame = { activity: "away", inView, seenAt: now, startedAt: now, runsUntil: Infinity });
+    if (!frame) frames.set(card.id, frame = { activity: "away", inView, near: false, seenAt: now, startedAt: now, runsUntil: Infinity, picture: null });
     // One that has just left was in view until now, however long ago the last change was.
     if (inView || frame.inView) frame.seenAt = now;
     frame.inView = inView;
+    frame.near = distance <= reach;
     if (!isLoaded(frame)) {
-      become(frame, distance <= reach ? "waiting" : "away");
-      if (distance <= reach) waiting.push(card);
+      become(frame, frame.near ? "waiting" : "away");
+      if (frame.near) waiting.push(card);
       continue;
     }
     if (!registered.has(card.id)) {
@@ -174,6 +184,12 @@ function update(): boolean {
     load(card, now);
   }
 
+  const loaded = cards.filter((card) => isLoaded(frames.get(card.id)));
+  if (listeners.size > 0 && !puttingAway && loaded.length > KEPT_PAGES) {
+    const [oldest] = loaded.filter(({ id }) => canPutAway(id)).sort((left, right) => frames.get(left.id)!.seenAt - frames.get(right.id)!.seenAt);
+    if (oldest && isDue(frames.get(oldest.id)!.seenAt + PUT_AWAY_AFTER_MS) && isDue(cameraMovedAt + CAMERA_REST_MS)) void putAway(oldest.id);
+  }
+
   window.clearTimeout(timer);
   if (listeners.size > 0 && wakeAt < Infinity) timer = window.setTimeout(refreshFrameActivity, wakeAt - now);
   return changed;
@@ -186,6 +202,37 @@ export function refreshFrameActivity(): void {
 
 function notify(): void {
   listeners.forEach((listener) => listener());
+}
+
+function canPutAway(cardId: string): boolean {
+  const frame = frames.get(cardId);
+  const page = getRegisteredFrames().get(cardId)?.contentDocument;
+  return frame?.activity === "paused" && !frame.near && !!page && !usedPages.has(page);
+}
+
+/** Taking a picture holds up the editor for a moment. */
+function untilIdle(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(() => resolve(), { timeout: 2_000 });
+    else window.setTimeout(resolve, 0);
+  });
+}
+
+async function putAway(cardId: string): Promise<void> {
+  puttingAway = true;
+  const iframe = getRegisteredFrames().get(cardId)!;
+  const page = iframe.contentDocument;
+  await untilIdle();
+  const picture = await takePagePicture(iframe).catch(() => null);
+  puttingAway = false;
+  const frame = frames.get(cardId);
+  // Somebody may have come back to it by now.
+  if (frame && canPutAway(cardId) && iframe.contentDocument === page) {
+    frame.activity = "away";
+    frame.picture = picture;
+    notify();
+  }
+  refreshFrameActivity();
 }
 
 let unwatch: (() => void) | null = null;
@@ -219,6 +266,30 @@ export function getFrameActivity(cardId: string): FrameActivity {
 
 export function useFrameActivity(cardId: string): FrameActivity {
   return useSyncExternalStore(subscribeFrameActivity, () => getFrameActivity(cardId), () => getFrameActivity(cardId));
+}
+
+/** What stands in for a page that was put away, once its card is near the view again. */
+export function usePagePicture(cardId: string): PagePicture | null {
+  const read = (): PagePicture | null => getFrameActivity(cardId) === "away" ? null : frames.get(cardId)?.picture ?? null;
+  return useSyncExternalStore(subscribeFrameActivity, read, read);
+}
+
+export function dropPagePicture(cardId: string): void {
+  const frame = frames.get(cardId);
+  if (!frame?.picture) return;
+  frame.picture = null;
+  notify();
+}
+
+/** What somebody typed or opened in a page is lost when it loads again, so a page that was used is never put away. */
+export function watchPageUse(page: Document): () => void {
+  const use = (event: Event): void => { if (event.isTrusted && isAppInUse()) usedPages.add(page); };
+  page.addEventListener("pointerdown", use, true);
+  page.addEventListener("keydown", use, true);
+  return () => {
+    page.removeEventListener("pointerdown", use, true);
+    page.removeEventListener("keydown", use, true);
+  };
 }
 
 function pausedFrame(page: Document): Frame | null {

@@ -37,7 +37,7 @@ async function openCanvas(page: Page): Promise<void> {
 
 async function expectReady(page: Page, id: number): Promise<void> {
   await expect(livePage(page, id)).toBeAttached();
-  await expect(card(page, id).locator('[data-test^="canvas-card-loading-"]')).toHaveCount(0);
+  await expect(card(page, id).locator('[data-test^="canvas-card-loading-"], .canvas-card__picture')).toHaveCount(0);
 }
 
 /** Pans until a frame is at the left of the view. */
@@ -85,5 +85,29 @@ test("pages load when their frame comes near the view, and stand still while it 
   await expect(card(page, 2).locator(".is-paused")).toHaveCount(0);
   expect(await animationFrames(page, 2)).toBeGreaterThan(0);
   await expect(app(page, 2).getByPlaceholder("Ada Lovelace")).toHaveValue("Half a name");
+  expect(await app(page, 2).locator("body").evaluate(() => document.scrollingElement!.scrollTop)).toBe(120);
+});
+
+test("a page that was not looked at for a minute makes room, and comes back as it was", async ({ page }) => {
+  await page.clock.install();
+  await openCanvas(page);
+  for (let id = 1; id <= FRAMES; id += 1) {
+    await panTo(page, id);
+    await expectReady(page, id);
+    if (id === 2) await app(page, 2).locator("body").evaluate(() => document.scrollingElement!.scrollTo(0, 120));
+  }
+  await expect(page.locator(".canvas-card__iframe")).toHaveCount(FRAMES);
+  // Pages that have just loaded get a few seconds before they pause, and only paused ones go.
+  await page.clock.runFor(5_000);
+  await page.clock.fastForward(60_000);
+  await expect.poll(async () => {
+    await page.clock.runFor(500);
+    return page.locator(".canvas-card__iframe").count();
+  }).toBe(8);
+  await expect(livePage(page, 2)).toHaveCount(0);
+
+  await panTo(page, 2);
+  await expectReady(page, 2);
+  await expect(app(page, 2).getByRole("heading", { name: "Workspace settings" })).toBeVisible();
   expect(await app(page, 2).locator("body").evaluate(() => document.scrollingElement!.scrollTop)).toBe(120);
 });

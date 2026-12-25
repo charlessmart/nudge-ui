@@ -55,7 +55,9 @@ Hold `Space` to pan the canvas. Use undo and redo to revisit edits and frame
 changes. Comments and pending edits are saved locally.
 
 Pages load as their frame comes near the view, and pause while it is out of
-view.
+view. When more than eight pages are open, the ones you have not looked at for a
+minute are put away, and load again when you go back to them. A page you clicked
+or typed in with **Use app normally** always stays open.
 
 Use **Duplicate** for a linked live frame, or the unlink button beside a frame's
 URL for an unlinked frame: an independent HTML design. Unlinked frames save HTML

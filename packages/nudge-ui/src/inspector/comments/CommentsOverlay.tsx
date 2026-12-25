@@ -154,15 +154,15 @@ export function CommentsOverlay(): ReactElement | null {
     const refresh = (): void => {
       const next = new Map<string, Anchor>();
       const offsets = new Map<string, number>();
-      for (const key of bindings.current.keys()) {
-        if (!comments.some((comment) => key.startsWith(`${comment.id}:`))) bindings.current.delete(key);
-      }
+      // Built anew, so that it holds on to no page that is gone.
+      const previousBindings = bindings.current;
+      bindings.current = new Map();
       for (const comment of comments) {
         for (const [cardId, iframe] of getRegisteredFrames()) {
           const doc = iframe.contentDocument;
           if (!doc || commentRoute(doc) !== comment.route) continue;
           const key = `${comment.id}:${cardId}`;
-          const bound = bindings.current.get(key);
+          const bound = previousBindings.get(key);
           const element = bound?.iframe === iframe && bound.element.isConnected && bound.element.ownerDocument === doc
             ? bound.element : placeCommentElement(doc, comment.target);
           if (!element) continue;
