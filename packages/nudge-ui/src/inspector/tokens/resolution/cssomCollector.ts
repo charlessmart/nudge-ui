@@ -113,8 +113,6 @@ export function disposeDocumentResolution(doc: Document): void {
   }
   ruleSnapshots.delete(doc);
   bumpPageSheetEpoch(doc);
-  documentRevisionListeners.get(doc)?.clear();
-  documentRevisionListeners.delete(doc);
 }
 
 export function retainDocumentResolution(doc: Document): () => void {

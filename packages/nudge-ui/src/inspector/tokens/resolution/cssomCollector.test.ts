@@ -397,6 +397,20 @@ describe("document revision observer", () => {
     expect(freshRevisions.element).toBeGreaterThan(beforeDisposal.element + 1);
   });
 
+  it("goes on telling subscribers after another reader of the document is replaced", async () => {
+    documentRevisions(document);
+    const listener = vi.fn();
+    const unsubscribe = subscribeDocumentRevision(document, listener);
+
+    disposeDocumentResolution(document);
+    documentRevisions(document);
+    document.head.appendChild(document.createElement("style"));
+    await flushObserver();
+
+    expect(listener).toHaveBeenCalled();
+    unsubscribe();
+  });
+
   it("keeps listener unsubscription safe across document sessions", () => {
     documentRevisions(document);
     const oldListener = vi.fn();
