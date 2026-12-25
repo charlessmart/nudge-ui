@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import type { Rect } from "./overlayGeometry.ts";
+import { LayerSwitcher } from "../layers/LayerSwitcher.tsx";
 import { isWrapperElement } from "../changes/wrapperIdentity.ts";
 
 export interface SelectionLabelProps {
@@ -53,10 +54,10 @@ export function SelectionLabel({ element, anchor, size, bounds, linked = false }
       data-test="selection-label"
       data-linked={linked ? "true" : undefined}
       style={selectionLabelPosition(anchor, labelSize, bounds)}
-      aria-hidden="true"
     >
-      <span className="selection-label__tag">{tag}</span>
-      <span className="selection-label__size" data-test="selection-label-size">{sizeText}</span>
+      <LayerSwitcher element={element} />
+      <span className="selection-label__tag" aria-hidden="true">{tag}</span>
+      <span className="selection-label__size" data-test="selection-label-size" aria-hidden="true">{sizeText}</span>
     </div>
   );
 }

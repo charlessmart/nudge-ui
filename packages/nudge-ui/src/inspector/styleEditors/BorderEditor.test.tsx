@@ -757,7 +757,7 @@ describe("BorderEditor", () => {
       }],
     }));
     expect(handle.host.querySelector('[data-test="token-chip"]')?.textContent).toContain("--shadow-card");
-    expect(handle.host.querySelector('[data-test="shadow-0-0"]')).not.toBeNull();
+    expect(handle.host.querySelector('[data-test="shadow-0-0"]')).toBeNull();
   });
 
   it("adds a shadow without replacing existing layers", () => {

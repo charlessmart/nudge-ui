@@ -128,6 +128,8 @@
 }
 
 .select__list--searchable {
+  --scroll-fade-inset-start: var(--space-4);
+  --scroll-fade-inset-end: var(--space-4);
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;

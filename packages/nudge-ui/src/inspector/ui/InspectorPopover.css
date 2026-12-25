@@ -4,6 +4,8 @@
 }
 
 .inspector-popover__popup {
+  --scroll-fade-inset-start: var(--space-4);
+  --scroll-fade-inset-end: var(--space-4);
   box-sizing: border-box;
   width: min(280px, calc(100vw - 24px));
   max-height: min(420px, calc(100dvh - 24px));

@@ -5,6 +5,8 @@
   --surface-control-hover: var(--surface-well-2x);
   --surface-raised: #FAFAFA;
   --surface-raised-2x: #fff ;
+  --scroll-fade-surface: var(--surface-raised-2x);
+  --scroll-fade-size: 32px;
   --surface-raised-hover: #F5F5F4;
   --surface-well: hsla(0, 0%, 0%, 0.04);
   --surface-well-2x: hsla(0, 0%, 0%, 0.10);

@@ -1,0 +1,39 @@
+/* Only the button takes the pointer; the label around it covers the element's margin handle. */
+.layer-switcher__trigger {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-small);
+  height: var(--control-height-small);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-4);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.layer-switcher__trigger:hover,
+.layer-switcher__trigger[data-popup-open] {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.layer-switcher__trigger:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -3px;
+}
+
+.layer-switcher__popup {
+  width: max-content;
+  min-width: 180px;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: min(360px, calc(100dvh - 24px));
+  scrollbar-width: thin;
+}
+
+.layer-switcher__more {
+  padding-left: var(--space-8);
+  color: var(--text-secondary);
+}

@@ -173,6 +173,8 @@
 }
 
 .inspector-popover__popup:has(> .layout__options) {
+  --scroll-fade-inset-start: var(--space-8);
+  --scroll-fade-inset-end: var(--space-16);
   padding: var(--space-16);
   padding-block-start: var(--space-8);
 }

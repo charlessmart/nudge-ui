@@ -369,6 +369,35 @@ export function prefetchContainerQueries(
   evaluator.prefetch(pairs);
 }
 
+/** Each custom property's winner among the element's own declarations, without what it inherits. */
+function ownCustomProperties(element: HTMLElement, matched: readonly ElementMatch[]): Map<string, LocalAliasCandidate> {
+  const candidates = new Map<string, LocalAliasCandidate>();
+  for (const match of matched) {
+    // Conditions are evaluated against the declaration's own element; descendants inherit the alias, not the condition.
+    for (const declaration of match.rule.declarations) {
+      if (!declaration.property.startsWith("--")) continue;
+      const candidate: LocalAliasCandidate = {
+        value: declaration.value.trim(), important: declaration.important,
+        layer: match.rule.layer, layerOrder: match.rule.layerOrder,
+        specificity: match.specificity, sourceOrder: match.rule.sourceOrder ?? 0,
+      };
+      const previous = candidates.get(declaration.property);
+      if (!previous || compareAuthorCascade(candidate, previous) >= 0) candidates.set(declaration.property, candidate);
+    }
+  }
+  for (const property of Array.from(element.style)) {
+    if (!property.startsWith("--")) continue;
+    const candidate: LocalAliasCandidate = {
+      value: element.style.getPropertyValue(property).trim(),
+      important: element.style.getPropertyPriority(property) === "important", inline: true,
+      specificity: 100000000, sourceOrder: Number.MAX_SAFE_INTEGER,
+    };
+    const previous = candidates.get(property);
+    if (!previous || compareAuthorCascade(candidate, previous) >= 0) candidates.set(property, candidate);
+  }
+  return candidates;
+}
+
 function resolveLineage(
   el: HTMLElement,
   matcher: RuleMatcher,
@@ -383,30 +412,7 @@ function resolveLineage(
     const { matched: selectorMatches, allMatched } = matcher.matchesForElement(element);
     const matched = selectorMatches.filter(({ rule }) =>
       (element === el || relevantAncestorRule(rule)) && rule.declarations.length > 0 && ruleApplies(rule));
-    const candidates = new Map<string, LocalAliasCandidate>();
-    for (const match of matched) {
-      // Conditions are evaluated against the declaration's own element; descendants inherit the alias, not the condition.
-      for (const declaration of match.rule.declarations) {
-        if (!declaration.property.startsWith("--")) continue;
-        const candidate: LocalAliasCandidate = {
-          value: declaration.value.trim(), important: declaration.important,
-          layer: match.rule.layer, layerOrder: match.rule.layerOrder,
-          specificity: match.specificity, sourceOrder: match.rule.sourceOrder ?? 0,
-        };
-        const previous = candidates.get(declaration.property);
-        if (!previous || compareAuthorCascade(candidate, previous) >= 0) candidates.set(declaration.property, candidate);
-      }
-    }
-    for (const property of Array.from(element.style)) {
-      if (!property.startsWith("--")) continue;
-      const candidate: LocalAliasCandidate = {
-        value: element.style.getPropertyValue(property).trim(),
-        important: element.style.getPropertyPriority(property) === "important", inline: true,
-        specificity: 100000000, sourceOrder: Number.MAX_SAFE_INTEGER,
-      };
-      const previous = candidates.get(property);
-      if (!previous || compareAuthorCascade(candidate, previous) >= 0) candidates.set(property, candidate);
-    }
+    const candidates = ownCustomProperties(element, matched);
     for (const [name, candidate] of candidates) inheritedAliases.set(name, candidate.value);
     byElement.set(element, { element, matched, allMatched, aliases: new Map(inheritedAliases) });
   }
@@ -509,6 +515,7 @@ function rowsFromMatches(
     row.atRuleCandidates = allCandidates;
   }
   inferDialectClassTokens(el, tokenTable, rows);
+  readDialectDeclarations(el, matched, tokenTable, rows);
   for (const row of rows) {
     if (row.capability !== "raw" || row.diagnostic) continue;
     const value = row.authored ?? row.declaredValue ?? "";
@@ -588,6 +595,35 @@ function inferDialectClassTokens(
       row.confidence = "probable";
     }
   }
+}
+
+function readDialectDeclarations(
+  el: HTMLElement,
+  matched: readonly ElementMatch[],
+  tokenTable: TokenTable,
+  rows: ResolvedProperty[],
+): void {
+  let own: ReadonlyMap<string, LocalAliasCandidate> | undefined;
+  const ownProperty = (name: string): string | undefined => (own ??= ownCustomProperties(el, matched)).get(name)?.value;
+  rows.forEach((row, index) => {
+    for (const dialect of STYLING_DIALECTS) {
+      const value = dialect.readDeclaration?.(row.property, row.declaredValue, {
+        classNames: Array.from(el.classList),
+        ownProperty,
+        tokenValue: (cssName) => tokenTable[cssName]?.value,
+      });
+      if (!value) continue;
+      const { important: _important, ...reading } = resolveDeclaration({ property: row.property, value }, tokenTable)[0]!;
+      rows[index] = {
+        ...row,
+        ...reading,
+        authored: value,
+        confidence: "probable",
+        evidence: { ...row.evidence, reason: `${dialect.label} utility mapped to its catalog token` },
+      };
+      return;
+    }
+  });
 }
 
 interface ResolvedPropertiesSnapshot {

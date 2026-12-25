@@ -1633,6 +1633,55 @@ describe("resolveRuleFixture", () => {
     expect(row?.modifiers).toEqual([{ kind: "alpha", value: "10%" }]);
   });
 
+  describe("Tailwind v4 shadow utilities", () => {
+    const composed = "var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)";
+    const utility = (name: string, declarations: Record<string, string>, sourceOrder: number): MatchedRule => ({
+      selectorText: `[class~="${name}"]`,
+      specificity: 10000,
+      sourceOrder,
+      declarations: Object.entries(declarations).map(([property, value]) => ({ property, value })),
+    });
+    const rules = [
+      utility("shadow-floating", {
+        "--tw-shadow": "0 0 0 0.5px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), var(--shadow-lg)",
+        "box-shadow": composed,
+      }, 1),
+      utility("shadow-lg", { "--tw-shadow": "0 4px 6px -4px var(--tw-shadow-color, rgb(0 0 0 / 0.1))", "box-shadow": composed }, 2),
+      utility("ring-1", {
+        "--tw-ring-shadow": "var(--tw-ring-inset, ) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor)",
+        "box-shadow": composed,
+      }, 3),
+      utility("ring-border", { "--tw-ring-color": "var(--border)" }, 4),
+      utility("shadow-red", { "--tw-shadow-color": "red" }, 5),
+    ];
+    const table = makeTable([
+      { name: "--shadow-floating", value: "0 0 0 0.5px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)", source: "index.css:1", adapter: "tailwind-v4" },
+      { name: "--shadow-lg", value: "0 4px 6px -4px rgb(0 0 0 / 0.1)", source: "index.css:2", adapter: "tailwind-v4" },
+      { name: "--border", value: "#ccc", source: "index.css:3", adapter: "tailwind-v4" },
+    ]);
+    const shadowOf = (className: string, parentClassName = "") => {
+      const parent = document.createElement("div");
+      parent.className = parentClassName;
+      const child = parent.appendChild(document.createElement("div"));
+      child.className = className;
+      return resolveRuleFixture(child, rules, table).find((row) => row.property === "box-shadow");
+    };
+
+    it("names the token the utility was generated from", () => {
+      expect(shadowOf("shadow-floating")).toMatchObject({ authored: "var(--shadow-floating)", tokenName: "--shadow-floating" });
+      expect(shadowOf("shadow-floating shadow-lg")).toMatchObject({ authored: "var(--shadow-lg)", tokenName: "--shadow-lg" });
+    });
+
+    it("keeps a ring beside the token, but not one that belongs to an ancestor", () => {
+      expect(shadowOf("shadow-lg ring-1 ring-border")?.authored).toBe("0 0 0 1px var(--border), var(--shadow-lg)");
+      expect(shadowOf("shadow-lg", "ring-1")?.authored).toBe("var(--shadow-lg)");
+    });
+
+    it("claims no token for a recolored shadow", () => {
+      expect(shadowOf("shadow-lg shadow-red")?.authored).toBe(composed);
+    });
+  });
+
   it.each([
     ["8px", ["8px", "8px", "8px", "8px"]],
     ["8px 16px", ["8px", "16px", "8px", "16px"]],

@@ -2,7 +2,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   computeHierarchy,
-  computeNavigationParents,
   computeTrackedChildren,
   hasTrackedChildren,
   NAVIGATOR_CHILD_LIMIT,
@@ -142,12 +141,5 @@ describe("computeHierarchy", () => {
 
     wrapper.append(tracked("Deep"));
     expect(hasTrackedChildren(root)).toBe(true);
-  });
-
-  it("uses two parents when children also show and four when there are none", () => {
-    const nodes = Array.from({ length: 5 }, (_, index) => tracked(`Node${index}`));
-
-    expect(computeNavigationParents(nodes, true)).toEqual([nodes[1], nodes[2]]);
-    expect(computeNavigationParents(nodes, false)).toEqual([nodes[1], nodes[2], nodes[3], nodes[4]]);
   });
 });

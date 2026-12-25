@@ -40,6 +40,7 @@ import iconButtonStyles from "../inspector/ui/IconButton.css?inline";
 import selectStyles from "../inspector/ui/Select.css?inline";
 import popoverListboxStyles from "../inspector/ui/PopoverListbox.css?inline";
 import menuScrollbarStyles from "../inspector/ui/MenuScrollbar.css?inline";
+import scrollFadeStyles from "../inspector/ui/ScrollFade.css?inline";
 import inspectorPopoverStyles from "../inspector/ui/InspectorPopover.css?inline";
 import sliderStyles from "../inspector/ui/Slider.css?inline";
 import rollingTextStyles from "../inspector/ui/RollingText.css?inline";
@@ -403,6 +404,7 @@ const PICKER_STYLES = [
   selectStyles,
   popoverListboxStyles,
   menuScrollbarStyles,
+  scrollFadeStyles,
   inspectorPopoverStyles,
   sliderStyles,
   rollingTextStyles,

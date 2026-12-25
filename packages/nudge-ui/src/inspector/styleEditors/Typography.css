@@ -51,6 +51,8 @@
 }
 
 .inspector-popover__popup.typography__options-popup {
+  --scroll-fade-inset-start: var(--space-12);
+  --scroll-fade-inset-end: var(--space-16);
   width: max-content;
   max-width: calc(100vw - var(--space-24));
   padding: var(--space-16);

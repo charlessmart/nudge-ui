@@ -1,6 +1,7 @@
 import type { TokenEntry } from "../model/index.ts";
 import type { TokenContribution } from "../token-inventory/types.ts";
-import type { StylingDialect } from "./dialect.ts";
+import { substituteVars } from "../value-semantics/cssSyntax.ts";
+import type { DialectDeclarationContext, StylingDialect } from "./dialect.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -176,6 +177,8 @@ export const tailwindV4Dialect: StylingDialect = {
       alpha: utility.alpha,
     };
   },
+  readDeclaration: (property, value, context) =>
+    property === "box-shadow" && value.includes("var(--tw-shadow)") ? readTailwindV4Shadow(context) : null,
   sourceForm: (token, property) => tailwindV4Utility(token.cssName ?? token.name, property),
 };
 
@@ -214,6 +217,38 @@ export function readTailwindV4AlphaUtility(className: string): TailwindAlphaUtil
 
 export function tailwindV4AlphaExpression(baseCssName: string, alpha: string): string {
   return `color-mix(in oklab, var(${baseCssName}) ${alpha}, transparent)`;
+}
+
+/** Painting order of the layers v4 composes into every `box-shadow`, ahead of `--tw-shadow` itself. */
+const V4_SHADOW_COMPANIONS = ["--tw-inset-shadow", "--tw-inset-ring-shadow", "--tw-ring-offset-shadow", "--tw-ring-shadow"];
+/** `@property` initial values; the rest start out unset. */
+const V4_SHADOW_DEFAULTS: Readonly<Record<string, string>> = { "--tw-ring-offset-width": "0px", "--tw-ring-offset-color": "#fff" };
+const V4_SHADOW_UTILITY = /^shadow-(?:\((--[\w-]+)\)|([\w-]+))$/;
+
+/**
+ * v4 copies a shadow token's value into `--tw-shadow`, so the generated CSS no longer names it. The class does,
+ * and it is trusted only while the copied value still equals the token's (`shadow-red-500` recolors it).
+ */
+function readTailwindV4Shadow({ classNames, ownProperty, tokenValue }: DialectDeclarationContext): string | null {
+  const helper = (name: string): string | null | undefined =>
+    name.startsWith("--tw-") ? ownProperty(name) ?? V4_SHADOW_DEFAULTS[name] ?? null : undefined;
+  const shadow = ownProperty("--tw-shadow");
+  if (shadow === undefined) return null;
+  const comparable = (value: string): string =>
+    substituteVars(value, (name) => name.startsWith("--tw-") ? helper(name) : tokenValue(name)).replace(/\s+/g, "").toLowerCase();
+  const painted = comparable(shadow);
+  for (const className of classNames) {
+    const match = V4_SHADOW_UTILITY.exec(className.slice(className.lastIndexOf(":") + 1).replace(/^!|!$/g, ""));
+    if (!match) continue;
+    const cssName = match[1] ?? `--shadow-${match[2]}`;
+    const value = tokenValue(cssName);
+    if (value === undefined || comparable(value) !== painted) continue;
+    const companions = V4_SHADOW_COMPANIONS
+      .map((name) => substituteVars(ownProperty(name) ?? "", helper).replace(/calc\(([\d.]+px) \+ 0px\)/g, "$1").trim())
+      .filter((layer) => layer !== "" && !/^(?:inset\s+)?0 0(?: 0){0,2} #0000$/.test(layer));
+    return [...companions, `var(${cssName})`].join(", ");
+  }
+  return null;
 }
 
 export interface TailwindV3Config {

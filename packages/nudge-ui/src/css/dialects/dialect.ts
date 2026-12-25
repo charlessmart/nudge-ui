@@ -9,6 +9,15 @@ export interface DialectClassReading {
   readonly alpha?: string;
 }
 
+/** What a dialect can see of one element's winning declaration. */
+export interface DialectDeclarationContext {
+  readonly classNames: readonly string[];
+  /** The element's own winning value for a custom property, before var() substitution. */
+  readonly ownProperty: (name: string) => string | undefined;
+  /** The resolved value of a catalog token. */
+  readonly tokenValue: (cssName: string) => string | undefined;
+}
+
 export interface StylingDialect {
   readonly name: DialectName;
   readonly label: string;
@@ -18,5 +27,7 @@ export interface StylingDialect {
   readonly declaredOnPage: boolean;
   isInternalProperty?(name: string): boolean;
   readClass?(className: string): DialectClassReading | null;
+  /** The declaration as its author meant it, where the generated one only names internal properties. */
+  readDeclaration?(property: string, value: string, context: DialectDeclarationContext): string | null;
   sourceForm?(token: Pick<TokenEntry, "name" | "cssName">, property: string): string | null;
 }
