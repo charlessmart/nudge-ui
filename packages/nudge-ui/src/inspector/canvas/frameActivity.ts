@@ -145,7 +145,7 @@ function update(): boolean {
   const waiting: CanvasCard[] = [];
   let loading = 0;
   const load = (card: CanvasCard, startedAt: number): void => {
-    if (!hasPage(card) || isDue(startedAt + LOAD_TURN_MS)) return;
+    if (isDue(startedAt + LOAD_TURN_MS)) return;
     // The page that is worked on does not share its turn.
     loading += card.id === active ? LOADS_AT_ONCE : 1;
   };
@@ -158,9 +158,10 @@ function update(): boolean {
     if (inView || frame.inView) frame.seenAt = now;
     frame.inView = inView;
     frame.near = distance <= reach;
-    if (!isLoaded(frame)) {
+    const loads = hasPage(card);
+    if (!loads || !isLoaded(frame)) {
       become(frame, frame.near ? "waiting" : "away");
-      if (frame.near) waiting.push(card);
+      if (loads && frame.near) waiting.push(card);
       continue;
     }
     if (!registered.has(card.id)) {

@@ -23,6 +23,15 @@ function page(path: string): FrameContent {
   return { kind: "route", url: `${window.location.origin}${path}` };
 }
 
+function flowState(stateId: string): FrameContent {
+  const binding = { flowId: "sign-up", stateId, flowTitle: "Sign up", label: stateId, route: "/sign-up", scenario: {}, steps: [] };
+  return { kind: "route", url: `${window.location.origin}/sign-up`, flowState: binding } as unknown as FrameContent;
+}
+
+function capture(stateId: string): void {
+  recordFlowSnapshot({ flowId: "sign-up", stateId, capturedAt: 1 } as unknown as Parameters<typeof recordFlowSnapshot>[0]);
+}
+
 /** Cards in a row, each a little wider than the view, so that the view holds one and the next one is near. */
 function openCanvas(contents: readonly FrameContent[], active = "card-1"): void {
   const cards: CanvasCard[] = contents.map((content, index) => (
@@ -123,6 +132,24 @@ describe("loading", () => {
     expect(activity()).toBe("running running");
   });
 
+  it("loads a flow state once it is captured, and only near the view", async () => {
+    openCanvas([page("/1"), flowState("start"), flowState("end"), page("/4"), page("/5")]);
+    answer(1);
+    lookAt(2);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(activity(), "There is no page yet").toBe("running waiting waiting away away");
+    lookAt(5);
+    await vi.advanceTimersByTimeAsync(200);
+    capture("start");
+    capture("end");
+    expect(activity()).toBe("running away away running running");
+    lookAt(2);
+    answer(4);
+    answer(5);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(activity()).toBe("running running running running running");
+  });
+
   it("loads a page for a component sheet, which copies the theme of the app", async () => {
     const sheet = (name: string): FrameContent => ({ kind: "component", componentId: name, name });
     openCanvas([sheet("Button"), sheet("Card"), sheet("Input"), page("/1"), page("/2")]);
@@ -197,9 +224,8 @@ describe("pausing", () => {
   });
 
   it("does not pause a flow state while its steps run, which can wait for an animation", async () => {
-    const flowState = { flowId: "sign-up", stateId: "done", flowTitle: "Sign up", label: "Done", route: "/2", scenario: {}, steps: [] };
-    openCanvas([page("/1"), { kind: "route", url: `${window.location.origin}/2`, flowState } as unknown as FrameContent]);
-    recordFlowSnapshot({ flowId: "sign-up", stateId: "done", capturedAt: 1 } as unknown as Parameters<typeof recordFlowSnapshot>[0]);
+    openCanvas([page("/1"), flowState("done")]);
+    capture("done");
     answer(1);
     await vi.advanceTimersByTimeAsync(200);
     const second = answer(2);
