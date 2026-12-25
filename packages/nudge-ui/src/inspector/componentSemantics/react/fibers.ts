@@ -6,6 +6,9 @@ export interface Fiber {
   type?: unknown;
   tag?: number;
   memoizedProps?: FiberProps | null;
+  /** What the next render starts from: the rendered props, or an edit React has not rendered yet. */
+  pendingProps?: FiberProps | null;
+  index?: number;
   return?: Fiber | null;
   child?: Fiber | null;
   sibling?: Fiber | null;
@@ -17,6 +20,7 @@ export interface Fiber {
 
 const HOST_PORTAL_TAG = 4;
 const HOST_TEXT_TAG = 6;
+const OFFSCREEN_TAG = 22;
 export const HOST_ROOT_TAG = 3;
 
 type ReactOwnedNode = Element & { [key: `__react${string}`]: Fiber | undefined };
@@ -33,6 +37,11 @@ export function findFiber(element: Element): Fiber | null {
 
 export function isHostOutput(fiber: Fiber): boolean {
   return typeof fiber.type === "string" || fiber.tag === HOST_TEXT_TAG || fiber.tag === HOST_PORTAL_TAG;
+}
+
+/** The Suspense or Activity boundary that has this fiber as a direct child. React keeps a fiber of its own between them. */
+export function boundaryAround(fiber: Fiber): Fiber | null {
+  return fiber.return?.tag === OFFSCREEN_TAG ? fiber.return.return ?? null : null;
 }
 
 export function hostOutputCount(fiber: Fiber): number {

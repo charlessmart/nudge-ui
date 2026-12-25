@@ -1,6 +1,7 @@
 import type { ComponentInvocationMeta, ComponentRootInvocation } from "../types.ts";
 import { DEFINITION_ATTRIBUTE, IDENTITY_ATTRIBUTES } from "../../../compiler/identityAttributes.ts";
-import { HOST_ROOT_TAG, hostOutputCount, isHostOutput, type Fiber, type FiberProps } from "./fibers.ts";
+import { propsWithChild } from "./boundaryChildren.ts";
+import { boundaryAround, HOST_ROOT_TAG, hostOutputCount, isHostOutput, type Fiber, type FiberProps } from "./fibers.ts";
 import {
   commitCount,
   onCommit,
@@ -180,7 +181,12 @@ interface AuthoredValue {
   present: boolean;
   value: unknown;
   applied: unknown;
+  /** How many times in a row React rendered without the override. */
+  misses: number;
 }
+
+/** A parent that renders causes one miss. An override that keeps missing never holds, and retrying it would not end. */
+const MAX_MISSES = 5;
 
 /** Authored value before override; a rendered value that is not the last override came from a parent render. */
 const authoredValues = new WeakMap<Fiber, Map<string, AuthoredValue>>();
@@ -213,17 +219,31 @@ function editInvocation(
     changed = true;
   }
   for (const [prop, value] of Object.entries(overrides ?? {})) {
-    if (Object.is(rendered[prop], value)) continue;
     const record = authored.get(prop);
+    if (Object.is(rendered[prop], value)) {
+      if (record) record.misses = 0;
+      continue;
+    }
     if (record && Object.is(rendered[prop], record.applied)) {
       record.applied = value;
+      record.misses = 0;
     } else {
-      authored.set(prop, { present: Object.hasOwn(rendered, prop), value: rendered[prop], applied: value });
+      const misses = record && Object.is(record.applied, value) ? record.misses + 1 : 0;
+      authored.set(prop, { present: Object.hasOwn(rendered, prop), value: rendered[prop], applied: value, misses });
+      if (misses > MAX_MISSES) continue;
     }
     next[prop] = value;
     changed = true;
   }
-  if (changed) renderer.overrideProps?.(fiber, [], next);
+  if (changed) renderProps(renderer, fiber, next);
+}
+
+/** A boundary hands its direct children the props of their elements whenever anything in it renders, so there the edit is made. */
+function renderProps(renderer: ReactRendererInternals, fiber: Fiber, props: FiberProps): void {
+  const boundary = boundaryAround(fiber);
+  const boundaryProps = boundary && propsWithChild(boundary, fiber, props);
+  if (boundary && boundaryProps) renderer.overrideProps?.(boundary, [], boundaryProps);
+  else renderer.overrideProps?.(fiber, [], props);
 }
 
 function applyOverrides(restoring: ReadonlyMap<string, ReadonlySet<string>> = new Map()): void {
@@ -261,7 +281,7 @@ export function keepOverridesApplied(): () => void {
     queued = true;
     queueMicrotask(() => {
       queued = false;
-      // Values that are still in place are skipped, so this ends.
+      // Values that are in place are skipped, and so are those that never hold, so this ends.
       applyOverrides();
     });
   });

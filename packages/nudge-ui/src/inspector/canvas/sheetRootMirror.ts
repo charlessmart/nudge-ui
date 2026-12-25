@@ -1,3 +1,4 @@
+import { isComponentsUrl } from "../drafts/model.ts";
 import type { CanvasFrame } from "./canvasFrame.ts";
 import { getRegisteredFrames, subscribeFrameRegistry } from "./projection.ts";
 
@@ -10,7 +11,7 @@ export function mirrorAppRootIntoSheets(): () => void {
   const loadListeners = new Map<CanvasFrame, () => void>();
 
   const isSheet = (doc: Document): boolean => doc.querySelector(SHEET_ROOT) !== null
-    || doc.location.pathname.startsWith("/__nudge_ui__/components");
+    || isComponentsUrl(doc.location.href);
 
   function sync(): void {
     const frames = [...getRegisteredFrames().values()];

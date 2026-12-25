@@ -63,6 +63,8 @@ export function createComponentCatalog(
   const sources = new Map<string, SourceKnowledge>();
   /** By catalog path, which is what the type checker's contracts carry. */
   const checked = new Map<string, readonly ComponentContract[]>();
+  /** Files that read differently since the checker last looked. */
+  const outdated = new Set<string>();
   /** Null for an import that turned out to have no contract, so it is not looked up again. */
   const packages = new Map<string, ComponentContract | null>();
   /** Fingerprints of the sources the app loaded or somebody saved. */
@@ -118,6 +120,7 @@ export function createComponentCatalog(
     observed.delete(file);
     diskStamps.delete(file);
     checked.delete(host.catalogPath(file));
+    outdated.delete(file);
     return sources.delete(file);
   }
 
@@ -161,6 +164,7 @@ export function createComponentCatalog(
         const knowledge = results[index];
         if (!knowledge || JSON.stringify(knowledge) === JSON.stringify(sources.get(file))) continue;
         sources.set(file, knowledge);
+        outdated.add(file);
         different = true;
       }
     }
@@ -196,6 +200,11 @@ export function createComponentCatalog(
       if (JSON.stringify(found) === JSON.stringify(checked.get(file) ?? [])) continue;
       checked.set(file, found);
       different = true;
+    }
+    // One that changed and is no longer among the roots has only its source to go by.
+    const covered = new Set(roots);
+    for (const file of files) {
+      if (outdated.delete(file) && !covered.has(file) && checked.delete(host.catalogPath(file))) different = true;
     }
     if (different) changed();
     return true;
