@@ -30,7 +30,7 @@ function readPage(html: Node): Page | null {
       const name = elementName(node.openingElement.name) ?? "";
       if (name === "head") head ??= node;
       if (name === "body") body ??= node;
-      if (/scripts?$/i.test(name)) {
+      if (/(?<!no)scripts?$/i.test(name)) {
         hasScript = true;
         // What a nested function gives a script only exists in there.
         if (inScope) nonce ??= nonceOf(node.openingElement);

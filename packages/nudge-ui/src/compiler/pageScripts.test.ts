@@ -59,6 +59,7 @@ describe("an app that draws its own page", () => {
 
   it("is not an email, or a page to print", () => {
     expect(transformed(EMAIL)).not.toContain("<script");
+    expect(transformed(EMAIL.replace("<p>", "<noscript>Open this in a browser</noscript><p>"))).not.toContain("<script");
   });
 
   it("is left alone unless the scripts are asked for", () => {
