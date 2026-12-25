@@ -684,9 +684,9 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   }, [inspectorOpen, selectedTool]);
 
   useEffect(() => {
-    setAppToolActive(selectedTool === "select");
+    setAppToolActive(appInteractive);
     return () => setAppToolActive(false);
-  }, [selectedTool]);
+  }, [appInteractive]);
 
   useEffect(() => {
     setCommentToolActive(commentToolActive);

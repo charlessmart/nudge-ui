@@ -50,6 +50,25 @@ async function panTo(page: Page, id: number): Promise<void> {
   }, { intervals: [20] }).toBeLessThanOrEqual(30);
 }
 
+/** Goes past the frames, and gives each the time to load. */
+async function visit(page: Page, ids: readonly number[]): Promise<void> {
+  for (const id of ids) {
+    await panTo(page, id);
+    await expectReady(page, id);
+  }
+}
+
+/** Lets a minute go by, after which eight pages are left. */
+async function waitForRoom(page: Page): Promise<void> {
+  // Pages that have just loaded get a few seconds before they pause, and only paused ones go.
+  await page.clock.runFor(5_000);
+  await page.clock.fastForward(60_000);
+  await expect.poll(async () => {
+    await page.clock.runFor(500);
+    return page.locator(".canvas-card__iframe").count();
+  }).toBe(8);
+}
+
 function animationFrames(page: Page, id: number): Promise<number> {
   return app(page, id).locator("body").evaluate(() => new Promise<number>((resolve) => {
     let count = 0;
@@ -91,23 +110,32 @@ test("pages load when their frame comes near the view, and stand still while it 
 test("a page that was not looked at for a minute makes room, and comes back as it was", async ({ page }) => {
   await page.clock.install();
   await openCanvas(page);
-  for (let id = 1; id <= FRAMES; id += 1) {
-    await panTo(page, id);
-    await expectReady(page, id);
-    if (id === 2) await app(page, 2).locator("body").evaluate(() => document.scrollingElement!.scrollTo(0, 120));
-  }
+  await visit(page, [1, 2]);
+  await app(page, 2).locator("body").evaluate(() => document.scrollingElement!.scrollTo(0, 120));
+  await visit(page, [3, 4, 5, 6, 7, 8, 9, 10]);
   await expect(page.locator(".canvas-card__iframe")).toHaveCount(FRAMES);
-  // Pages that have just loaded get a few seconds before they pause, and only paused ones go.
-  await page.clock.runFor(5_000);
-  await page.clock.fastForward(60_000);
-  await expect.poll(async () => {
-    await page.clock.runFor(500);
-    return page.locator(".canvas-card__iframe").count();
-  }).toBe(8);
+  await waitForRoom(page);
   await expect(livePage(page, 2)).toHaveCount(0);
 
   await panTo(page, 2);
   await expectReady(page, 2);
   await expect(app(page, 2).getByRole("heading", { name: "Workspace settings" })).toBeVisible();
   expect(await app(page, 2).locator("body").evaluate(() => document.scrollingElement!.scrollTop)).toBe(120);
+});
+
+test("a page that somebody typed in stays open", async ({ page }) => {
+  await page.clock.install();
+  await openCanvas(page);
+  await visit(page, [2]);
+  const name = app(page, 2).getByPlaceholder("Ada Lovelace");
+  // The Inspection tool leaves the pointer and the keyboard to the app, just as the one that is made for using it.
+  await page.locator('[data-test="canvas-tool-debug"]').click();
+  await name.click();
+  await name.pressSequentially("Half a name");
+  await page.locator('[data-test="canvas-tool-design"]').click();
+  await page.locator('[data-test="canvas-card-drag-card-3"]').click();
+  await visit(page, [3, 4, 5, 6, 7, 8, 9, 10]);
+  await waitForRoom(page);
+  await expect(livePage(page, 1)).toHaveCount(0);
+  await expect(name).toHaveValue("Half a name");
 });
