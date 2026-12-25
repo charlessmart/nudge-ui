@@ -44,6 +44,16 @@ it("covers the page until that has loaded again and come to rest", async () => {
   expect(dropPagePicture).toHaveBeenCalledWith("card-1");
 });
 
+it("uncovers a page that loaded itself once more before it came to rest", async () => {
+  const page = document.createElement("iframe");
+  document.body.append(page);
+  // The timers of a page end with it.
+  page.contentWindow!.setTimeout = (() => 1) as unknown as typeof setTimeout;
+  act(() => root.render(<PagePicture cardId="card-1" frame={page} />));
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(dropPagePicture).toHaveBeenCalledWith("card-1");
+});
+
 it("runs no code of the page, and is no part of the editor for the keyboard or a screen reader", () => {
   act(() => root.render(<PagePicture cardId="card-1" frame={null} />));
   expect(picture()!.getAttribute("sandbox")).toBe("allow-same-origin");

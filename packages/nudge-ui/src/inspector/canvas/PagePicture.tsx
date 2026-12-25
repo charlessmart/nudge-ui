@@ -24,13 +24,19 @@ function ShownPicture({ cardId, frame, picture }: PagePictureProps & { readonly 
     const view = frame?.contentWindow;
     if (!view) return;
     let current = true;
+    const uncover = (): void => { if (current) dropPagePicture(cardId); };
+    // The wait below runs on the page's own timers, and those end when the page loads itself once more.
+    const timer = window.setTimeout(uncover, READY_WITHIN_MS + 1_000);
     void waitForAppReady(view, QUIET_MS, READY_WITHIN_MS).then(() => {
       if (!current) return;
       restoreScroll(view.document, picture);
       // The page draws the place it was scrolled to before it is uncovered.
-      view.requestAnimationFrame(() => view.requestAnimationFrame(() => { if (current) dropPagePicture(cardId); }));
+      view.requestAnimationFrame(() => view.requestAnimationFrame(uncover));
     });
-    return () => { current = false; };
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
   }, [picture, frame, cardId]);
   return (
     <>
