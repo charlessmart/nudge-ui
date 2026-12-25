@@ -79,12 +79,12 @@ export function installSourceMarks(
   let disposed = false;
 
   function canMark(element: Element): boolean {
-    if (!element.isConnected || !isEligibleElement(element)) return false;
     const src = element.getAttribute("data-src");
     const cid = element.getAttribute("data-cid");
     // What the build step wrote stays, and so does an id that an edit looks for.
-    return (cid === null && src === null) || sourceMarkOf(element) !== null
+    const free = (cid === null && src === null) || sourceMarkOf(element) !== null
       || (isRuntimeGeneratedSource(src) && !isClaimedIdentity(doc, cid));
+    return free && element.isConnected && isEligibleElement(element);
   }
 
   function markedElements(): Element[] {
@@ -133,7 +133,7 @@ export function installSourceMarks(
     if (version && (isCurrent || !before)) markedFrom.set(element, version);
     if (sameMark(before, next)) return;
     // With the same code as before, the app reused the element for something else. Otherwise the rest of the page has to tell.
-    if (isCurrent || !before) write(element, next);
+    if (isCurrent || !before || !version) write(element, next);
     else refreshSoon(0);
   }
 
@@ -251,6 +251,7 @@ export function installSourceMarks(
     if (entries.getEntries().some(({ name }) => HOT_UPDATE.test(name))) refreshSoon(UPDATE_SETTLES_MS);
   });
   updates?.observe({ type: "resource" });
+  const unwatch = reader.watch?.(visit);
   for (const element of doc.body?.querySelectorAll("*") ?? []) {
     if (canMark(element)) void reader.resolve(element).then((origin) => mark(element, origin));
   }
@@ -267,6 +268,7 @@ export function installSourceMarks(
       clearTimeout(refreshTimer);
       observer.disconnect();
       updates?.disconnect();
+      unwatch?.();
     },
   };
 }

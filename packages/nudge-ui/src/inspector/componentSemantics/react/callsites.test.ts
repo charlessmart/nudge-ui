@@ -9,14 +9,14 @@ import {
   type ReactNode,
 } from "react";
 import type { Root } from "react-dom/client";
-import { REACT_RENDERER_CAPTURE_SCRIPT } from "../../../hosts/reactRendererCapture.ts";
+import { REACT_RENDERER_CAPTURE_SCRIPT } from "./rendererCaptureScript.ts";
+import { registerReactCallsites } from "./callsites.ts";
 import {
   inspectReactComponentTargets,
   inspectReactRootInvocations,
-  registerReactCallsites,
   replaceReactComponentOverrides,
-  resetReactComponentRuntime,
-} from "./runtime.tsx";
+  startReactComponentRuntime,
+} from "./runtime.ts";
 import type { ComponentInvocationMeta } from "../types.ts";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -72,9 +72,10 @@ async function flush(): Promise<void> {
 describe("tagged React callsites", () => {
   let root: Root | null = null;
   let host: HTMLElement;
+  let stop: () => void;
 
   beforeEach(() => {
-    resetReactComponentRuntime();
+    stop = startReactComponentRuntime();
     registerReactCallsites([BOX, BADGE]);
     host = document.createElement("div");
     document.body.append(host);
@@ -82,11 +83,10 @@ describe("tagged React callsites", () => {
   });
 
   afterEach(() => {
-    replaceReactComponentOverrides([]);
+    act(() => stop());
     if (root) act(() => root?.unmount());
     root = null;
     host.remove();
-    resetReactComponentRuntime();
   });
 
   it("names unwrapped components nearest first, merging layers of one invocation", () => {

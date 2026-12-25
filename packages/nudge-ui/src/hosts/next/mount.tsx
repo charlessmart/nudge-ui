@@ -2,7 +2,7 @@
 
 import { NUDGE_UI_CLIENT_PATH, NUDGE_UI_MANIFEST_PATH } from "../../transport/index.ts";
 import { DOCUMENT_HEAD_SCRIPT } from "../../inspector/canvas/documentHeadScript.ts";
-import { REACT_RENDERER_CAPTURE_SCRIPT } from "../reactRendererCapture.ts";
+import { REACT_RENDERER_CAPTURE_SCRIPT } from "../../inspector/componentSemantics/react/rendererCaptureScript.ts";
 
 /** First child of root `<head>`: React DOM must find the DevTools hook it extends when it loads. */
 export function NudgeUiHead() {

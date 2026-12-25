@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App, OPEN_NUDGE_EVENT } from "./App";
 import { LandingVersionPage } from "./LandingVersionPage";
 import { LayoutVariantsPage } from "./layouts/LayoutVariantsPage";
+import { allowPropEdits } from "./editable/jsx-runtime";
 import "./styles.css";
 
 const root = document.getElementById("root");
@@ -34,6 +35,7 @@ if (layoutsRoute || layoutQuery) {
 }
 
 if (landingDemoBuild && !import.meta.env.DEV) {
+  allowPropEdits();
   const inspectorRoot = document.createElement("div");
   inspectorRoot.id = "nudge-ui-root";
   document.body.appendChild(inspectorRoot);

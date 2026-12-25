@@ -181,7 +181,8 @@ export async function ensureSidecar(
       contractsTimer = null;
       const contracts = [...catalog.contracts(), ...[...postedContracts.values()].flat()];
       manifest.runtime.componentContracts = contracts;
-      if (sheetPaths) {
+      // Every component has a sheet, so a definition from an earlier run beats one with only some of them.
+      if (sheetPaths && catalog.isComplete()) {
         try {
           writeSheetDefinition({
             framework,
@@ -279,11 +280,7 @@ export async function ensureSidecar(
     }
 
     const watchers: Array<{ close: () => Promise<void> }> = [];
-    try {
-      catalog.warmUp();
-    } catch {
-    }
-    if (catalog.contracts().length > 0 || sheetPaths) flushContracts();
+    void catalog.readProject();
     if (options.tokens) {
       try {
         applySnapshot(await createProjectTokenSnapshot(tokenSnapshotOptions));
@@ -319,7 +316,7 @@ export async function ensureSidecar(
           if (!observeSource(change.absolutePath)) needsContractRescan = true;
         }
 
-        if (needsContractRescan) catalog.rescan();
+        if (needsContractRescan) void catalog.readProject();
 
         await settleTokens();
       };

@@ -1,6 +1,8 @@
-import { createReservedRoutes } from "../../project/routes.ts";
+import { createReloadStream, createReservedRoutes, type ReloadStream } from "../../project/routes.ts";
 import { createSourceRevision, watchSourceRevision } from "../../project/sourceRevision.ts";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { listFiles } from "../../project/listFiles.ts";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import {
   basename,
@@ -10,7 +12,6 @@ import {
   sep,
 } from "node:path";
 import type {
-  ModuleNode,
   Plugin,
   ResolvedConfig,
   ViteDevServer,
@@ -21,6 +22,7 @@ import {
   type InventoryDiagnostic,
 } from "../../css/token-inventory/index.ts";
 import {
+  REACT_ROUTER_HOT_RELOAD_ID,
   RESOLVED_COMPONENT_SHEET_ID,
   VIRTUAL_COMPONENT_SHEET_ID,
   collectSheetStyleImports,
@@ -33,6 +35,8 @@ import { findSheetWrapperFile, isSheetWrapperFile } from "../componentFramework/
 import {
   NUDGE_UI_CLIENT_PATH,
   NUDGE_UI_MANIFEST_PATH,
+  NUDGE_UI_RELOAD_PATH,
+  NUDGE_UI_ROUTE_PREFIX,
 } from "../../transport/index.ts";
 import { discoverCssImportGraph, stripCssQuery } from "./tokens/activeStylesheets.ts";
 import {
@@ -55,7 +59,7 @@ import {
   type TailwindV3Config,
   type ThemeContract,
 } from "../../css/dialects/index.ts";
-import type { ComponentContract } from "../../compiler/index.ts";
+import type { ComponentContract, PageScripts } from "../../compiler/index.ts";
 import {
   createNudgeUiClientManifest,
   type NudgeUiClientManifest,
@@ -63,6 +67,7 @@ import {
 } from "../../inspector/clientManifest.ts";
 import type { FrameworkHost, FrameworkSupport, ReactOptions } from "./framework.ts";
 import { automationManifestFields, isNudgeUiEnabled } from "../environment.ts";
+import { fingerprintSource } from "../../compiler/sourceFingerprint.ts";
 import { createSiteTracker } from "../../compiler/siteMoves.ts";
 import { DOCUMENT_HEAD_SCRIPT } from "../../inspector/canvas/documentHeadScript.ts";
 
@@ -106,6 +111,22 @@ const DEBUG_MOUNT_DIV = `<div id="nudge-ui-root" data-nudge-ui-debug="true"></di
 const INSPECTOR_SCRIPT = `<script type="module" src="${CLIENT_PATH}" data-nudge-ui-client data-nudge-ui-manifest="${MANIFEST_PATH}"></script>`;
 const LEGACY_INSPECTOR_SCRIPT = `<script type="module" src="/@id/__x00__virtual:nudge-ui-inspector"></script>`;
 
+/** What `transformIndexHtml` adds to a page, for an app that draws its own `<html>` in JSX, such as React Router's. */
+function createPageScripts(headScript: string | null): PageScripts {
+  const inline = (attributes: string, code: string): string =>
+    `<script ${attributes} dangerouslySetInnerHTML={{ __html: ${JSON.stringify(code)} }} />`;
+  return {
+    head: (attributes) => inline(`data-nudge-ui-clock="" ${attributes}`, DOCUMENT_HEAD_SCRIPT)
+      + (headScript ? inline(`data-nudge-ui-head="" ${attributes}`, headScript) : ""),
+    // `async`, because a page that streams slow data ends only when the last of it is in. And without a `src`,
+    // because React moves an async script that has one to the `<head>`, where it can run before there is a body.
+    body: (attributes) => inline(
+      `type="module" async data-nudge-ui-client="" data-nudge-ui-manifest="${MANIFEST_PATH}" ${attributes}`,
+      `import ${JSON.stringify(CLIENT_PATH)};`,
+    ),
+  };
+}
+
 export function extractViteModuleCss(code: string): string | null {
   const match = /(?:^|;)\s*(?:const|let|var)\s+__vite__css\s*=\s*("(?:[^"\\]|\\.)*")/m.exec(code);
   if (!match) return null;
@@ -116,40 +137,6 @@ export function extractViteModuleCss(code: string): string | null {
   } catch {
     return null;
   }
-}
-
-
-function scanCssFiles(
-  rootDir: string,
-  files: string[] = [],
-  dir = rootDir,
-  ignoredDirectory?: string,
-): string[] {
-  let entries: string[];
-  try {
-    entries = readdirSync(dir);
-  } catch {
-    return files;
-  }
-  for (const entry of entries) {
-    if (
-      entry === "node_modules"
-      || entry === ".git"
-      || entry === "build"
-      || entry.startsWith("dist")
-    ) continue;
-    const full = join(dir, entry);
-    try {
-      const st = statSync(full);
-      if (st.isDirectory()) {
-        if (ignoredDirectory && resolve(full) === ignoredDirectory) continue;
-        scanCssFiles(rootDir, files, full, ignoredDirectory);
-      }
-      else if (CSS_EXT.test(entry)) files.push(full);
-    } catch {
-    }
-  }
-  return files;
 }
 
 export interface TransformIndexHtmlOptions {
@@ -172,13 +159,17 @@ export function transformIndexHtmlHtml(
   if (html.includes("data-nudge-ui-client")) return null;
   const script = demo || demoBuild ? LEGACY_INSPECTOR_SCRIPT : INSPECTOR_SCRIPT;
   const inject = `\n${debug ? DEBUG_MOUNT_DIV : MOUNT_DIV}\n${script}\n`;
-  const withFramework = headScript ? prependToHead(html, `<script data-nudge-ui-head>${headScript}</script>`) : html;
+  const withFramework = headScript ? prependToHead(html, frameworkHeadTag(headScript)) : html;
   // First of all, so animation libraries read the clock the Inspection tool can slow.
   const withHead = prependToHead(withFramework, `<script data-nudge-ui-clock>${DOCUMENT_HEAD_SCRIPT}</script>`);
   if (withHead.includes("</body>")) {
     return withHead.replace("</body>", `${inject}</body>`);
   }
   return withHead + inject;
+}
+
+function frameworkHeadTag(headScript: string): string {
+  return `<script data-nudge-ui-head>${headScript}</script>`;
 }
 
 /** Classic inline scripts run in document order, ahead of every module script. */
@@ -189,15 +180,19 @@ function prependToHead(html: string, tag: string): string {
   return `${html.slice(0, at)}\n${tag}${html.slice(at)}`;
 }
 
-function invalidateHmrModules(
-  server: ViteDevServer,
-  modules: readonly ModuleNode[],
-  timestamp: number,
-): void {
-  const invalidated = new Set<ModuleNode>();
-  for (const module of modules) {
-    server.moduleGraph.invalidateModule(module, invalidated, timestamp, true);
-  }
+/** Page loads and saves arrive as bursts of compiled files; Nudge does its own work after a burst, never during one. */
+const QUIET_MS = 100;
+
+/** What an integration that serves its own manifest, such as Astro, needs from the shared plugin. */
+export interface NudgeUiViteApi {
+  readonly reload: ReloadStream;
+  manifest(describe?: (runtime: NudgeUiRuntimeConfig) => NudgeUiRuntimeConfig): Promise<NudgeUiClientManifest>;
+}
+
+interface Knowledge {
+  readonly tokenGeneration: string;
+  /** The catalog hands out the same list until something in it changes. */
+  readonly contracts: readonly ComponentContract[];
 }
 
 export function createVitePlugins(
@@ -212,7 +207,6 @@ export function createVitePlugins(
   let demoBuild = false;
   let watchBuild = false;
   let devServer: ViteDevServer | undefined;
-  let postTransformPromise: Promise<void> | null = null;
   const inventory = createTokenInventory();
   const activeHostCssFiles = new Set<string>();
   const stylesheetOrdering = new Map<string, { order?: number; discoveryOrder?: number }>();
@@ -225,7 +219,26 @@ export function createVitePlugins(
   let contractDiagnostics: TokenCatalogDiagnostic[] = [];
   let activeGraphDiagnostics: InventoryDiagnostic[] = [];
   const sourceScanDiagnostics = new Map<string, InventoryDiagnostic>();
-  let lastPublishedGeneration: string | null = null;
+  /** Files saved since Nudge last looked, with the reader Vite gave for them. */
+  const changedStylesheets = new Map<string, () => string | Promise<string>>();
+  const changedComponents = new Set<string>();
+  let tokenInputs = Promise.resolve();
+  let tokenInputsStale = true;
+  /** What open editors were last told about; null until something asks. */
+  let announced: Knowledge | null = null;
+  let loadedTokenGeneration: string | null = null;
+  let loadedContracts: readonly ComponentContract[] | null = null;
+  const loadedSheets = new Map<string, string>();
+  /** Stylesheets as Vite compiled them, parsed once somebody looks. */
+  const compiledStylesheets = new Map<string, { id: string; code: string; stage: ArtifactStage }>();
+  const compiledFingerprints = new Map<string, string>();
+  let stylesheetsChanged = true;
+  let stylesheetsFound: Promise<void> | null = null;
+  let refreshTimer: NodeJS.Timeout | null = null;
+  let refreshing = Promise.resolve();
+  // Starts at the clock so an editor that outlives a server restart never sees the count go back.
+  let revision = Date.now();
+  const reload = createReloadStream(() => revision);
 
   function sourceScope(): ViteSourceScopeOptions {
     return {
@@ -256,6 +269,7 @@ export function createVitePlugins(
     isHostSource,
     catalogPath,
   }) ?? null;
+  const pageScripts = createPageScripts(framework?.documentHeadScript ?? null);
 
   function createStylesheetArtifact(
     input: Parameters<typeof createViteStylesheetArtifact>[0],
@@ -273,6 +287,23 @@ export function createVitePlugins(
     )) return true;
     const relativeFile = relative(root, absoluteFile);
     return relativeFile === "build" || relativeFile.startsWith(`build${sep}`);
+  }
+
+  /** Called while a page waits for this stylesheet, so it only takes note. */
+  function noteCompiledStylesheet(id: string, code: string, stage: ArtifactStage): void {
+    const key = `${stage}:${stripCssQuery(id)}`;
+    compiledStylesheets.set(key, { id, code, stage });
+    const fingerprint = fingerprintSource(code);
+    if (compiledFingerprints.get(key) === fingerprint) return;
+    compiledFingerprints.set(key, fingerprint);
+    stylesheetsChanged = true;
+    noteChange();
+  }
+
+  function readCompiledStylesheets(): void {
+    const compiled = [...compiledStylesheets.values()];
+    compiledStylesheets.clear();
+    for (const { id, code, stage } of compiled) feedCssArtifact(id, code, stage);
   }
 
   function feedCssArtifact(
@@ -327,6 +358,7 @@ export function createVitePlugins(
     if (!CSS_EXT.test(id)) return;
     const fileId = id.split(/[?#]/, 1)[0] ?? id;
     if (isGeneratedBuildOutput(fileId)) return;
+    readCompiledStylesheets();
     inventory.apply(createStylesheetArtifact({
       id: fileId,
       projectRoot: root,
@@ -398,6 +430,7 @@ export function createVitePlugins(
 
 
   function syncInventoryContributions(): DialectInterpretation {
+    readCompiledStylesheets();
     const detected = new Set([...authoredStylesheetDialects.values()].flat());
     const interpretation = interpretDialects({
       ...(options.tailwindV3 === undefined ? {} : { tailwindV3: options.tailwindV3 }),
@@ -432,66 +465,41 @@ export function createVitePlugins(
     return interpretation;
   }
 
-  function invalidateTokensIfChanged(server: ViteDevServer) {
-    const generation = currentTokenGeneration();
-    if (generation === lastPublishedGeneration) return { changed: false, generation };
-    lastPublishedGeneration = generation;
-    const virtual = server.moduleGraph.getModuleById(RESOLVED_TOKENS_ID);
-    if (virtual) server.moduleGraph.invalidateModule(virtual);
-    return virtual ? { changed: true, generation, virtual } : { changed: true, generation };
-  }
-
   function currentTokenGeneration(): string {
     syncInventoryContributions();
     return inventory.snapshot().generation;
   }
 
-  async function handleStylesheetWatchEvent(
-    server: ViteDevServer,
-    file: string,
-    event: "add" | "unlink",
-  ): Promise<void> {
-    if (!enabled || command !== "serve" || !CSS_EXT.test(file)) return;
-    const previousGeneration = currentTokenGeneration();
-    postTransformPromise = null;
+  function currentKnowledge(): Knowledge {
+    return { tokenGeneration: currentTokenGeneration(), contracts: componentContractCatalog() };
+  }
 
-    if (event === "unlink") {
-      server.moduleGraph.onFileDelete(file);
-      activeHostCssFiles.delete(stripCssQuery(file));
-      feedCssRemoval(file);
-    } else {
-      if (isHostSource(file)) {
-        try {
-          feedCssArtifact(file, readFileSync(file, "utf8"), "authored");
-        } catch {
-          const source = catalogPath(file);
-          sourceScanDiagnostics.set(source, {
-            code: "stylesheet-unreadable",
-            artifact: source,
-            message: `Could not read stylesheet ${source}.`,
-          });
-        }
-      }
-    }
-
-    await refreshActiveStylesheetTokens();
-    if (event === "add" && activeHostCssFiles.has(stripCssQuery(file))) {
+  async function readChangedStylesheets(): Promise<void> {
+    const changed = [...changedStylesheets];
+    changedStylesheets.clear();
+    for (const [file, read] of changed) {
       try {
-        await server.transformRequest(file);
+        feedCssArtifact(file, await read(), "authored");
       } catch {
-        if (existsSync(file)) feedCssTransformFailure(file);
+        if (!existsSync(file)) {
+          activeHostCssFiles.delete(file);
+          feedCssRemoval(file);
+          continue;
+        }
+        const source = catalogPath(file);
+        sourceScanDiagnostics.set(source, {
+          code: "stylesheet-unreadable",
+          artifact: source,
+          message: `Could not read stylesheet ${source}. Keeping its last valid token inventory entry.`,
+        });
       }
-    }
-
-    const { generation } = invalidateTokensIfChanged(server);
-    if (generation !== previousGeneration) {
-      server.ws.send({ type: "full-reload", path: "*" });
     }
   }
 
   async function refreshActiveStylesheetTokens(): Promise<void> {
     if (!devServer || !root) return;
     const graphModules = devServer.moduleGraph?.idToModuleMap;
+    const before = [...activeHostCssFiles].join("\n");
     if (graphModules) {
       activeHostCssFiles.clear();
       for (const module of graphModules.values()) {
@@ -500,6 +508,8 @@ export function createVitePlugins(
           && module.importers.size > 0) activeHostCssFiles.add(id);
       }
     }
+    if (!stylesheetsChanged && [...activeHostCssFiles].join("\n") === before) return;
+    stylesheetsChanged = false;
     const graph = await discoverCssImportGraph([...activeHostCssFiles], {
       read: (id) => readFileSync(id, "utf8"),
       resolve: async (specifier, importer) => {
@@ -540,36 +550,122 @@ export function createVitePlugins(
     activePackageCssFiles = nextPackageFiles;
   }
 
-  function ensurePostTransformCss(): Promise<void> {
-    if (!devServer || !root || command !== "serve") return Promise.resolve();
-    if (postTransformPromise) return postTransformPromise;
+  /** A page can use a stylesheet Vite never compiles, such as one in the public folder, and its tokens count too. */
+  async function findStylesheets(): Promise<void> {
+    if (!root) return;
+    const files = await listFiles(root, {
+      accepts: (name) => CSS_EXT.test(name),
+      skipsDirectory: (name, path) => name === "node_modules" || name === ".git" || name === "build"
+        || name.startsWith("dist") || path === buildOutputDirectory,
+    });
+    for (const file of files) {
+      if (discoveredHostCssFiles.has(file)) continue;
+      if (isHostSource(file)) discoveredHostCssFiles.add(file);
+      changedStylesheets.set(file, () => readFile(file, "utf8"));
+    }
+  }
 
-    postTransformPromise = (async () => {
+  async function transformStylesheets(files: Iterable<string>): Promise<void> {
+    await Promise.all([...files].map(async (file) => {
+      try {
+        await devServer?.transformRequest(file);
+      } catch {
+        if (existsSync(file)) feedCssTransformFailure(file);
+      }
+    }));
+  }
+
+  async function readTokenInputs(): Promise<void> {
+    // A save can add or drop a stylesheet import, which Vite only learns by compiling the file.
+    const components = [...changedComponents];
+    changedComponents.clear();
+    await Promise.all(components.map((file) => devServer?.transformRequest(file).catch(() => null)));
+    await (stylesheetsFound ??= findStylesheets());
+    readCompiledStylesheets();
+    await readChangedStylesheets();
+    if (command === "serve") {
       await refreshActiveStylesheetTokens();
-      const cssPaths = activeHostCssFiles.size > 0
-        ? activeHostCssFiles
-        : discoveredHostCssFiles;
-      await Promise.all([...cssPaths].map(async (cssPath) => {
-        try {
-          await devServer!.transformRequest(cssPath);
-        } catch {
-          if (existsSync(cssPath)) feedCssTransformFailure(cssPath);
-        }
-      }));
-    })();
-    return postTransformPromise;
+      await transformStylesheets(activeHostCssFiles);
+    }
+    await ensurePublishedThemeContract();
   }
 
-  async function ensureTokenInputs(): Promise<void> {
-    await Promise.all([ensurePostTransformCss(), ensurePublishedThemeContract()]);
+  function ensureTokenInputs(): Promise<void> {
+    if (tokenInputsStale) {
+      tokenInputsStale = false;
+      tokenInputs = tokenInputs.then(readTokenInputs, readTokenInputs);
+    }
+    return tokenInputs;
   }
 
-  async function buildClientManifest(): Promise<NudgeUiClientManifest> {
+  async function buildClientManifest(
+    describe: (runtime: NudgeUiRuntimeConfig) => NudgeUiRuntimeConfig = (runtime) => runtime,
+  ): Promise<NudgeUiClientManifest> {
     await ensureTokenInputs();
+    announced ??= currentKnowledge();
     return createNudgeUiClientManifest({
-      runtime: buildRuntimeSnapshot(),
+      runtime: describe(buildRuntimeSnapshot()),
+      revision,
+      reload: { endpoint: NUDGE_UI_RELOAD_PATH, strategy: "refresh-manifest" },
       ...automationManifestFields(),
     });
+  }
+
+  function scheduleRefresh(): void {
+    if (!devServer) return;
+    const server = devServer;
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      refreshing = refreshing.then(() => refresh(server)).catch((error) => {
+        server.config.logger.warn(`[nudge-ui] Could not refresh the editor: ${String(error)}`);
+      });
+    }, QUIET_MS);
+    refreshTimer.unref();
+  }
+
+  /** Brings open editors, and any page that imports the virtual modules, up to date without reloading them. */
+  async function refresh(server: ViteDevServer): Promise<void> {
+    if (!announced) return;
+    await ensureTokenInputs();
+    const next = currentKnowledge();
+    if (loadedTokenGeneration !== null && loadedTokenGeneration !== next.tokenGeneration) {
+      loadedTokenGeneration = next.tokenGeneration;
+      await hotUpdate(server, RESOLVED_TOKENS_ID);
+    }
+    if (framework && loadedContracts !== null && loadedContracts !== next.contracts) {
+      loadedContracts = next.contracts;
+      await hotUpdate(server, resolvedFrameworkModule()!);
+    }
+    for (const [id, loaded] of loadedSheets) {
+      const inputs = sheetInputs(id);
+      if (inputs === loaded) continue;
+      loadedSheets.set(id, inputs);
+      await hotUpdate(server, id);
+    }
+    if (next.tokenGeneration === announced.tokenGeneration && next.contracts === announced.contracts) return;
+    announced = next;
+    revision += 1;
+    reload.publish();
+  }
+
+  /** Vite reloads the whole page for a module nothing imports or accepts, so such a module is only marked stale. */
+  async function hotUpdate(server: ViteDevServer, id: string): Promise<void> {
+    const module = server.moduleGraph.getModuleById(id);
+    if (!module) return;
+    server.moduleGraph.invalidateModule(module);
+    if (module.importers.size > 0 || module.isSelfAccepting) await server.reloadModule(module);
+  }
+
+  function noteStylesheet(file: string, read: () => string | Promise<string>): void {
+    changedStylesheets.set(stripCssQuery(file), read);
+    stylesheetsChanged = true;
+    noteChange();
+  }
+
+  function noteChange(): void {
+    tokenInputsStale = true;
+    scheduleRefresh();
   }
 
   function buildRuntimeSnapshot(): NudgeUiRuntimeConfig {
@@ -602,12 +698,13 @@ export function createVitePlugins(
       tokenGeneration: snapshot.generation,
       componentContracts: componentContractCatalog(),
       ...(componentSheetEnabled() ? { componentSheet: true } : {}),
+      ...(framework ? { componentCatalog: framework.isProjectRead() ? "complete" as const : "partial" as const } : {}),
     };
   }
 
   function componentSheetEnabled(): boolean {
     return framework !== null
-      && framework.adapter.runtimeModules.sheet !== null
+      && framework.adapter.sheetModule !== null
       && command === "serve"
       && options.componentSheet !== false;
   }
@@ -617,11 +714,13 @@ export function createVitePlugins(
     const override = options.componentSheet;
     if (override && override.styles && override.styles.length > 0) return override.styles;
     const htmlFile = join(root, "index.html");
+    const pageModules = framework?.pageModules() ?? [];
     let source: string;
     try {
       source = readFileSync(htmlFile, "utf8");
     } catch {
-      return [];
+      // The app draws its pages itself, so the code that does is where they start.
+      source = pageModules.map((file) => `<script type="module" src="/@fs/${file.replace(/^\//, "")}"></script>`).join("\n");
     }
     const server = devServer;
     const files = await collectSheetStyleImports({ file: htmlFile, source }, {
@@ -637,6 +736,7 @@ export function createVitePlugins(
         return (await server.pluginContainer.resolveId(specifier, importer))?.id ?? null;
       },
       isProjectSource: (file) => isHostSource(file),
+      drawsPage: (file) => pageModules.includes(file),
     });
     return files.map((file) => `/@fs/${file.replace(/^\//, "")}`);
   }
@@ -647,13 +747,23 @@ export function createVitePlugins(
     return findSheetWrapperFile(framework.adapter, root, configured, (file) => existsSync(file) && statSync(file).isFile());
   }
 
-  async function serializeComponentSheet(componentId: string | null): Promise<string> {
+  function sheetContracts(id: string): readonly ComponentContract[] {
+    const componentId = componentSheetModuleTarget(id) ?? null;
     const catalog = componentContractCatalog();
-    const contracts = componentId === null ? catalog : catalog.filter((contract) => contract.componentId === componentId);
+    return componentId === null ? catalog : catalog.filter((contract) => contract.componentId === componentId);
+  }
+
+  function sheetInputs(id: string): string {
+    return JSON.stringify([sheetWrapperFile(), sheetContracts(id)]);
+  }
+
+  async function serializeComponentSheet(id: string): Promise<string> {
+    await ensureProjectRead();
+    loadedSheets.set(id, sheetInputs(id));
     const wrapper = sheetWrapperFile();
     return serializeComponentSheetEntry({
       ...(framework ? { framework: framework.adapter } : {}),
-      contracts,
+      contracts: sheetContracts(id),
       wrapper,
       ...(root && wrapper ? { wrapperPath: relative(root, wrapper) } : {}),
       styles: await discoverSheetStyles(),
@@ -665,30 +775,12 @@ export function createVitePlugins(
     });
   }
 
-  function sheetModules(server: ViteDevServer): ModuleNode[] {
-    return [...server.moduleGraph.idToModuleMap.entries()]
-      .filter(([id]) => componentSheetModuleTarget(id) !== undefined)
-      .map(([, module]) => module);
+  /** For what lists or renders components the app may not have loaded. */
+  async function ensureProjectRead(): Promise<void> {
+    if (framework && !framework.isProjectRead()) await framework.readProject();
   }
 
-  async function refreshAfterAsyncContracts(server: ViteDevServer): Promise<void> {
-    try {
-      const components = framework
-        ? server.moduleGraph.getModuleById(resolvedFrameworkModule()!)
-        : undefined;
-      const modules = [components, ...sheetModules(server)].filter((module): module is ModuleNode => module !== undefined);
-      for (const module of modules) server.moduleGraph.invalidateModule(module);
-      if (!components || typeof server.reloadModule !== "function") {
-        server.ws.send({ type: "full-reload", path: "*" });
-        return;
-      }
-      await Promise.all(modules.map((module) => server.reloadModule(module)));
-    } catch (error) {
-      server.config.logger.warn(`[nudge-ui] Could not refresh type-aware component contracts: ${String(error)}`);
-    }
-  }
-
-  function componentContractCatalog(): ComponentContract[] {
+  function componentContractCatalog(): readonly ComponentContract[] {
     return framework?.contracts() ?? [];
   }
 
@@ -703,6 +795,7 @@ export function createVitePlugins(
   const plugin: Plugin = {
     name: "nudge-ui",
     enforce: "pre",
+    api: { reload, manifest: buildClientManifest } satisfies NudgeUiViteApi,
     config(userConfig, env) {
       if (!enabled || env.command !== "serve") return;
       const frameworkConfig = framework?.viteConfig({
@@ -737,25 +830,34 @@ export function createVitePlugins(
     configureServer(server) {
       if (!enabled || command !== "serve") return;
       devServer = server;
-      const runtimeWarning = framework?.unresolvedRuntimeWarning();
-      if (runtimeWarning) server.config.logger.warn(runtimeWarning);
-      framework?.onContractsChanged(() => void refreshAfterAsyncContracts(server));
+      framework?.onContractsChanged(scheduleRefresh);
       const refreshSheets = (file: string): void => {
-        if (root && framework && isSheetWrapperFile(framework.adapter, file, root)) void refreshAfterAsyncContracts(server);
+        if (root && framework && isSheetWrapperFile(framework.adapter, file, root)) scheduleRefresh();
       };
       server.watcher?.on("add", refreshSheets);
       server.watcher?.on("unlink", refreshSheets);
-      server.httpServer?.once("close", () => framework?.dispose());
+      server.httpServer?.once("close", () => {
+        if (refreshTimer) clearTimeout(refreshTimer);
+        reload.close();
+        framework?.dispose();
+      });
       const sourceRevision = createSourceRevision(() => root);
       watchSourceRevision(server.watcher, sourceRevision);
       const reservedRoutes = createReservedRoutes({
         root: () => root ?? process.cwd(),
-        manifest: buildClientManifest,
+        manifest: () => buildClientManifest(),
+        reload,
         transformHtml: (url, html) => server.transformIndexHtml(url, html),
         library: componentSheetEnabled,
+        readComponents: () => void framework?.readProject(),
         sourceRevision: () => sourceRevision.value(),
       });
+      // Vite puts its base path in front of every address in the pages it handles, Nudge's own included.
+      const basedPrefix = `${server.config?.base ?? "/"}${NUDGE_UI_ROUTE_PREFIX.slice(1)}`;
       server.middlewares?.use(async (request, response, next) => {
+        if (request.url?.startsWith(basedPrefix)) {
+          request.url = `${NUDGE_UI_ROUTE_PREFIX}${request.url.slice(basedPrefix.length)}`;
+        }
         try {
           if (await reservedRoutes(request, response)) return;
         } catch (error) {
@@ -771,35 +873,23 @@ export function createVitePlugins(
           response.statusCode = 200;
           response.setHeader("Content-Type", "text/html; charset=utf-8");
           response.setHeader("Cache-Control", "no-store");
+          const hotReload = await server.pluginContainer.resolveId(REACT_ROUTER_HOT_RELOAD_ID);
           response.end(request.method === "HEAD" ? undefined : await server.transformIndexHtml(
             request.url ?? pathname,
-            createComponentSheetDocument(new URL(request.url ?? pathname, "http://nudge.local").searchParams.get("component")),
+            createComponentSheetDocument(
+              new URL(request.url ?? pathname, "http://nudge.local").searchParams.get("component"),
+              hotReload ? [`/@id/__x00__${REACT_ROUTER_HOT_RELOAD_ID}`] : [],
+            ),
           ));
           return;
         }
         next();
       });
-      server.watcher?.on("add", (file) => handleStylesheetWatchEvent(server, file, "add"));
-      server.watcher?.on("unlink", (file) => handleStylesheetWatchEvent(server, file, "unlink"));
-    },
-    buildStart() {
-      // The browser may load virtual:design-tokens before styles.css transforms, so collect CSS up front.
-      if (!enabled || (command !== "serve" && !demoBuild) || !root) return;
-      for (const cssPath of scanCssFiles(root, [], root, buildOutputDirectory)) {
-        try {
-          const code = readFileSync(cssPath, "utf8");
-          if (isHostSource(cssPath)) discoveredHostCssFiles.add(cssPath);
-          feedCssArtifact(cssPath, code, "authored");
-        } catch {
-          const rel = catalogPath(cssPath);
-          sourceScanDiagnostics.set(rel, {
-            code: "stylesheet-unreadable",
-            artifact: rel,
-            message: `Could not read stylesheet ${rel}.`,
-          });
-        }
-      }
-      framework?.warmUp();
+      const stylesheetChanged = (file: string): void => {
+        if (CSS_EXT.test(file) && isHostSource(file)) noteStylesheet(file, () => readFileSync(file, "utf8"));
+      };
+      server.watcher?.on("add", stylesheetChanged);
+      server.watcher?.on("unlink", stylesheetChanged);
     },
     closeBundle() {
       if (command === "build" && !watchBuild) framework?.dispose();
@@ -822,8 +912,11 @@ export function createVitePlugins(
           return `export const tokenCatalog = [];\nexport const tokens = [];\nexport const tokenDiagnostics = [];\nexport const tokenGeneration = "";\nexport const nudgeUiProjectId = "";\nexport default tokens;\n`;
         }
         await ensureTokenInputs();
+        // A page that imports the tokens can ask before it has loaded a stylesheet.
+        if (command === "serve" && activeHostCssFiles.size === 0) await transformStylesheets(discoveredHostCssFiles);
         const runtime = buildRuntimeSnapshot();
-        lastPublishedGeneration = runtime.tokenGeneration;
+        announced ??= currentKnowledge();
+        loadedTokenGeneration = runtime.tokenGeneration;
         return `export const tokenCatalog = ${JSON.stringify(runtime.tokenCatalog)};\nexport const tokens = ${JSON.stringify(runtime.tokens)};\nexport const tokenDiagnostics = ${JSON.stringify(runtime.tokenDiagnostics)};\nexport const tokenGeneration = ${JSON.stringify(runtime.tokenGeneration)};\nexport const nudgeUiProjectId = ${JSON.stringify(runtime.projectId)};\nexport default tokens;\n`;
       }
       if (id === RESOLVED_SITE_MOVES_ID) {
@@ -874,11 +967,14 @@ export function createVitePlugins(
         return null;
       }
       if (id.startsWith(RESOLVED_COMPONENT_SHEET_ID) && componentSheetEnabled()) {
-        return serializeComponentSheet(componentSheetModuleTarget(id) ?? null);
+        return serializeComponentSheet(id);
       }
       if (framework && id === resolvedFrameworkModule()) {
-        const productionBuild = command === "build" && !demoBuild;
-        return framework.serializeVirtualModule(productionBuild ? [] : framework.contracts());
+        if (command === "build" && !demoBuild) return framework.serializeVirtualModule([]);
+        await ensureProjectRead();
+        announced ??= currentKnowledge();
+        loadedContracts = framework.contracts();
+        return framework.serializeVirtualModule(loadedContracts);
       }
       return null;
     },
@@ -894,7 +990,7 @@ export function createVitePlugins(
             activeHostCssFiles.add(fileId);
             discoveredHostCssFiles.add(fileId);
           }
-          feedCssArtifact(id, code, "authored");
+          noteCompiledStylesheet(id, code, "authored");
           return null;
         }
         if (!framework) return null;
@@ -904,14 +1000,15 @@ export function createVitePlugins(
             const resolved = await this.resolve(specifier, importer, { skipSelf: true });
             return resolved ? stripCssQuery(resolved.id) : null;
           },
-          warn: (message) => this.warn(message),
+          ...(command === "serve" && options.demo !== true ? { page: pageScripts } : {}),
         }, code, id);
       },
     },
     transformIndexHtml(html) {
-      // The static demo build imports the virtual module from the app entry; Vite cannot preserve the dev HTML URL.
-      if (!enabled || demoBuild) return;
+      if (!enabled) return;
       const headScript = framework?.documentHeadScript;
+      // The static demo build imports the virtual module from the app entry; Vite cannot preserve the dev HTML URL.
+      if (demoBuild) return headScript ? prependToHead(html, frameworkHeadTag(headScript)) : undefined;
       const out = transformIndexHtmlHtml(html, command, {
         debug: options.debug === true,
         demoBuild,
@@ -927,104 +1024,23 @@ export function createVitePlugins(
     async handleHotUpdate(ctx) {
       if (!enabled || command !== "serve") return;
       if (publishedThemeContractModuleId && stripCssQuery(ctx.file) === publishedThemeContractModuleId) {
-        const previousGeneration = currentTokenGeneration();
-        invalidateHmrModules(ctx.server, ctx.modules, ctx.timestamp);
+        for (const module of ctx.modules) ctx.server.moduleGraph.invalidateModule(module);
         publishedThemeContractLoaded = false;
-        await ensurePublishedThemeContract();
-        const { changed, generation, virtual } = invalidateTokensIfChanged(ctx.server);
-        if (changed && virtual) return [...ctx.modules, virtual];
-        if (generation !== previousGeneration) {
-          ctx.server.ws.send({ type: "full-reload", path: "*" });
-        }
-        return;
-      }
-      if (framework?.owns(ctx.file)) {
-        const previousGeneration = currentTokenGeneration();
-        const previousContracts = JSON.stringify(componentContractCatalog());
+        noteChange();
+      } else if (framework?.owns(ctx.file)) {
         try {
           const code = await ctx.read();
+          // Sent ahead of Vite's own update, so edits have moved by the time the new code renders.
           reportSiteMoves(ctx.server, ctx.file, code);
           framework.observe(ctx.file, code);
         } catch {
           framework.forget(ctx.file);
         }
-        invalidateHmrModules(ctx.server, ctx.modules, ctx.timestamp);
-        try {
-          await ctx.server.transformRequest(ctx.file);
-        } catch {
-        }
-        postTransformPromise = null;
-        await ensurePostTransformCss();
-
-        const virtualComponents = ctx.server.moduleGraph.getModuleById(resolvedFrameworkModule()!);
-        const { changed, generation, virtual: virtualTokens } = invalidateTokensIfChanged(ctx.server);
-        const contractsChanged = JSON.stringify(componentContractCatalog()) !== previousContracts;
-        const modules = [...ctx.modules];
-        if (contractsChanged && virtualComponents) {
-          ctx.server.moduleGraph.invalidateModule(virtualComponents);
-          modules.push(virtualComponents);
-        }
-        if (contractsChanged) {
-          for (const virtualSheet of sheetModules(ctx.server)) {
-            ctx.server.moduleGraph.invalidateModule(virtualSheet);
-            modules.push(virtualSheet);
-          }
-        }
-        if (changed && virtualTokens) {
-          modules.push(virtualTokens);
-        }
-        const tokensChanged = generation !== previousGeneration;
-        if ((contractsChanged && !virtualComponents) || (tokensChanged && !virtualTokens)) {
-          ctx.server.ws.send({ type: "full-reload", path: "*" });
-        }
-        return modules.length > 0 ? [...new Set(modules)] : undefined;
+        if (ctx.modules.length > 0) changedComponents.add(ctx.file);
+        noteChange();
+      } else if (CSS_EXT.test(ctx.file)) {
+        noteStylesheet(ctx.file, () => ctx.read());
       }
-      if (!CSS_EXT.test(ctx.file)) return;
-      const previousGeneration = currentTokenGeneration();
-
-      let hasAuthoredObservation = false;
-      try {
-        const code = await ctx.read();
-        hasAuthoredObservation = true;
-        feedCssArtifact(ctx.file, code, "authored");
-      } catch {
-        const fileId = stripCssQuery(ctx.file);
-        if (!existsSync(fileId)) {
-          feedCssRemoval(ctx.file);
-        } else {
-          const rel = catalogPath(fileId);
-          sourceScanDiagnostics.set(rel, {
-            code: "stylesheet-unreadable",
-            artifact: rel,
-            message: `Could not read stylesheet ${rel}. Keeping its last valid token inventory entry.`,
-          });
-        }
-      }
-
-      await refreshActiveStylesheetTokens();
-
-      postTransformPromise = null;
-      try {
-        await ctx.server.transformRequest(ctx.file);
-      } catch {
-        if (hasAuthoredObservation) feedCssTransformFailure(ctx.file);
-      }
-
-      const { changed, generation, virtual } = invalidateTokensIfChanged(ctx.server);
-      if (generation !== previousGeneration && !virtual) {
-        ctx.server.ws.send({ type: "full-reload", path: "*" });
-      }
-      const modules: NonNullable<ReturnType<typeof ctx.server.moduleGraph.getModuleById>>[] = [];
-      if (changed && virtual) modules.push(virtual);
-      for (const m of ctx.modules) {
-        if (m) modules.push(m);
-      }
-      const seen = new Set<string>();
-      return modules.filter((m) => {
-        if (seen.has(m.id ?? "")) return false;
-        seen.add(m.id ?? m.url);
-        return true;
-      });
     },
   };
 
@@ -1034,7 +1050,7 @@ export function createVitePlugins(
     apply: "serve",
     transform(code, id) {
       if (!enabled || command !== "serve" || !CSS_EXT.test(id)) return null;
-      feedCssArtifact(id, code, "transformed");
+      noteCompiledStylesheet(id, code, "transformed");
       const virtual = devServer?.moduleGraph.getModuleById(RESOLVED_TOKENS_ID);
       if (virtual) devServer?.moduleGraph.invalidateModule(virtual);
       return null;

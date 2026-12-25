@@ -1,13 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   directivePrologueEnd,
-  hasUseClientDirective,
   instrumentRootLayout,
   transformNextModuleSource,
 } from "./loader.ts";
 
 const ROOT = "/project";
-const NEXT_COMPONENT_RUNTIME_MODULE = "nudge-ui/internal/component-runtime";
 
 function transform(source: string, moduleId: string) {
   return transformNextModuleSource(source, moduleId, { root: ROOT });
@@ -72,7 +70,6 @@ describe("transformNextModuleSource — identity injection", () => {
     expect(result!.code).toContain('data-cid="Card"');
     expect(result!.code).toContain('data-src="src/app/Card.tsx:2:11"');
     expect(result!.map).not.toBeNull();
-    expect(result!.clientComponent).toBe(false);
     expect(result!.layoutInstrumented).toBe(false);
   });
 
@@ -97,110 +94,39 @@ describe("transformNextModuleSource — identity injection", () => {
   });
 });
 
-describe("transformNextModuleSource — client-component policy", () => {
-  const CLIENT_BUTTON =
+describe("transformNextModuleSource — components", () => {
+  const BUTTON =
     '"use client";\nfunction Chip({ label }: { label: string }) { return <b>{label}</b>; }\n'
     + 'export function Button() { return <button><Chip label="hi" /></button>; }\n';
 
-  it("prepends the runtime import and wraps component callsites for directive modules", () => {
-    const result = transform(CLIENT_BUTTON, `${ROOT}/src/Button.tsx`);
+  it("tells the page about the components of a module, whether or not it says it is for the client", () => {
+    for (const source of [BUTTON, BUTTON.replace('"use client";\n', "")]) {
+      const { code } = transform(source, `${ROOT}/src/Button.tsx`)!;
 
-    expect(result!.clientComponent).toBe(true);
-    expect(result!.code).toContain(NEXT_COMPONENT_RUNTIME_MODULE);
-    expect(result!.code).toContain("__nudgeUiInstrumentComponent(");
-    expect(result!.code).toContain('data-cid="Button"');
+      expect(code).toContain('.push(["src/Button.tsx",{"Chip":"src/Button#Chip"},[[');
+      expect(code).toContain('data-cid="Button"');
+      expect(code).not.toContain("import ");
+    }
   });
 
-  it("keeps semantic instrumentation outside an Adapter-owned source scope disabled", () => {
+  it("keeps a directive first and every line where it was", () => {
+    const { code } = transform(BUTTON, `${ROOT}/src/Button.tsx`)!;
+
+    expect(code.split("\n").slice(0, 2)).toEqual([
+      '"use client";',
+      expect.stringMatching(/^function Chip\(.*<b data-cid="Chip" data-src="src\/Button\.tsx:2:\d+"/),
+    ]);
+  });
+
+  it("only marks the elements outside an Adapter-owned source scope", () => {
     const result = transformNextModuleSource(
-      CLIENT_BUTTON,
+      BUTTON,
       "/workspace/packages/unowned/Button.tsx",
       { root: ROOT, instrumentComponents: false },
     );
 
-    expect(result!.clientComponent).toBe(true);
-    expect(result!.code).not.toContain(NEXT_COMPONENT_RUNTIME_MODULE);
-    expect(result!.code).not.toContain("__nudgeUiInstrumentComponent(");
-  });
-
-  it("keeps the use client directive in prologue position when injecting the runtime import", () => {
-    const result = transform(CLIENT_BUTTON, `${ROOT}/src/Button.tsx`);
-
-    expect(result!.code.trimStart().startsWith('"use client";')).toBe(true);
-    expect(
-      result!.code.indexOf('"use client"'),
-    ).toBeLessThan(
-      result!.code.indexOf(NEXT_COMPONENT_RUNTIME_MODULE),
-    );
-  });
-
-  it("moves callsite registration past the use client directive with the runtime import", () => {
-    const source = '"use client";\nimport { Box } from "@ui/components";\n'
-      + "export function Panel() { return <Box />; }\n";
-    const result = transform(source, `${ROOT}/src/Panel.tsx`);
-
-    expect(result!.code.trimStart().startsWith('"use client";')).toBe(true);
-    expect(result!.code).toContain("__nudgeUiRegisterCallsites([");
-    expect(result!.code.indexOf('"use client"'))
-      .toBeLessThan(result!.code.indexOf("__nudgeUiRegisterCallsites"));
-  });
-
-  it("upgrades Pages Router modules without a directive", () => {
-    const pagesFixture =
-      'function Chip({ label }: { label: string }) { return <b>{label}</b>; }\n'
-      + 'export default function Page() { return <p><Chip label="x" /></p>; }\n';
-    const result = transform(pagesFixture, `${ROOT}/pages/index.tsx`);
-
-    expect(result!.clientComponent).toBe(true);
-    expect(result!.code).toContain(NEXT_COMPONENT_RUNTIME_MODULE);
-  });
-
-  it("does not treat app/pages/** as Pages Router (stays server-side)", () => {
-    const result = transform(
-      "export default function Card() { return <p>card</p>; }\n",
-      `${ROOT}/app/pages/Card.tsx`,
-    );
-
-    expect(result).not.toBeNull();
-    expect(result!.clientComponent).toBe(false);
-    expect(result!.code).not.toContain(NEXT_COMPONENT_RUNTIME_MODULE);
-  });
-
-  it("matches src/pages for Pages Router applications", () => {
-    const result = transform(
-      "export default function Page() { return <p>Hi</p>; }\n",
-      `${ROOT}/src/pages/index.tsx`,
-    );
-
-    expect(result!.clientComponent).toBe(true);
-  });
-
-  it("honours a custom pages directory name", () => {
-    const result = transformNextModuleSource(
-      "export default function Page() { return <p>Hi</p>; }\n",
-      `${ROOT}/routes/index.tsx`,
-      { root: ROOT, pagesDir: "routes" },
-    );
-
-    expect(result!.clientComponent).toBe(true);
-  });
-
-  it("fails closed for app-dir modules without the directive", () => {
-    const result = transform(
-      "export function Server() { return <article/>; }\n",
-      `${ROOT}/src/app/Server.tsx`,
-    );
-
-    expect(result!.clientComponent).toBe(false);
-    expect(result!.code).not.toContain(NEXT_COMPONENT_RUNTIME_MODULE);
-    expect(result!.code).toContain('data-cid="Server"');
-  });
-
-  it("ignores use-client-looking strings that are not directive prologues", () => {
-    expect(hasUseClientDirective('const tag = "use client";\n')).toBe(false);
-    expect(hasUseClientDirective("// use client\nexport {};\n")).toBe(false);
-    expect(hasUseClientDirective('"use strict";\n"use client";\nexport {};\n')).toBe(true);
-    expect(hasUseClientDirective("#!/usr/bin/env node\n'use client';\n")).toBe(true);
+    expect(result!.code).toContain('data-cid="Button"');
+    expect(result!.code).not.toContain("__nudgeUiCallsites");
   });
 });
 
@@ -294,7 +220,6 @@ describe("instrumentRootLayout", () => {
     const second = transform(source, LAYOUT_ID)!;
 
     expect(second.code).toBe(first.code);
-    expect(second.clientComponent).toBe(first.clientComponent);
   });
 });
 

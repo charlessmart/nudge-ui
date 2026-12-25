@@ -467,6 +467,7 @@ function rendersOnlyPlumbing(name: string, functionNode: Node): boolean {
   if (/Provider$/.test(name)) return true;
   let sawJsx = false;
   let rendersUi = false;
+  let rendersPage = false;
   let createsElements = false;
   const visit = (node: unknown): void => {
     if (rendersUi) return;
@@ -479,6 +480,7 @@ function rendersOnlyPlumbing(name: string, functionNode: Node): boolean {
     if (node.type === "JSXOpeningElement") {
       sawJsx = true;
       const tag = jsxTagName(node.name as Node);
+      if (tag === "html") rendersPage = true;
       if (/^[a-z]/.test(tag) || !PLUMBING_TAG.test(tag)) rendersUi = true;
     }
     if (node.type === "Identifier" && (node.name === "createElement" || node.name === "cloneElement")) createsElements = true;
@@ -488,6 +490,8 @@ function rendersOnlyPlumbing(name: string, functionNode: Node): boolean {
     }
   };
   visit(functionNode.body);
+  // It cannot be shown on a page, because it is one.
+  if (rendersPage) return true;
   if (rendersUi) return false;
   // Without JSX, `createElement` may build anything.
   return sawJsx || !createsElements;

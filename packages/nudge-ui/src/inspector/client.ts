@@ -4,6 +4,9 @@ import {
   type NudgeUiClientManifest,
   type NudgeUiRuntimeConfig,
 } from "./clientManifest.ts";
+import { captureReactRenderers } from "./componentSemantics/react/rendererCaptureScript.ts";
+import { createPackageOriginReader } from "./runtime/packageOrigin.ts";
+import { installSourceMarks } from "./runtime/sourceMarks.ts";
 import { installLazyRuntimeIdentity, installStaticHtmlRuntimeIdentity } from "./runtime/staticHtmlRuntimeIdentity.ts";
 import { reconcileRuntimeWithDocumentStylesheets } from "./runtime/documentStylesheetOrder.ts";
 import { pageRoute } from "./drafts/model.ts";
@@ -31,6 +34,7 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
   );
   const editorDocument = document.documentElement.hasAttribute("data-nudge-ui-editor");
   const canvasRenderer = isCanvasRenderer();
+  if (canvasRenderer) captureReactRenderers();
   const urlSwitch = readNudgeUiQuerySwitch(window.location.href);
   // Only the editor document proves the host honored `?nudge-ui=on`; a plain document must not remember it.
   if (urlSwitch === "off" || (urlSwitch === "on" && editorDocument)) rememberNudgeUiTabSwitch(urlSwitch);
@@ -73,7 +77,10 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
   }
 
   const runtimeDocument = editorDocument ? findEditorPreviewDocument : () => document;
-  if (canvasRenderer && payload.document?.runtimeIdentity !== "static-html") installLazyRuntimeIdentity(document);
+  if (canvasRenderer && payload.document?.runtimeIdentity !== "static-html") {
+    installLazyRuntimeIdentity(document);
+    installSourceMarks(document, { reader: createPackageOriginReader() });
+  }
   configureNudgeUiRuntime(prepareRuntime(payload, runtimeDocument()));
   bootstrapNudgeUi(createMountElement());
   subscribeToManifestReloads(payload, manifestUrl, runtimeDocument);
@@ -101,9 +108,11 @@ export function subscribeToManifestReloads(
   runtimeDocument: () => Document | null = () => document,
 ): void {
   if (!manifest.reload || typeof EventSource === "undefined") return;
-  // HTTP/1.1 allows six connections per origin, so only the top document holds the stream and relays revisions.
-  const relay = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(`nudge-ui:reload:${manifest.reload.endpoint}`);
-  const source = relay && isCanvasRenderer() ? null : new EventSource(manifest.reload.endpoint);
+  const { endpoint, strategy } = manifest.reload;
+  // HTTP/1.1 allows six connections per origin, shared by every tab. So only a top document that is on screen holds
+  // the stream, and it relays revisions to its frames. A new stream starts with the current revision.
+  const relay = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(`nudge-ui:reload:${endpoint}`);
+  let source: EventSource | null = null;
   let seenRevision = manifest.revision;
   let latestObserved = seenRevision;
   let failedRevision = -1;
@@ -133,7 +142,7 @@ export function subscribeToManifestReloads(
     const revision = parseReloadRevision(event);
     if (revision === null) return;
     latestObserved = Math.max(latestObserved, revision);
-    if (manifest.reload?.strategy === "reload-document") {
+    if (strategy === "reload-document") {
       if (revision <= seenRevision) return;
       source?.close();
       relay?.close();
@@ -142,14 +151,22 @@ export function subscribeToManifestReloads(
     }
     void reconcile();
   };
-  if (!source) {
-    relay?.addEventListener("message", handleRevision);
+  if (relay && isCanvasRenderer()) {
+    relay.addEventListener("message", handleRevision);
     return;
   }
-  source.addEventListener("message", (event) => {
-    relay?.postMessage(event.data);
-    handleRevision(event);
-  });
+  const connect = (): void => {
+    source?.close();
+    source = null;
+    if (document.visibilityState === "hidden") return;
+    source = new EventSource(endpoint);
+    source.addEventListener("message", (event) => {
+      relay?.postMessage(event.data);
+      handleRevision(event);
+    });
+  };
+  document.addEventListener("visibilitychange", connect);
+  connect();
 }
 
 function prepareRuntime(

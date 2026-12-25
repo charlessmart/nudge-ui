@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createTokenInventory } from "../../css/token-inventory/index.ts";
@@ -30,11 +30,9 @@ describe("nudgeUi plain-CSS token inventory transport", () => {
       writeFileSync(join(root, "tracer.css"), PLAIN_CSS);
       const plugin = nudgeUi() as unknown as {
         configResolved?: (config: { root: string; command: "serve" | "build" }) => void;
-        buildStart?: () => void;
         load?: (id: string) => string | null | Promise<string | null>;
       };
       plugin.configResolved!({ root, command: "serve" });
-      plugin.buildStart!();
 
       const code = (await plugin.load!("\0virtual:design-tokens"))!;
       const catalog = JSON.parse(extract(code, "tokenCatalog")) as Array<{
@@ -87,13 +85,11 @@ describe("nudgeUi plain-CSS token inventory transport", () => {
       const plugin = nudgeUi() as unknown as {
         configResolved?: (config: { root: string; command: "serve" | "build" }) => void;
         configureServer?: (server: unknown) => void;
-        buildStart?: () => void;
         load?: (id: string) => string | null | Promise<string | null>;
         handleHotUpdate?: (context: { file: string; read(): Promise<string>; server: unknown; modules: unknown[] }) => Promise<unknown>;
       };
       plugin.configResolved!({ root, command: "serve" });
       plugin.configureServer!(server);
-      plugin.buildStart!();
 
       const first = (await plugin.load!("\0virtual:design-tokens"))!;
       const firstGeneration = JSON.parse(extract(first, "tokenGeneration")) as string;
@@ -123,7 +119,10 @@ describe("nudgeUi plain-CSS token inventory transport", () => {
       const virtual = { id: "\0virtual:design-tokens" };
       const server = {
         pluginContainer: { resolveId: async () => null },
-        transformRequest: async () => { throw new Error("deleted"); },
+        transformRequest: async () => {
+          if (!existsSync(cssPath)) throw new Error("deleted");
+          return null;
+        },
         moduleGraph: {
           ...activeModuleGraph(cssPath),
           getModuleById: (id: string) => id === virtual.id ? virtual : undefined,
@@ -133,13 +132,11 @@ describe("nudgeUi plain-CSS token inventory transport", () => {
       const [plugin, transformedObserver] = createNudgeUiPlugins() as unknown as [{
         configResolved(config: { root: string; command: "serve" | "build" }): void;
         configureServer(server: unknown): void;
-        buildStart(): void;
         load(id: string): string | null | Promise<string | null>;
         handleHotUpdate(context: { file: string; read(): Promise<string>; server: unknown; modules: unknown[] }): Promise<unknown>;
       }, { transform(code: string, id: string): unknown }];
       plugin.configResolved({ root, command: "serve" });
       plugin.configureServer(server);
-      plugin.buildStart();
       await plugin.load("\0virtual:design-tokens");
       transformedObserver.transform(":root { --transformed-only: 8px; }", cssPath);
 
@@ -180,13 +177,11 @@ describe("nudgeUi plain-CSS token inventory transport", () => {
       const plugin = nudgeUi() as unknown as {
         configResolved(config: { root: string; command: "serve" | "build" }): void;
         configureServer(server: unknown): void;
-        buildStart(): void;
         load(id: string): string | null | Promise<string | null>;
         handleHotUpdate(context: { file: string; read(): Promise<string>; server: unknown; modules: unknown[] }): Promise<unknown>;
       };
       plugin.configResolved({ root, command: "serve" });
       plugin.configureServer(server);
-      plugin.buildStart();
       await plugin.load("\0virtual:design-tokens");
 
       await plugin.handleHotUpdate({
@@ -211,7 +206,6 @@ describe("nudgeUi plain-CSS token inventory transport", () => {
       const plugin = nudgeUi() as unknown as {
         configResolved(config: { root: string; command: "serve" | "build" }): void;
         configureServer(server: unknown): void;
-        buildStart(): void;
         load(id: string): string | null | Promise<string | null>;
       };
       plugin.configResolved({ root, command: "serve" });
@@ -220,7 +214,6 @@ describe("nudgeUi plain-CSS token inventory transport", () => {
         transformRequest: async () => null,
         moduleGraph: activeModuleGraph(join(root, "tracer.css")),
       });
-      plugin.buildStart();
 
       const code = (await plugin.load("\0virtual:design-tokens"))!;
       const diagnostics = JSON.parse(extract(code, "tokenDiagnostics")) as Array<{

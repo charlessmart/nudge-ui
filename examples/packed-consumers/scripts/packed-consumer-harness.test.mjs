@@ -27,7 +27,7 @@ function splitVersionLabel(label) {
 test("the matrix declares one uniquely named entry per compatibility seam", () => {
   const adapters = PACKED_CONSUMER_MATRIX.map((consumer) => consumer.adapter);
 
-  expect(adapters).toHaveLength(7);
+  expect(adapters).toHaveLength(8);
   expect(new Set(adapters).size).toBe(adapters.length);
 });
 

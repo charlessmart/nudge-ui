@@ -37,6 +37,15 @@ describe("rendererDesiredState", () => {
   });
 });
 
+describe("rendererDesiredState page hold", () => {
+  it("holds the page for a tool, also with the UI hidden, and lets go when only the app is left", () => {
+    expect(rendererDesiredState(input({ appInteractive: false })).pageHold).toBe("tool");
+    expect(rendererDesiredState(input({ appInteractive: true })).pageHold).toBe("app");
+    expect(rendererDesiredState(input({ open: false, appInteractive: false })).pageHold).toBe("tool");
+    expect(rendererDesiredState(input({ open: false, appInteractive: true })).pageHold).toBe("off");
+  });
+});
+
 describe("sendRendererState", () => {
   it("sends every piece of state, so a renderer that just loaded needs no separate catch-up", () => {
     const { frame, messages } = recordingFrame();
@@ -44,6 +53,7 @@ describe("sendRendererState", () => {
     expect(messages).toEqual([
       { type: "pan-modifier", spaceHeld: false },
       { type: "inspector-interaction-state", open: true, interactionsEnabled: true, cursor: "design" },
+      { type: "page-hold-state", mode: "tool" },
       { type: "board-gesture-state", enabled: true, panScroll: true, spacePan: true, zoom: true },
       { type: "link-preview-state", enabled: false },
       { type: "debug-view-state", state: DEBUG_VIEW_OFF },

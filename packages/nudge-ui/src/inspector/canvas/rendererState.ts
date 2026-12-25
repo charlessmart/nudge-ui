@@ -1,10 +1,12 @@
 import { connectFrame, type FrameConnection } from "./frameConnection.ts";
 import { getRegisteredFrames } from "./projection.ts";
 import type { DebugViewState } from "./debugView.ts";
+import type { PageHoldMode } from "./pageHold.ts";
 import type { RendererCursor } from "../ui/customCursors.ts";
 
 export interface RendererDesiredState {
   readonly open: boolean;
+  readonly pageHold: PageHoldMode;
   readonly interactionsEnabled: boolean;
   readonly cursor: RendererCursor;
   readonly commentCursor: string | null;
@@ -33,6 +35,8 @@ export interface RendererDesiredStateInput {
 export function rendererDesiredState(input: RendererDesiredStateInput): RendererDesiredState {
   return {
     open: input.open,
+    // With the UI hidden the tool still has the pointer, so what is open stays open to be looked at.
+    pageHold: !input.appInteractive ? "tool" : input.open ? "app" : "off",
     interactionsEnabled: input.interactionsEnabled,
     cursor: input.cursor,
     commentCursor: input.commentCursor,
@@ -56,6 +60,7 @@ export function sendRendererState(frame: FrameConnection, state: RendererDesired
     cursor: state.cursor,
     ...(state.cursor === "comment" && state.commentCursor ? { commentCursor: state.commentCursor } : {}),
   });
+  frame.post({ type: "page-hold-state", mode: state.pageHold });
   frame.post({ type: "board-gesture-state", enabled: state.boardGestures, panScroll: state.panScroll, spacePan: state.spacePan, zoom: state.zoomGestures });
   frame.post({ type: "link-preview-state", enabled: state.linkPreviews });
   frame.post({ type: "debug-view-state", state: state.debugView });

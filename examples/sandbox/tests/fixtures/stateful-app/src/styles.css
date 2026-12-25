@@ -1,0 +1,16 @@
+:root {
+  --page-gap: 11px;
+}
+
+.page {
+  display: grid;
+  gap: var(--page-gap);
+}
+
+.badge {
+  padding: 4px;
+}
+
+.badge-roomy {
+  padding: 19px;
+}

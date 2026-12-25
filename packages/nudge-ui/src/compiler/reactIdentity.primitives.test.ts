@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { injectIdentity } from "./reactIdentity.ts";
+import { injectIdentity, markModule } from "./reactIdentity.ts";
 
 const PRIMITIVES = { primitiveModules: ["react-native"] } as const;
 
@@ -31,19 +31,17 @@ export const Fade = () => <Animated.View />;`;
     const result = injectIdentity(code, "/app/Fade.tsx", "/app", { ...PRIMITIVES, instrumentComponents: true });
 
     expect(result?.code).toContain(`<Animated.View dataSet={{cid:"Fade",src:"Fade.tsx:2:28"}} />`);
-    expect(result?.code).not.toContain("registerReactCallsites");
+    expect(result?.code).not.toContain("__nudgeUiCallsites");
   });
 
   it("does not register primitives as component callsites but still registers project components", () => {
     const code = `import { View } from "react-native";
 import { Badge } from "./Badge";
 export const Row = () => <View><Badge tone="good" /></View>;`;
-    const result = injectIdentity(code, "/app/Row.tsx", "/app", { ...PRIMITIVES, instrumentComponents: true });
+    const marked = markModule(code, "/app/Row.tsx", "/app", { ...PRIMITIVES, instrumentComponents: true });
 
-    expect(result?.code).toContain(`<Badge data-cid="Badge" data-src="Row.tsx:3:33"`);
-    const registration = /__nudgeUiRegisterCallsites\((.*)\);/.exec(result?.code ?? "")?.[1] ?? "[]";
-    const names = (JSON.parse(registration) as Array<{ componentName: string }>).map((meta) => meta.componentName);
-    expect(names).toEqual(["Badge"]);
+    expect([...marked!.imported.keys()]).toEqual(["Badge"]);
+    expect(marked!.finish().code).toContain(`<Badge data-cid="Badge" data-src="Row.tsx:3:33"`);
   });
 
   it("leaves elements from other modules on the data-attribute path", () => {

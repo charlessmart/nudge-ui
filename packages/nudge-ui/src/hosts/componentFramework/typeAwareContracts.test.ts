@@ -2,20 +2,15 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { ComponentContract } from "../../compiler/index.ts";
 import { nudgeUi } from "../vite/index.ts";
-import {
-  createTypeAwareContracts,
-  selectTypeAwareRoots,
-  type ContractRunner,
-} from "./typeAwareContracts.ts";
+import { selectTypeAwareRoots } from "./typeAwareContracts.ts";
 
 const require = createRequire(import.meta.url);
 
 interface TestPlugin {
   configResolved(config: { root: string; command: "serve" }): void;
-  buildStart(): void;
   load(id: string): string | null | Promise<string | null>;
 }
 
@@ -25,72 +20,6 @@ function write(root: string, path: string, content: string): string {
   writeFileSync(file, content);
   return file;
 }
-
-const contract = (id: string, size: string): ComponentContract => ({
-  componentId: id,
-  name: id.split("#")[1]!,
-  file: "src/A.tsx",
-  props: [{ name: "size", control: "select", options: [size, "z"], optional: true }],
-  provenance: "typescript",
-});
-
-describe("createTypeAwareContracts", () => {
-  afterEach(() => vi.useRealTimers());
-
-  it("debounces edits into one pass and reports only changed results", async () => {
-    vi.useFakeTimers();
-    const run = vi.fn(async () => [contract("src/A#A", "a")]);
-    const onChange = vi.fn();
-    const controller = createTypeAwareContracts({
-      root: () => "/project",
-      files: () => ["/project/src/A.tsx"],
-      catalogPath: (file) => file.replace("/project/", ""),
-      onChange,
-      warn: () => undefined,
-      createRunner: () => ({ run, dispose: () => undefined }),
-    });
-    controller.schedule();
-    controller.schedule();
-    await vi.advanceTimersByTimeAsync(299);
-    expect(run).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(2);
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(run).toHaveBeenCalledWith(expect.objectContaining({
-      root: "/project",
-      files: ["/project/src/A.tsx"],
-      catalogPaths: { "/project/src/A.tsx": "src/A.tsx" },
-    }));
-    expect(onChange).toHaveBeenCalledTimes(1);
-    controller.refresh();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(run).toHaveBeenCalledTimes(2);
-    expect(onChange).toHaveBeenCalledTimes(1);
-  });
-
-  it("logs once and stops running after a failure", async () => {
-    const warn = vi.fn();
-    const runner: ContractRunner = {
-      run: vi.fn(async () => { throw new Error("boom\nstack"); }),
-      dispose: () => undefined,
-    };
-    const controller = createTypeAwareContracts({
-      root: () => "/project",
-      files: () => [],
-      catalogPath: (file) => file,
-      onChange: () => undefined,
-      warn,
-      createRunner: () => runner,
-    });
-    controller.refresh();
-    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
-    controller.refresh();
-    controller.schedule();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(runner.run).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]?.[0]).toContain("boom");
-  });
-});
 
 describe("nudgeUi type-aware project contracts", () => {
   it("publishes imported-props components computed by the worker", async () => {
@@ -113,26 +42,17 @@ describe("nudgeUi type-aware project contracts", () => {
       const [rawPlugin] = nudgeUi();
       const plugin = rawPlugin as unknown as TestPlugin;
       plugin.configResolved({ root, command: "serve" });
-      plugin.buildStart();
 
-      const catalog = async (): Promise<ComponentContract[]> => {
-        const source = (await plugin.load("\0virtual:nudge-ui-components"))!;
-        return JSON.parse(/^export const componentContracts = (.*);$/m.exec(source)![1]!) as ComponentContract[];
-      };
-      const findCard = async (): Promise<ComponentContract | undefined> =>
-        (await catalog()).find((entry) => entry.componentId === "src/Card#Card");
-
-      expect(await findCard()).toBeUndefined();
-      await vi.waitFor(async () => {
-        expect((await findCard())?.props).toContainEqual({
-          name: "tone",
-          control: "select",
-          options: ["calm", "loud"],
-          defaultValue: "calm",
-          optional: true,
-        });
-      }, { timeout: 15_000 });
-      expect((await catalog()).find((entry) => entry.componentId === "src/Card#Local")?.props[0])
+      const source = (await plugin.load("\0virtual:nudge-ui-components"))!;
+      const catalog = JSON.parse(/^export const componentContracts = (.*);$/m.exec(source)![1]!) as ComponentContract[];
+      expect(catalog.find((entry) => entry.componentId === "src/Card#Card")?.props).toContainEqual({
+        name: "tone",
+        control: "select",
+        options: ["calm", "loud"],
+        defaultValue: "calm",
+        optional: true,
+      });
+      expect(catalog.find((entry) => entry.componentId === "src/Card#Local")?.props[0])
         .toMatchObject({ name: "open", defaultValue: false });
     } finally {
       rmSync(root, { recursive: true, force: true });

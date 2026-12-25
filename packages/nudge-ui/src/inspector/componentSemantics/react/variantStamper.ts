@@ -1,4 +1,3 @@
-import type { ComponentInvocationMeta } from "../types.ts";
 import type { ComponentContract } from "../types.ts";
 import {
   VARIANT_ATTRIBUTE,
@@ -6,24 +5,17 @@ import {
   variantPropNames,
   variantTokensForProps,
 } from "../variantMarkers.ts";
-import { isHostOutput, type Fiber, type FiberProps } from "./fibers.ts";
-import { onCommit, trackedRoots, trackedRootsAvailable, type FiberRoot } from "./devtoolsHook.ts";
-
-export interface StampedInvocation {
-  meta: ComponentInvocationMeta;
-  props: FiberProps;
-}
-
-export type InvocationResolver = (fiber: Fiber) => StampedInvocation | null;
+import { invocationProps, mountedCallsites } from "./callsites.ts";
+import { isHostOutput, type Fiber } from "./fibers.ts";
+import { onCommit, trackedRoots, type FiberRoot } from "./devtoolsHook.ts";
 
 const HOST_COMPONENT_TAG = 5;
 
 let contracts: readonly ComponentContract[] = [];
 
 let stamped = new Map<Element, string>();
-let stopObserving: (() => void) | null = null;
+let running = false;
 let queued = false;
-let resolver: InvocationResolver | null = null;
 let contractCache: { source: readonly ComponentContract[]; byId: Map<string, ComponentContract>; byName: Map<string, ComponentContract> } | null = null;
 
 function variantContracts() {
@@ -50,38 +42,24 @@ function topLevelHosts(fiber: Fiber, into: Element[]): void {
   }
 }
 
-function collect(root: FiberRoot, resolve: InvocationResolver, into: Map<Element, Set<string>>): void {
+function collect(root: FiberRoot, into: Map<Element, Set<string>>): void {
   const { byId, byName } = variantContracts();
-  const top = root.current;
-  if (!top) return;
-  const stack: Fiber[] = [top];
-  while (stack.length > 0) {
-    const fiber = stack.pop()!;
-    if (!isHostOutput(fiber)) {
-      const invocation = resolve(fiber);
-      const contract = invocation
-        ? byId.get(invocation.meta.componentId) ?? byName.get(invocation.meta.componentName)
-        : undefined;
-      if (invocation && contract) {
-        const tokens = variantTokensForProps(contract, invocation.props);
-        if (tokens.length > 0) {
-          const hosts: Element[] = [];
-          topLevelHosts(fiber, hosts);
-          for (const host of hosts) {
-            const set = into.get(host) ?? new Set<string>();
-            for (const token of tokens) set.add(token);
-            into.set(host, set);
-          }
-        }
-      }
+  for (const { meta, fibers } of mountedCallsites(root).values()) {
+    const contract = byId.get(meta.componentId) ?? byName.get(meta.componentName);
+    if (!contract) continue;
+    for (const fiber of fibers) {
+      const tokens = variantTokensForProps(contract, invocationProps(fiber));
+      if (tokens.length === 0) continue;
+      const hosts: Element[] = [];
+      topLevelHosts(fiber, hosts);
+      for (const host of hosts) into.set(host, new Set([...(into.get(host) ?? []), ...tokens]));
     }
-    for (let child = fiber.child ?? null; child; child = child.sibling ?? null) stack.push(child);
   }
 }
 
-export function stampVariantMarkers(roots: Iterable<FiberRoot>, resolve: InvocationResolver): void {
+function stampVariantMarkers(): void {
   const next = new Map<Element, Set<string>>();
-  if (variantContracts().byId.size > 0) for (const root of roots) collect(root, resolve, next);
+  if (variantContracts().byId.size > 0) for (const root of trackedRoots()) collect(root, next);
   const applied = new Map<Element, string>();
   for (const [element, tokens] of next) {
     const value = variantAttributeValue(tokens);
@@ -99,7 +77,7 @@ function schedule(): void {
   queued = true;
   queueMicrotask(() => {
     queued = false;
-    if (resolver) stampVariantMarkers(trackedRoots(), resolver);
+    if (running) stampVariantMarkers();
   });
 }
 
@@ -108,21 +86,17 @@ export function setVariantContracts(next: readonly ComponentContract[]): void {
   schedule();
 }
 
-export function startVariantMarkers(resolve: InvocationResolver): void {
-  resolver = resolve;
-  if (stopObserving) return;
-  const stop = onCommit(schedule);
-  if (trackedRootsAvailable()) stopObserving = stop;
+export function startVariantMarkers(): () => void {
+  running = true;
+  const stopObserving = onCommit(schedule);
   schedule();
-}
-
-export function resetVariantMarkers(): void {
-  stopObserving?.();
-  stopObserving = null;
-  resolver = null;
-  contractCache = null;
-  for (const [element, value] of stamped) {
-    if (element.getAttribute(VARIANT_ATTRIBUTE) === value) element.removeAttribute(VARIANT_ATTRIBUTE);
-  }
-  stamped = new Map();
+  return () => {
+    running = false;
+    stopObserving();
+    contractCache = null;
+    for (const [element, value] of stamped) {
+      if (element.getAttribute(VARIANT_ATTRIBUTE) === value) element.removeAttribute(VARIANT_ATTRIBUTE);
+    }
+    stamped = new Map();
+  };
 }

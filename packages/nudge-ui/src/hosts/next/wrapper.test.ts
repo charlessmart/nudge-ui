@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -153,14 +154,9 @@ describe("withNudgeUi — development output shape", () => {
       });
     }
     expect(rules["*.css"]).toBeUndefined();
-    const componentRuntimeAlias = (config.turbopack?.resolveAlias as Record<string, unknown>)[
-      "nudge-ui/internal/component-runtime"
-    ];
-    expect(componentRuntimeAlias).toEqual(expect.stringMatching(/react\/runtime\.(?:js|tsx)$/));
-    expect(componentRuntimeAlias).toMatch(/^\.\.?\//);
   });
 
-  it("preserves user Turbopack aliases alongside the runtime alias", () => {
+  it("preserves user Turbopack aliases", () => {
     const root = makeProject();
     projectRoots.push(root);
     vi.spyOn(process, "cwd").mockReturnValue(root);
@@ -174,37 +170,7 @@ describe("withNudgeUi — development output shape", () => {
 
     expect(config.turbopack?.resolveAlias).toEqual(expect.objectContaining({
       "@app/*": "./src/*",
-      "nudge-ui/internal/component-runtime": expect.stringMatching(/react\/runtime\.(?:js|tsx)$/),
     }));
-  });
-
-  it("passes host component protocols to both compiler integrations", () => {
-    const root = makeProject();
-    projectRoots.push(root);
-    vi.spyOn(process, "cwd").mockReturnValue(root);
-    const componentProtocols = {
-      "structural-library": {
-        exports: { Provider: { wrap: false, slots: { children: "rendered" } } },
-      },
-    } as const;
-    const config = withNudgeUi({} as NudgeUiNextConfig, { componentProtocols })(
-      DEVELOPMENT_SERVER_PHASE,
-    );
-    const rules = config.turbopack?.rules as Record<
-      string,
-      { loaders: Array<{ options: { componentProtocols?: unknown } }> }
-    >;
-
-    expect(rules["*.tsx"]?.loaders[0]?.options.componentProtocols).toBe(componentProtocols);
-
-    const webpackHook = config.webpack;
-    expect(webpackHook).toBeTypeOf("function");
-    if (!webpackHook) throw new Error("Expected the Next Adapter to install a webpack hook.");
-    const webpackOut = webpackHook({ module: {} }, { dev: true });
-    const webpackRules = (webpackOut.module as { rules?: Array<{
-      use: Array<{ options: { componentProtocols?: unknown } }>;
-    }> }).rules;
-    expect(webpackRules?.[0]?.use[0]?.options.componentProtocols).toBe(componentProtocols);
   });
 
   it("resolves explicit workspace source roots for the loader Adapter", () => {
@@ -222,6 +188,21 @@ describe("withNudgeUi — development output shape", () => {
     expect(rules["*.tsx"]?.loaders[0]?.options.sourceRoots).toEqual([
       join(root, "../design-system/src"),
     ]);
+  });
+
+  it("names the loader's build, so an update redoes the marks Turbopack kept on disk", () => {
+    const root = makeProject();
+    projectRoots.push(root);
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+    const rules = resolveForDevelopment({} as NudgeUiNextConfig).turbopack?.rules as Record<
+      string,
+      { loaders: Array<{ options: { build?: string } }> }
+    >;
+    const loader = readFileSync(join(loaderDirectory, "loader-plugin.cjs"));
+
+    expect(rules["*.tsx"]?.loaders[0]?.options.build).toBe(
+      createHash("sha256").update(loader).digest("hex").slice(0, 16),
+    );
   });
 
   it("preserves user turbopack rules alongside the injected one", () => {
@@ -264,11 +245,7 @@ describe("withNudgeUi — development output shape", () => {
     expect((rules[0]?.use as Array<{ loader: string }>)[0]?.loader).toBe(
       join(loaderDirectory, "identity-loader.cjs"),
     );
-    expect((devOut.resolve as { alias?: Record<string, unknown> }).alias).toEqual(
-      expect.objectContaining({
-        "nudge-ui/internal/component-runtime": expect.stringMatching(/react\/runtime\.(?:js|tsx)$/),
-      }),
-    );
+    expect(devOut.resolve).toBeUndefined();
 
     const prodConfig: WebpackConfig = { module: { rules: ["keep"] } };
     const prodOut = (composed.webpack as WebpackHook)(prodConfig, { dev: false });
@@ -295,6 +272,7 @@ describe("withNudgeUi — development output shape", () => {
     const proxy = resolved.beforeFiles[0];
     expect(proxy?.source).toBe("/__nudge_ui__/:path*");
     expect(proxy?.destination).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/__nudge_ui__/);
+    expect(proxy).toMatchObject({ basePath: false });
     expect(Number(proxy!.destination.match(/:(\d+)/)?.[1])).toBeGreaterThan(0);
     expect(resolved.beforeFiles.slice(1, 5)).toEqual([
       expect.objectContaining({
@@ -361,6 +339,26 @@ describe("withNudgeUi — development output shape", () => {
 
     withNudgeUi({})("phase-production-build");
     expect(existsSync(join(root, "app", "%5F%5Fnudge_ui%5F%5F"))).toBe(false);
+  });
+
+  it("finds component sheets under the app's base path, next to the app's own redirects", async () => {
+    const root = makeProject();
+    projectRoots.push(root);
+    mkdirSync(join(root, "app"), { recursive: true });
+    writeFileSync(join(root, "app", "layout.tsx"), "export default function L({ children }) { return <html><body>{children}</body></html>; }\n");
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+    const own = { source: "/old", destination: "/new", permanent: true };
+    const config = resolveForDevelopment({ basePath: "/docs", redirects: () => [own] } as NudgeUiNextConfig);
+
+    expect(await config.redirects?.()).toEqual([
+      {
+        source: "/__nudge_ui__/components/:path*",
+        destination: "/docs/__nudge_ui__/components/:path*",
+        basePath: false,
+        permanent: false,
+      },
+      own,
+    ]);
   });
 
   it("leaves page extensions and the proxy alone when sheets are off", async () => {

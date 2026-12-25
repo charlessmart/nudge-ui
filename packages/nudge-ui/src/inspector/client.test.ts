@@ -116,6 +116,30 @@ describe("subscribeToManifestReloads", () => {
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   });
 
+  it("holds no stream while its tab is hidden, and catches up when it is shown again", async () => {
+    const fetch = vi.fn().mockResolvedValue(manifestResponse(1));
+    vi.stubGlobal("EventSource", FakeEventSource);
+    vi.stubGlobal("fetch", fetch);
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    const show = (state: DocumentVisibilityState): void => {
+      visibility.mockReturnValue(state);
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    // The other tests' subscriptions listen to this document too.
+    const endpoint = "/__nudge_ui__/reload?hidden";
+    const streams = (): FakeEventSource[] => FakeEventSource.instances.filter(({ url }) => url === endpoint);
+
+    subscribeToManifestReloads({ ...manifest, reload: { endpoint, strategy: "refresh-manifest" } }, "/__nudge_ui__/manifest");
+    show("hidden");
+    expect(streams()).toHaveLength(1);
+    expect(streams()[0]!.close).toHaveBeenCalled();
+
+    show("visible");
+    expect(streams()).toHaveLength(2);
+    streams()[1]!.emitRevision(1);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  });
+
   it("keeps the stream open and waits for a later revision after a refresh failure", async () => {
     const fetch = vi.fn().mockRejectedValue(new Error("temporary failure"));
     vi.stubGlobal("EventSource", FakeEventSource);

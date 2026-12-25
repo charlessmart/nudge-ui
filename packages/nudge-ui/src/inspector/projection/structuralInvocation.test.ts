@@ -3,10 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isDeletePreview } from "./deletePreview.ts";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import {
-  instrumentReactComponent,
-  resetReactComponentRuntime,
-} from "../componentSemantics/react/runtime.tsx";
+import { registerReactCallsites } from "../componentSemantics/react/callsites.ts";
+import { startReactComponentRuntime } from "../componentSemantics/react/runtime.ts";
 import { generatePrompt } from "../prompt/generatePrompt.ts";
 import { resetDrafts } from "../drafts/store.ts";
 import { captureStructuralTarget, resolveRenderedInstance } from "./renderedInstance.ts";
@@ -28,15 +26,17 @@ function Toolbar(): ReactElement {
 }
 
 function toolbarAt(line: number): ReactElement {
-  return instrumentReactComponent(createElement(Toolbar) as ReactElement<Record<string, unknown>>, {
-    callsiteId: `src/Bento.tsx:${line}:7`,
+  const callsiteId = `src/Bento.tsx:${line}:7`;
+  registerReactCallsites([{
+    callsiteId,
     componentId: "src/Bento.tsx#Toolbar",
     componentName: "Toolbar",
     file: "src/Bento.tsx",
     line,
     column: 7,
     authoredProps: {},
-  });
+  }]);
+  return createElement<{ "data-src": string }>(Toolbar, { "data-src": callsiteId });
 }
 
 function stages(...lines: number[]): ReactElement {
@@ -49,6 +49,7 @@ function toolbars(): HTMLElement[] {
 
 describe("structural delete of a shared component's root", () => {
   let root: Root | null = null;
+  let stop: () => void;
 
   function render(element: ReactElement): void {
     if (!root) {
@@ -62,7 +63,7 @@ describe("structural delete of a shared component's root", () => {
   beforeEach(() => {
     resetDrafts();
     resetStructuralDeleteProjection();
-    resetReactComponentRuntime();
+    stop = startReactComponentRuntime();
     document.body.replaceChildren();
   });
 
@@ -70,6 +71,7 @@ describe("structural delete of a shared component's root", () => {
     resetStructuralDeleteProjection();
     if (root) act(() => root?.unmount());
     root = null;
+    stop();
   });
 
   it("records the invocation and deletes only that copy", () => {

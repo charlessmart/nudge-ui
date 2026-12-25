@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
-import type { ComponentModuleProtocols } from "../../compiler/componentPolicyResolution.ts";
 import type { ComponentContract } from "../../compiler/componentContractTypes.ts";
 import { reactComponentFramework } from "../componentFramework/react.ts";
 import { nextSheetPaths, removeSheetRoute, withSheetPageExtension, writeSheetRoute } from "./componentSheet.ts";
@@ -10,6 +11,7 @@ import { buildManifest } from "./manifest.ts";
 import { nudgeUiRepositoryPackagePath } from "./repositoryScope.ts";
 import { isNudgeUiEnabled } from "../environment.ts";
 import {
+  NUDGE_UI_COMPONENTS_PATH,
   NUDGE_UI_EDITOR_QUERY_PARAM,
   NUDGE_UI_EDITOR_QUERY_VALUE,
   NUDGE_UI_LEGACY_EDITOR_QUERY_VALUE,
@@ -27,13 +29,16 @@ export interface NudgeUiNextConfig {
     context: { dev: boolean; [key: string]: unknown },
   ) => Record<string, unknown>;
   rewrites?: (() => Promise<RewritesShape> | RewritesShape) | RewritesShape;
+  redirects?: () => Promise<object[]> | object[];
+  basePath?: string;
   transpilePackages?: string[];
   pageExtensions?: string[];
 }
 
 export interface NudgeUiNextOptions {
   readonly enabled?: boolean;
-  readonly componentProtocols?: ComponentModuleProtocols;
+  /** @deprecated Has no effect. Components are no longer wrapped, so none has to be declared safe. */
+  readonly componentProtocols?: object;
   readonly sourceRoots?: readonly string[];
   readonly typeAwareComponents?: boolean;
   readonly componentMetadata?: readonly ComponentContract[];
@@ -70,6 +75,15 @@ function loaderPaths(): LoaderPaths {
     plugin: fileURLToPath(new URL("loader-plugin.cjs", loaders)),
     identity: fileURLToPath(new URL("identity-loader.cjs", loaders)),
   };
+}
+
+/** Turbopack keeps marked modules on disk between runs and redoes them only when the loader's options change, so those name its build. */
+function loaderBuild(path: string): string {
+  try {
+    return createHash("sha256").update(readFileSync(path)).digest("hex").slice(0, 16);
+  } catch {
+    return "";
+  }
 }
 
 function hostPackageDir(root: string, name: string): string | null {
@@ -215,7 +229,7 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
   const paths = loaderPaths();
   const loaderOptions = {
     root,
-    ...(options.componentProtocols ? { componentProtocols: options.componentProtocols } : {}),
+    build: loaderBuild(paths.plugin),
     ...(sourceRoots ? { sourceRoots } : {}),
   };
   if (process.env.NUDGE_UI_NEXT_TURBOPACK_RULES !== "0") {
@@ -254,20 +268,13 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
   // Nudge UI carries its own react copy for standalone consumers; without an alias SWC loads both, and two Reacts in one document silently break inspector rendering.
   const hostReact = hostPackageDir(root, "react");
   const hostReactDom = hostPackageDir(root, "react-dom");
-  const componentRuntime = adapterPackageExport("nudge-ui/internal/component-runtime");
-  if (hostReact || hostReactDom || componentRuntime) {
+  if (hostReact || hostReactDom) {
     const userAlias = (source.turbopack?.resolveAlias as Record<string, unknown> | undefined) ?? {};
     nextConfig.turbopack = {
       ...nextConfig.turbopack,
       resolveAlias: {
         ...(hostReact ? { react: relativeTurbopackAlias(root, hostReact) } : {}),
         ...(hostReactDom ? { "react-dom": relativeTurbopackAlias(root, hostReactDom) } : {}),
-        ...(componentRuntime
-          ? {
-            "nudge-ui/internal/component-runtime":
-              relativeTurbopackAlias(root, componentRuntime),
-          }
-          : {}),
         ...userAlias,
       },
     };
@@ -283,8 +290,6 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
     const merged = userWebpack ? userWebpack(webpackConfig, context) : webpackConfig;
     if (!context.dev) return merged;
     const module = (merged.module ?? {}) as Record<string, unknown>;
-    const resolveConfig = (merged.resolve ?? {}) as Record<string, unknown>;
-    const userAlias = (resolveConfig.alias ?? {}) as Record<string, unknown>;
     const rules = Array.isArray(module.rules) ? [...(module.rules as unknown[])] : [];
     const paths = loaderPaths();
     // Next 16 removed the webpack CSS pipeline entirely (nextjs.org/docs/messages/built-in-css-disabled); registration stays so Next 15.x works, and the combination is flagged loudly.
@@ -305,29 +310,20 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
         options: loaderOptions,
       }],
     });
-    return {
-      ...merged,
-      resolve: {
-        ...resolveConfig,
-        alias: {
-          ...(componentRuntime
-            ? { "nudge-ui/internal/component-runtime": componentRuntime }
-            : {}),
-          ...userAlias,
-        },
-      },
-      module: { ...module, rules },
-    };
+    return { ...merged, module: { ...module, rules } };
   };
 
+  // Nudge asks for its own files at the root, also when the app is served under a `basePath`.
   const proxyRewrite = (port: number): RewritesSource => sheet
     ? {
       source: `${NUDGE_UI_ROUTE_PREFIX}:path((?!components(?:$|/)).*)`,
       destination: `http://127.0.0.1:${port}${NUDGE_UI_ROUTE_PREFIX}:path`,
+      basePath: false,
     }
     : {
       source: `${NUDGE_UI_ROUTE_PREFIX}:path*`,
       destination: `http://127.0.0.1:${port}${NUDGE_UI_ROUTE_PREFIX}:path*`,
+      basePath: false,
     };
 
   const editorRewrite = (port: number, value: string, header: { key: string; value: string }): RewritesSource => ({
@@ -376,6 +372,18 @@ function instrumentConfig<T extends object>(config: T, options: NudgeUiNextOptio
   };
 
   nextConfig.rewrites = resolveRewrites;
+  // The sheet is a page of the app, so it is the one address that does have the base path.
+  if (sheet && source.basePath) {
+    nextConfig.redirects = async () => [
+      {
+        source: `${NUDGE_UI_COMPONENTS_PATH}/:path*`,
+        destination: `${source.basePath}${NUDGE_UI_COMPONENTS_PATH}/:path*`,
+        basePath: false,
+        permanent: false,
+      },
+      ...(await source.redirects?.() ?? []),
+    ];
+  }
 
   return nextConfig as T;
 }

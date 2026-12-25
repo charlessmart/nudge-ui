@@ -34,7 +34,7 @@ const { createRequire } = require("node:module") as typeof import("node:module")
 const { join } = require("node:path") as typeof import("node:path");
 
 /** Bumped when the instrumentation output changes, so Metro's transform cache never serves a stale shape. */
-const INSTRUMENTATION_VERSION = "expo-2";
+const INSTRUMENTATION_VERSION = "expo-3";
 
 let upstream: MetroBabelTransformer | null = null;
 

@@ -92,9 +92,9 @@ test("dev: :root custom properties are listed with project-relative provenance",
   expect(severeErrors).toEqual([]);
 });
 
-test("dev: editing project CSS refreshes tokens once through exactly one reload", async ({ page }) => {
+test("dev: editing project CSS refreshes tokens in the open editor without a reload", async ({ page }) => {
   await page.goto("/");
-  let frame = await waitForInspector(page);
+  const frame = await waitForInspector(page);
 
   const before = await readVirtualTokenModule(page.request);
 
@@ -114,9 +114,6 @@ test("dev: editing project CSS refreshes tokens once through exactly one reload"
 
   try {
     await writeFile(CSS_PATH, updatedCss);
-
-    await expect.poll(() => navigations, { timeout: 20_000 }).toBe(1);
-    frame = await waitForInspector(page);
 
     await expect.poll(() =>
       frame.locator(".site-header .site-title").evaluate((element) =>
@@ -138,7 +135,9 @@ test("dev: editing project CSS refreshes tokens once through exactly one reload"
     expect(after.generation).not.toBe(before.generation);
     expect(after.tokens).toContain("--stage4-reload-probe");
 
-    await expect.poll(() => navigations, { timeout: 10_000 }).toBe(1);
+    // Long enough for Nudge's own work after the save to have shown up as a reload.
+    await page.waitForTimeout(1_500);
+    expect(navigations).toBe(0);
     await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible();
   } finally {
     await writeFile(CSS_PATH, originalCss);

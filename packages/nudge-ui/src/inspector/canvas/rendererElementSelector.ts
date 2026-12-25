@@ -424,7 +424,7 @@ export function installRendererElementSelector(
   }
 
   trackListener<MouseEvent>(
-    document,
+    window,
     "mouseover",
     (event: MouseEvent) => {
       if (interactionsSuspended) return;
@@ -735,8 +735,9 @@ export function installRendererElementSelector(
   trackListener<KeyboardEvent>(window, "keydown", (event: KeyboardEvent) => {
     if (isEditableEvent(event)) return;
     if (forwardKeyboardShortcut(event, "keydown")) {
-      if (event.code === "Escape") event.preventDefault();
-      else claimKey(event);
+      if (event.code !== "Escape") claimKey(event);
+      // While the app is in use Escape is its own: a menu that finds it prevented stays open.
+      else if (!interactionsSuspended) event.preventDefault();
     }
     // On the page surface the controller's own window listeners already handle these keys; forwarding messages too would apply each twice.
     if (isPageSurface()) {
@@ -832,13 +833,15 @@ export function installRendererElementSelector(
     if (event.key === "Alt") updateMeasureState(false, measurePointerOverPage);
   }, true);
 
-  trackListener<Event>(window, "blur", () => {
+  // On the window and ahead of the page hold, like the pointer listeners below: it keeps these from the document.
+  trackListener<Event>(window, "blur", (event) => {
+    if (event.target !== window) return;
     cancelActiveDrag();
     updateMeasureState(false, false);
-  });
+  }, true);
 
   trackListener<MouseEvent>(
-    document,
+    window,
     "mouseout",
     (event: MouseEvent) => {
       if (interactionsSuspended) return;

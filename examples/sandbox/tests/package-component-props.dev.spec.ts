@@ -22,7 +22,7 @@ test("previews an unwrapped package component's props live and restores the auth
   await expect(orb).toHaveAttribute("aria-label", "Searching…");
 
   const changes = page.locator('[data-test="changes-log"]');
-  await changes.locator('[data-test="changes-toggle"]').click();
+  await page.locator('[data-test="changes-toggle"]').click();
   const stateChange = changes.locator('[data-test="change-row"][data-property="state"]');
   while (await stateChange.count() > 0) {
     await stateChange.first().locator('[data-test="change-revert"]').click();

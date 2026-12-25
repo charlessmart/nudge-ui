@@ -63,7 +63,7 @@ export function buildSheetSetupPrompt(input: SheetSetupInput): string {
     "Requirements:",
     "- Default-export a React component that renders `children` inside the providers the failing components need. "
       + "It also receives `component: { id, name }` if you want to vary by component.",
-    "- Read the application's entry (for example src/main.tsx, src/App.tsx or app/layout.tsx) to find those providers "
+    "- Read the application's entry (for example src/main.tsx, src/App.tsx, app/root.tsx or app/layout.tsx) to find those providers "
       + "and reuse them. Prefer light stand-ins for anything with side effects: a MemoryRouter for a router, a fresh "
       + "QueryClient for react-query, an empty store for state.",
     "- Do not render the application's pages, start network requests, timers or analytics, or read secrets.",

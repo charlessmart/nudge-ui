@@ -1,35 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { parse } from "@babel/parser";
-import {
-  resolveHostComponentPolicy,
-  type ResolveHostComponentPolicyOptions,
-} from "./componentPolicyResolution.ts";
-import { defaultReactComponentProtocols } from "./reactComponentProtocols.ts";
-import { injectIdentity } from "./reactIdentity.ts";
+import { decodeCallsites, type ModuleCallsites } from "./callsiteRecords.ts";
+import { injectIdentity, markModule } from "./reactIdentity.ts";
 
-async function resolveTestPolicy(
-  code: string,
-  resolutions: Readonly<Record<string, string>>,
-  files: Readonly<Record<string, string>>,
-  options: ResolveHostComponentPolicyOptions = {},
-) {
-  return resolveHostComponentPolicy(code, "/project/src/App.tsx", {
-    async resolve(specifier) {
-      return resolutions[specifier] ?? null;
-    },
-    async read(id) {
-      return files[id] ?? null;
-    },
-    isProjectSource(id) {
-      return id.startsWith("/project/src/");
-    },
-    sourcePath(id) {
-      return id.slice("/project/".length);
-    },
-  }, {
-    moduleProtocols: defaultReactComponentProtocols,
-    ...options,
-  });
+const LAST_LINE = /\n;globalThis\.document&&\(globalThis\.__nudgeUiCallsites\?\?=\[\]\)\.push\((.*)\);\n$/;
+
+/** What the page is told about the components a module uses. */
+function registeredCallsites(code: string, componentIds?: Record<string, string>) {
+  const result = markModule(code, "/project/src/App.tsx", "/project", { instrumentComponents: true })?.finish(componentIds);
+  const said = LAST_LINE.exec(result?.code ?? "")?.[1];
+  return said ? decodeCallsites(JSON.parse(said) as ModuleCallsites) : [];
 }
 
 describe("injectIdentity — data-src", () => {
@@ -98,6 +78,18 @@ describe("injectIdentity — data-src", () => {
   });
 
 
+});
+
+describe("injectIdentity — the root element", () => {
+  const layout = (html: string): string => injectIdentity(`const Layout = () => ${html};`, "/src/Layout.tsx")!.code;
+
+  it("keeps React from warning about what Nudge sets on it", () => {
+    expect(layout(`<html lang="en"><body /></html>`)).toContain(` suppressHydrationWarning lang="en">`);
+  });
+
+  it("leaves the app's own choice alone", () => {
+    expect(layout(`<html suppressHydrationWarning={false}><body /></html>`)).not.toContain(` suppressHydrationWarning `);
+  });
 });
 
 describe("injectIdentity — data-cprops", () => {
@@ -219,212 +211,129 @@ describe("injectIdentity — data-cprops", () => {
   });
 });
 
-describe("injectIdentity — React component invocation instrumentation", () => {
-  it("wraps custom component invocations with dev runtime metadata", () => {
+describe("injectIdentity — component callsites", () => {
+  it("tells the page about each use of a component, and leaves the element as it was written", () => {
     const code = `function App() { return <Button variant="primary" disabled={false}>Save</Button>; } function Button() { return null; }`;
-    const result = injectIdentity(code, "/project/src/App.tsx", "/project", {
-      instrumentComponents: true,
-    });
+    const result = injectIdentity(code, "/project/src/App.tsx", "/project", { instrumentComponents: true });
 
+    expect(LAST_LINE.exec(result!.code)?.[1])
+      .toBe('["src/App.tsx",{"Button":"src/App#Button"},[[1,26,"Button","variant disabled children"]]]');
     expect(result?.code).toContain(
-      'import { instrumentReactComponent as __nudgeUiInstrumentComponent } from "nudge-ui/internal/component-runtime";',
+      'return <Button data-cid="Button" data-src="src/App.tsx:1:26" data-cprops="variant:primary,disabled:false" variant="primary" disabled={false}>Save</Button>;',
     );
-    expect(result?.code).toContain("__nudgeUiInstrumentComponent(<Button");
-    expect(result?.code).toContain('"callsiteId":"src/App.tsx:1:26"');
-    expect(result?.code).toContain('"componentName":"Button"');
-    expect(result?.code).toContain('"componentId":"src/App#Button"');
-    expect(result?.code).toContain('"variant":"literal"');
-    expect(result?.code).toContain('"disabled":"literal"');
+    expect(registeredCallsites(code)).toEqual([{
+      callsiteId: "src/App.tsx:1:26",
+      componentId: "src/App#Button",
+      componentName: "Button",
+      file: "src/App.tsx",
+      line: 1,
+      column: 26,
+      authoredProps: { variant: "literal", disabled: "literal", children: "literal" },
+    }]);
   });
 
-  it("uses an expression container when instrumenting a JSX child", () => {
-    const code = `function App() { return <main><Button /></main>; } function Button() { return null; }`;
-    const result = injectIdentity(code, "/src/App.tsx", undefined, {
-      instrumentComponents: true,
+  it("records how each prop is written", () => {
+    const props = (jsx: string) => registeredCallsites(`const App = ({ label, rest, items }) => ${jsx};`)[0]?.authoredProps;
+
+    expect(props(`<Button aria-label="Go" size={2} wide onClick={run} />`)).toEqual({
+      "aria-label": "literal", size: "literal", wide: "literal", onClick: "expression",
     });
-    expect(result?.code).toContain(
-      "<main data-cid=\"App\" data-src=\"src/App.tsx:1:26\">{__nudgeUiInstrumentComponent(<Button",
-    );
+    expect(props("<Button {...rest} label={label} />")).toEqual({ "...": "spread", label: "expression" });
+    expect(props("<Button>Save</Button>")).toEqual({ children: "literal" });
+    expect(props("<Button>{label}</Button>")).toEqual({ children: "expression" });
+    expect(props("<Button>{...items}</Button>")).toEqual({ children: "spread" });
+    expect(props("<Button><b>Save</b></Button>")).toEqual({});
+    expect(props(`<Button key="a" ref={rest} />`)).toEqual({});
   });
 
-  it("records primitive children authorship in component invocation metadata", () => {
-    const literal = injectIdentity(
-      `function App() { return <Button>Save</Button>; } function Button() { return null; }`,
-      "/src/App.tsx",
-      undefined,
-      { instrumentComponents: true },
-    );
-    expect(literal?.code).toContain('"children":"literal"');
+  it("names the export a component comes from, as far as the import tells", () => {
+    const ids = registeredCallsites(`
+      import Card from "./ui/Card";
+      import { Button as Action, Tabs } from "@acme/ui";
+      import * as Menu from "../menu";
+      const Local = styled.div\`color: red\`;
+      export const App = () => <><Card /><Action /><Tabs.List /><Menu.Item /><Local /></>;
+    `).map(({ componentName, componentId }) => [componentName, componentId]);
 
-    const expression = injectIdentity(
-      `function App({ label }: { label: string }) { return <Button>{label}</Button>; } function Button() { return null; }`,
-      "/src/App.tsx",
-      undefined,
-      { instrumentComponents: true },
-    );
-    expect(expression?.code).toContain('"children":"expression"');
-
-    const spread = injectIdentity(
-      `function App({ children }: { children: string[] }) { return <Button>{...children}</Button>; } function Button() { return null; }`,
-      "/src/App.tsx",
-      undefined,
-      { instrumentComponents: true },
-    );
-    expect(spread?.code).toContain('"children":"spread"');
+    expect(ids).toEqual([
+      ["Card", "src/ui/Card#default"],
+      ["Action", "@acme/ui#Button"],
+      ["Tabs.List", "@acme/ui#Tabs.List"],
+      ["Menu.Item", "menu#Item"],
+      ["Local", "src/App#Local"],
+    ]);
   });
 
-  it("keeps adjacent component siblings parseable without whitespace", () => {
-    const code = `function App() { return <><Meta/><Links/></>; } function Meta() { return null; } function Links() { return null; }`;
-    const result = injectIdentity(code, "/src/App.tsx", undefined, {
-      instrumentComponents: true,
-    });
+  it("lists the imported components, and takes the ids they were traced to", () => {
+    const code = `
+      import { Button } from "@/ui";
+      const Local = () => <hr />;
+      export const App = () => <main><Button /><Button /><Local /></main>;
+    `;
+    const marked = markModule(code, "/project/src/App.tsx", "/project", { instrumentComponents: true });
 
-    expect(() =>
-      parse(result!.code, {
-        sourceType: "module",
-        plugins: ["jsx", "typescript"],
-      }),
-    ).not.toThrow();
+    expect([...marked!.imported]).toEqual([["Button", { source: "@/ui", exportName: "Button" }]]);
+    expect(registeredCallsites(code, { Button: "src/ui/Button#Button" }).map(({ componentId }) => componentId))
+      .toEqual(["src/ui/Button#Button", "src/ui/Button#Button", "src/App#Local"]);
   });
 
-  it("does not wrap intrinsic host elements", () => {
-    const code = `function App() { return <main><span>Hi</span></main>; }`;
-    const result = injectIdentity(code, "/src/App.tsx", undefined, {
-      instrumentComponents: true,
-    });
-    expect(result?.code).not.toContain("__nudgeUiInstrumentComponent");
-    expect(result?.code).not.toContain("nudge-ui/internal/component-runtime");
+  it("keeps the children and slots a component receives exactly as written", () => {
+    const code = `
+      import { Tabs, Tab } from "./tabs";
+      export const App = () => <Tabs aside={<Tab />}>{open && <><Tab label="a" /><span>b</span></>}</Tabs>;
+    `;
+    const result = injectIdentity(code, "/src/App.tsx", undefined, { instrumentComponents: true })!;
+    const unmarked = result.code.replace(LAST_LINE, "").replace(/ data-[\w-]+="[^"]*"/g, "");
+
+    expect(unmarked).toBe(code);
   });
 
-  it("qualifies imported components by local module or package export", async () => {
-    const localSource =
-      `import { Button as Action } from "./ui/Button"; export const App = () => <Action />;`;
-    const hostPolicy = await resolveTestPolicy(localSource, {
-      "./ui/Button": "/project/src/ui/Button.tsx",
-    }, {
-      "/project/src/ui/Button.tsx": "export function Button() { return <button />; }",
-    });
-    const local = injectIdentity(
-      localSource,
-      "/project/src/App.tsx",
-      "/project",
-      { instrumentComponents: true, hostPolicy },
-    );
-    expect(local?.code).toContain('"componentId":"src/ui/Button#Button"');
-
-    const packaged = injectIdentity(
-      `import { Button } from "@work/design-system"; export const App = () => <Button />;`,
-      "/project/src/App.tsx",
-      "/project",
-      { instrumentComponents: true, compatibleComponentImports: { "@work/design-system": ["Button"] } },
-    );
-    expect(packaged?.code).toContain('"componentId":"@work/design-system#Button"');
-  });
-
-  it("preserves React Router structural exports and instruments the page rendered by a route", async () => {
-    const code = `import { Routes as RouteList, Route as Entry } from "react-router-dom";
-import { Dashboard } from "./Dashboard";
-export const App = () => <RouteList><Entry path="/" element={<Dashboard />} /></RouteList>;`;
-    const hostPolicy = await resolveTestPolicy(code, {
-      "react-router-dom": "/project/node_modules/react-router-dom/index.js",
-      "./Dashboard": "/project/src/Dashboard.tsx",
-    }, {
-      "/project/src/Dashboard.tsx": "export function Dashboard() { return <main />; }",
-    });
-    const result = injectIdentity(code, "/project/src/App.tsx", "/project", {
-      instrumentComponents: true,
-      hostPolicy,
-    });
-
-    expect(result?.code).not.toContain("__nudgeUiInstrumentComponent(<RouteList");
-    expect(result?.code).not.toContain("__nudgeUiInstrumentComponent(<Entry");
-    expect(result?.code).toContain("__nudgeUiInstrumentComponent(<Dashboard");
-    expect(result?.code).toContain('data-src="src/App.tsx:3:');
-  });
-
-  it("preserves namespace Router exports even when a compatibility entry is provided", async () => {
-    const code = `import * as Router from "react-router";
-export const App = () => <Router.Routes><Router.Route path="/" element={<main>Home</main>} /></Router.Routes>;`;
-    const hostPolicy = await resolveTestPolicy(code, {
-      "react-router": "/project/node_modules/react-router/index.js",
-    }, {}, {
-      compatibleComponentImports: { "react-router": ["Routes", "Route"] },
-    });
-    const result = injectIdentity(code, "/src/App.tsx", undefined, {
-      instrumentComponents: true,
-      hostPolicy,
-    });
-
-    expect(result?.code).not.toContain("__nudgeUiInstrumentComponent");
-    expect(result?.code).toContain('<main data-cid="App"');
-    expect(result?.code).toContain("Home</main>");
-  });
-
-  it("requires exact compatibility metadata for package exports", () => {
-    const code = `import { Button as Action, Menu } from "@ui/components";
-import * as Other from "@other/components";
-export const App = () => <main><Action /><Menu /><Other.Button /></main>;`;
-    const result = injectIdentity(code, "/src/App.tsx", undefined, {
-      instrumentComponents: true,
-      compatibleComponentImports: { "@ui/components": ["Button"] },
-    });
-
-    expect(result?.code).toContain("__nudgeUiInstrumentComponent(<Action");
-    expect(result?.code).not.toContain("__nudgeUiInstrumentComponent(<Menu");
-    expect(result?.code).not.toContain("__nudgeUiInstrumentComponent(<Other.Button");
-  });
-
-  it("does not infer safety for an unresolved or shadowed component binding", () => {
-    const code = `import { Button } from "./Button";
-export function App({ Button }) { return <main><Button /><Unknown /></main>; }`;
+  it("leaves elements, React's own fragments and components with an authored mark out", () => {
+    const code = `
+      import React, { Fragment } from "react";
+      export const App = () => <main><Fragment key="a"><span /></Fragment><React.Fragment /><Card data-src="custom" /></main>;
+    `;
     const result = injectIdentity(code, "/src/App.tsx", undefined, { instrumentComponents: true });
 
-    expect(result?.code).not.toContain("__nudgeUiInstrumentComponent");
-    expect(result?.code).toContain('data-cid="Button"');
-    expect(result?.code).toContain('data-cid="Unknown"');
+    expect(result?.code).not.toMatch(LAST_LINE);
+    expect(result?.code).not.toMatch(/<(?:React\.)?Fragment[^>]*data-/);
+    expect(result?.code).toContain("<span data-cid=");
   });
 
-  it("preserves component values passed as unverified children or slot props", () => {
-    const code = `import { Slot } from "unknown-library";
-import { Button } from "./Button";
-export const App = () => <Slot icon={<Button />}>{true && <><Button /><span>Label</span></>}</Slot>;`;
+  it("only marks the elements when the page has no use for components", () => {
+    const result = injectIdentity(`const App = () => <Button />;`, "/src/App.tsx");
+    expect(result?.code).toBe(`const App = () => <Button data-cid="Button" data-src="src/App.tsx:1:20" />;`);
+  });
+
+  it("keeps the module valid whatever stands around a component", () => {
+    const code = `function App() { return <><Meta/><Links/>{list.map((item) => <Item key={item} />)}</>; }`;
     const result = injectIdentity(code, "/src/App.tsx", undefined, { instrumentComponents: true });
 
-    expect(result?.code).not.toContain("__nudgeUiInstrumentComponent");
-    expect(result?.code).toContain('<span data-cid="App"');
+    expect(() => parse(result!.code, { sourceType: "module", plugins: ["jsx", "typescript"] })).not.toThrow();
   });
 
-  it("retains component semantics through transparent React render containers", async () => {
-    const code = `import React, { Suspense as Pending } from "react";
-import { Button, Loading } from "./ui";
-export const App = () => <React.Fragment><Pending fallback={<Loading />}><Button /></Pending></React.Fragment>;`;
-    const hostPolicy = await resolveTestPolicy(code, {
-      react: "/project/node_modules/react/index.js",
-      "./ui": "/project/src/ui.tsx",
-    }, {
-      "/project/src/ui.tsx": [
-        "export function Button() { return <button />; }",
-        "export function Loading() { return <p />; }",
-      ].join("\n"),
-    });
-    const result = injectIdentity(code, "/src/App.tsx", undefined, {
-      instrumentComponents: true,
-      hostPolicy,
-    });
+  it("adds nothing in front of a module's own first line, and stands clear of an open last one", () => {
+    const code = `"use client";\nconst App = () => <Button />; // the end`;
+    const result = injectIdentity(code, "/src/App.tsx", undefined, { instrumentComponents: true })!;
 
-    expect(result?.code).not.toContain("__nudgeUiInstrumentComponent(<React.Fragment");
-    expect(result?.code).not.toContain("__nudgeUiInstrumentComponent(<Pending");
-    expect(result?.code).toContain("__nudgeUiInstrumentComponent(<Loading");
-    expect(result?.code).toContain("__nudgeUiInstrumentComponent(<Button");
+    expect(result.code.startsWith(`"use client";\nconst App = () => <Button `)).toBe(true);
+    expect(result.code).toMatch(/\/\/ the end\n;globalThis\.document&&/);
   });
 
-  it("recognizes locally defined React memo and forwardRef components", () => {
-    const code = `import { forwardRef, memo } from "react";
-const Button = memo(forwardRef((props, ref) => <button ref={ref} />));
-export const App = () => <Button />;`;
-    const result = injectIdentity(code, "/src/App.tsx", undefined, { instrumentComponents: true });
+  it("does not register anything twice when a module passes through again", () => {
+    const code = `const App = () => <Button />;`;
+    const once = injectIdentity(code, "/src/App.tsx", undefined, { instrumentComponents: true })!;
+    expect(injectIdentity(once.code, "/src/App.tsx", undefined, { instrumentComponents: true })).toBeNull();
+  });
 
-    expect(result?.code).toContain("__nudgeUiInstrumentComponent(<Button");
-    expect(result?.code).toContain('<button data-cid=');
+  it("keeps out-of-root identity project-relative instead of machine-absolute", () => {
+    const result = injectIdentity(
+      "export function Button() { return <button />; }",
+      "/repo/packages/ui/src/Button.tsx",
+      "/repo/apps/web",
+    );
+
+    expect(result?.code).toContain('data-src="../../packages/ui/src/Button.tsx:1:');
+    expect(result?.code).not.toContain("/repo/packages/ui/src/Button.tsx");
   });
 });

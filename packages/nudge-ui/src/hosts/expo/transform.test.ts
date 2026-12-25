@@ -27,21 +27,23 @@ describe("Expo module transform", () => {
 
     expect(code).toContain(`<View dataSet={{cid:"RideCard",src:"components/RideCard.tsx:4:11"}}>`);
     expect(code).toContain(`<Badge data-cid="Badge" data-src="components/RideCard.tsx:4:17"`);
-    expect(code).toContain(`from "nudge-ui/internal/component-runtime"`);
+    expect(code).toContain(`.push(["components/RideCard.tsx",{"Badge":"components/Badge#Badge"},[[4,17,"Badge",""]]]);`);
   });
 
   it("keeps every authored line where it was", () => {
     const code = transformExpoModuleSource(CARD, "/work/rider/components/RideCard.tsx", WEB, SETTINGS) ?? "";
+    const authored = code.replace(/ data(?:Set=\{\{[^}]*\}\}|-[\w-]+="[^"]*")/g, "").split("\n");
 
-    expect(code.split("\n")).toHaveLength(CARD.split("\n").length);
-    expect(code.split("\n")[0]).toMatch(/^import \{ registerReactCallsites as __nudgeUiRegisterCallsites \}.*import \{ View \} from "react-native";$/);
+    expect(authored.slice(0, 5)).toEqual(CARD.split("\n").slice(0, 5));
   });
 
-  it("puts the runtime binding after a directive prologue", () => {
-    const source = `"use client";\n${CARD}`;
-    const code = transformExpoModuleSource(source, "/work/rider/components/RideCard.tsx", WEB, SETTINGS) ?? "";
+  it("puts the bootstrap after a directive prologue", () => {
+    const code = transformExpoModuleSource(`"use client";\n${CARD}`, "/work/rider/components/RideCard.tsx", WEB, {
+      ...SETTINGS,
+      bootstrap: "/work/rider/.nudge/expo/bootstrap.js",
+    }) ?? "";
 
-    expect(code.startsWith(`"use client";import { registerReactCallsites`)).toBe(true);
+    expect(code.startsWith(`"use client";import "/work/rider/.nudge/expo/bootstrap.js";\n`)).toBe(true);
   });
 
   it("never instruments native platforms or production bundles", () => {
@@ -56,11 +58,12 @@ describe("Expo module transform", () => {
       CARD,
       "/work/rider/app/index.tsx",
       { ...WEB, environment: "node" },
-      SETTINGS,
+      { ...SETTINGS, bootstrap: "/work/rider/.nudge/expo/bootstrap.js" },
     ) ?? "";
 
     expect(code).toContain("dataSet={{cid:");
-    expect(code).not.toContain("nudge-ui/internal/component-runtime");
+    expect(code).not.toContain("__nudgeUiCallsites");
+    expect(code).not.toContain("bootstrap.js");
   });
 
   it("instruments declared source roots and skips dependencies and Nudge UI itself", () => {

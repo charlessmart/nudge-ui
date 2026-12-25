@@ -2,9 +2,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
-import { REACT_RENDERER_CAPTURE_SCRIPT } from "../../../hosts/reactRendererCapture.ts";
+import { REACT_RENDERER_CAPTURE_SCRIPT } from "./rendererCaptureScript.ts";
 import { configureNudgeUiRuntime, getNudgeUiRuntimeConfig } from "../../runtime/runtimeConfig.ts";
-import { registerReactCallsites, resetReactComponentRuntime } from "./runtime.tsx";
+import { registerReactCallsites } from "./callsites.ts";
+import { startReactComponentRuntime } from "./runtime.ts";
 import type { ComponentInvocationMeta } from "../types.ts";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,10 +39,11 @@ async function flush(): Promise<void> {
 describe("variant marker stamping", () => {
   let root: Root;
   let host: HTMLElement;
+  let stop: () => void;
   const baseline = getNudgeUiRuntimeConfig();
 
   beforeEach(() => {
-    resetReactComponentRuntime();
+    stop = startReactComponentRuntime();
     configureNudgeUiRuntime({
       ...baseline,
       capabilities: { ...baseline.capabilities, componentSemantics: true },
@@ -65,7 +67,7 @@ describe("variant marker stamping", () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
-    resetReactComponentRuntime();
+    stop();
     configureNudgeUiRuntime(baseline);
   });
 

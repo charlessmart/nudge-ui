@@ -17,8 +17,10 @@ export function artifactTitleSlug(title: string): string {
   return slug || FALLBACK_SLUG;
 }
 
+/** Not `randomUUID`: browsers leave it out on plain http, as when the dev server runs on another machine. */
 export function shortArtifactId(): string {
-  return globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, HTML_ARTIFACT_SHORT_ID_LENGTH);
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(HTML_ARTIFACT_SHORT_ID_LENGTH / 2));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export function createArtifactId(title: string, suffix = shortArtifactId()): string {

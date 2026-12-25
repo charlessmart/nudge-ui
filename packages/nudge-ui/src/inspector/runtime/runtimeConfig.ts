@@ -48,6 +48,8 @@ export interface NudgeUiRuntimeConfig {
   readonly componentContracts: readonly ComponentContract[];
   readonly demo?: boolean;
   readonly componentSheet?: boolean;
+  /** Present when the host reads the components the app has not loaded only on request. */
+  readonly componentCatalog?: "partial" | "complete";
   readonly demoPages?: readonly string[];
   readonly demoCardLabels?: readonly string[];
 }
@@ -302,6 +304,9 @@ export function normalizeNudgeUiRuntimeConfig(input: unknown): NudgeUiRuntimeCon
     ) as NudgeUiRuntimeConfig["componentContracts"],
     ...(demo === true ? { demo: true } : {}),
     ...(input.componentSheet === true ? { componentSheet: true } : {}),
+    ...(input.componentCatalog === "partial" || input.componentCatalog === "complete"
+      ? { componentCatalog: input.componentCatalog }
+      : {}),
     ...(demoPages === undefined ? {} : { demoPages }),
     ...(demoCardLabels === undefined ? {} : { demoCardLabels }),
   });

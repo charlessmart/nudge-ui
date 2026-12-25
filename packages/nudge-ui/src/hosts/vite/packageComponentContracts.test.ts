@@ -6,7 +6,6 @@ import { nudgeUi } from "./index.ts";
 
 interface TestPlugin {
   configResolved(config: { root: string; command: "serve" }): void;
-  buildStart(): void;
   transform: {
     handler(code: string, id: string): Promise<{ code: string } | null>;
   };
@@ -83,22 +82,16 @@ describe("npm package component contracts", () => {
     writeFileSync(join(appRoot, "App.tsx"), appSource);
 
     try {
-      const [rawPlugin] = nudgeUi({
-        compatibleComponentImports: {
-          "@fixture/design-system/components": ["Button"],
-        },
-      });
+      const [rawPlugin] = nudgeUi();
       const plugin = rawPlugin as unknown as TestPlugin;
       plugin.configResolved({ root, command: "serve" });
-      plugin.buildStart();
 
       const appResult = await plugin.transform.handler.call({
         resolve: async () => null,
-        warn: () => undefined,
       }, appSource, join(appRoot, "App.tsx"));
-      expect(appResult?.code)
-        .toContain('"componentId":"@fixture/design-system/components#Button"');
-      expect(appResult?.code).toContain('"variant":"literal"');
+      expect(appResult?.code).toContain(
+        '["src/App.tsx",{"Button":"@fixture/design-system/components#Button"},[[4,17,"Button","variant"]]]',
+      );
 
       const virtual = await plugin.load("\0virtual:nudge-ui-components");
       const catalog = componentCatalog(virtual!);
@@ -126,58 +119,36 @@ describe("npm package component contracts", () => {
     }
   });
 
-  it("resolves aliases and structural re-exports before instrumenting JSX", async () => {
-    const root = mkdtempSync(join(tmpdir(), "nudge-ui-host-policy-"));
+  it("names a component by where it is declared, through aliases and barrels", async () => {
+    const root = mkdtempSync(join(tmpdir(), "nudge-ui-component-origin-"));
     const appRoot = join(root, "src");
-    const structuralBarrel = join(appRoot, "structural.ts");
+    const barrel = join(appRoot, "ui.ts");
     const pageModule = join(appRoot, "Page.tsx");
     mkdirSync(appRoot, { recursive: true });
-    writeFileSync(
-      structuralBarrel,
-      'export { Provider, Item } from "structural-library";\n',
-    );
-    writeFileSync(pageModule, "export function Page() { return <main />; }\n");
+    writeFileSync(barrel, 'export { Dialog } from "overlay-library";\nexport { default as Page } from "./Page";\n');
+    writeFileSync(pageModule, "function MainPage() { return <main />; }\nexport default MainPage;\n");
 
     const source = [
-      'import { Provider, Item } from "@/structural";',
-      'import { Page } from "@/Page";',
-      "export const App = () => <Provider><Item content={<Page />} /></Provider>;",
+      'import { Dialog, Page } from "@/ui";',
+      "export const App = () => <Dialog content={<Page />} />;",
     ].join("\n");
-    const [rawPlugin] = nudgeUi({
-      componentProtocols: {
-        "structural-library": {
-          default: { wrap: false },
-          exports: {
-            Provider: { wrap: false, slots: { children: "rendered" } },
-            Item: { wrap: false, slots: { content: "rendered" } },
-          },
-        },
-      },
-    });
+    const [rawPlugin] = nudgeUi();
     const plugin = rawPlugin as unknown as TestPlugin;
     plugin.configResolved({ root, command: "serve" });
-    const warnings: string[] = [];
 
     try {
       const result = await plugin.transform.handler.call({
         async resolve(specifier: string) {
-          if (specifier === "@/structural") return { id: structuralBarrel };
-          if (specifier === "@/Page") return { id: pageModule };
-          if (specifier === "structural-library") {
-            return { id: join(root, "node_modules", "structural-library", "index.js") };
+          if (specifier === "@/ui") return { id: barrel };
+          if (specifier === "./Page") return { id: pageModule };
+          if (specifier === "overlay-library") {
+            return { id: join(root, "node_modules", "overlay-library", "index.js") };
           }
           return null;
         },
-        warn(message: string) {
-          warnings.push(message);
-        },
       }, source, join(appRoot, "App.tsx"));
 
-      expect(result?.code).not.toContain("__nudgeUiInstrumentComponent(<Provider");
-      expect(result?.code).not.toContain("__nudgeUiInstrumentComponent(<Item");
-      expect(result?.code).toContain("__nudgeUiInstrumentComponent(<Page");
-      expect(result?.code).toContain('"componentId":"src/Page#Page"');
-      expect(warnings).toEqual([]);
+      expect(result?.code).toContain('{"Dialog":"overlay-library#Dialog","Page":"src/Page#MainPage"}');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

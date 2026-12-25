@@ -47,7 +47,7 @@ export default defineConfig({
         baseURL: DEV_URL,
       },
       testMatch:
-        /(?:tailwind-landing|isolation|token-picker|at-rule-context|components)\.dev\.spec\.ts/,
+        /(?:tailwind-landing|isolation|token-picker|at-rule-context|components|overlays-stay-open)\.dev\.spec\.ts/,
     },
     {
       name: "prod",
@@ -57,7 +57,7 @@ export default defineConfig({
         launchOptions: { chromiumSandbox: true },
         baseURL: PROD_URL,
       },
-      testMatch: /nudge-ui\.prod\.spec\.ts/,
+      testMatch: /(?:nudge-ui|overlays-stay-open)\.prod\.spec\.ts/,
     },
   ],
   webServer: [

@@ -8,7 +8,7 @@ const { version: nudgeUiVersion } = JSON.parse(readFileSync(new URL("../packages
 export default defineConfig(({ command }) => ({
   define: { __NUDGE_UI_VERSION__: JSON.stringify(nudgeUiVersion) },
   // SAFETY: nudgeUi returns a Vite plugin, which Vite's PluginOption union accepts, so the cast only widens to the union member.
-  plugins: [react(), nudgeUi({
+  plugins: [react(command === "build" ? { jsxImportSource: "/src/editable" } : {}), nudgeUi({
     demo: true,
     demoPages: [
       "/?landing-version=1",

@@ -109,8 +109,8 @@ export function GridPicker({ domElement: el, editTarget, revision = 0, onAfterEd
       setHovered(null);
     }
 
-    document.addEventListener("pointerdown", closeOnOutsidePointer);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("pointerdown", closeOnOutsidePointer, true);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer, true);
   }, [open]);
 
   useLayoutEffect(() => {

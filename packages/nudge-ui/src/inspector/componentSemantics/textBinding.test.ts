@@ -3,17 +3,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { componentContracts } from "virtual:nudge-ui-components";
 import { registerComponentRuntimeAdapter } from "./adapterRegistry.ts";
 import { resolveTextBinding } from "./textBinding.ts";
-import type { ComponentRuntimeAdapter } from "./types.ts";
-import "./react/runtime.tsx";
+import type { ComponentInvocationMeta, ComponentRuntimeAdapter } from "./types.ts";
+import { registerReactCallsites } from "./react/callsites.ts";
+import { reactComponentRuntimeAdapter } from "./react/runtime.ts";
 
-function boundary(meta: Record<string, unknown>, props: Record<string, unknown>) {
-  const type = Object.assign(() => null, {
-    [Symbol.for("nudge-ui.react-component-boundary")]: true,
-  });
-  return {
-    type,
-    memoizedProps: { meta, element: { props } },
-  };
+function usedAt(meta: ComponentInvocationMeta, props: Record<string, unknown>) {
+  registerReactCallsites([meta]);
+  return { type: () => null, memoizedProps: { ...props, "data-src": meta.callsiteId } };
 }
 
 function fixture(
@@ -26,7 +22,7 @@ function fixture(
   element.textContent = text;
   (element as unknown as Record<string, unknown>)["__reactFiber$test"] = {
     type: "button",
-    return: boundary({
+    return: usedAt({
       callsiteId: "src/App.tsx:4:3",
       componentId: "src/ui/Button#Button",
       componentName,
@@ -42,6 +38,7 @@ function fixture(
 
 describe("resolveTextBinding", () => {
   beforeEach(() => {
+    registerComponentRuntimeAdapter(reactComponentRuntimeAdapter);
     componentContracts.length = 0;
     document.body.replaceChildren();
   });
@@ -108,8 +105,8 @@ describe("resolveTextBinding", () => {
     });
     const element = fixture("Same", { children: "Same" });
     const first = (element as unknown as Record<string, unknown>)["__reactFiber$test"] as { return: unknown };
-    const buttonBoundary = first.return;
-    const otherBoundary = boundary({
+    const buttonUse = first.return;
+    const otherUse = usedAt({
       callsiteId: "src/Other.tsx:8:3",
       componentId: "src/ui/Other#Other",
       componentName: "Other",
@@ -118,8 +115,8 @@ describe("resolveTextBinding", () => {
       column: 3,
       authoredProps: { children: "expression" },
     }, { children: "Same" });
-    first.return = otherBoundary;
-    (otherBoundary as { return?: unknown }).return = buttonBoundary;
+    first.return = otherUse;
+    (otherUse as { return?: unknown }).return = buttonUse;
     const resolved = resolveTextBinding(element);
     expect(resolved).toMatchObject({ bindingChoices: expect.any(Array) });
     if ("bindingChoices" in resolved) {
@@ -410,7 +407,7 @@ describe("resolveTextBinding", () => {
     element.textContent = "Rendered copy";
     (element as unknown as Record<string, unknown>)["__reactFiber$test"] = {
       type: "p",
-      return: boundary({
+      return: usedAt({
         callsiteId: "src/App.tsx:20:5",
         componentId: "src/Page#Page",
         componentName: "Page",

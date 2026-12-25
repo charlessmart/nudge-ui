@@ -93,7 +93,6 @@ function verifyPackage(packageRoot) {
       "./virtual-design-tokens",
       "./internal/client",
       "./internal/inspector",
-      "./internal/component-runtime",
       "./internal/component-sheet",
       "./internal/host-runtime",
       "./internal/page-inspector",

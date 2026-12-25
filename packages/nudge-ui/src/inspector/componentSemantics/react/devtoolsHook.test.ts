@@ -1,17 +1,21 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { onCommit, propEditingRenderer, rememberRoot, type FiberRoot, type ReactRendererInternals } from "./devtoolsHook.ts";
+import { propEditingRenderer, rememberRoot, trackedRoots, type FiberRoot, type ReactRendererInternals } from "./devtoolsHook.ts";
+import { REACT_RENDERER_CAPTURE_SCRIPT } from "./rendererCaptureScript.ts";
 
 interface TestHook {
   renderers: Map<number, ReactRendererInternals>;
-  onCommitFiberRoot?: (rendererId: number, root: FiberRoot) => void;
+  inject(renderer: ReactRendererInternals): number;
+  onCommitFiberRoot(rendererId: number, root: FiberRoot): void;
 }
 
 function installHook(renderers: Array<[number, ReactRendererInternals]>): TestHook {
-  const hook: TestHook = { renderers: new Map(renderers), onCommitFiberRoot: () => undefined };
+  const hook: TestHook = { renderers: new Map(renderers), inject: () => 0, onCommitFiberRoot: () => undefined };
   Reflect.set(globalThis, "__REACT_DEVTOOLS_GLOBAL_HOOK__", hook);
-  onCommit(() => undefined);
+  new Function("window", REACT_RENDERER_CAPTURE_SCRIPT)(globalThis);
   return hook;
 }
+
+const drawn = (): FiberRoot => ({ current: { child: { type: "main" } } });
 
 const editing = (): ReactRendererInternals => ({ overrideProps: () => undefined });
 const production = (): ReactRendererInternals => ({});
@@ -24,16 +28,16 @@ describe("propEditingRenderer", () => {
   it("uses only the renderer that committed a root", () => {
     const owner = editing();
     const hook = installHook([[0, editing()], [1, owner]]);
-    const root: FiberRoot = { current: null };
-    hook.onCommitFiberRoot?.(1, root);
+    const root = drawn();
+    hook.onCommitFiberRoot(1, root);
 
     expect(propEditingRenderer(root)).toBe(owner);
   });
 
   it("never borrows another renderer when the owner cannot edit props", () => {
     const hook = installHook([[0, editing()], [1, production()]]);
-    const root: FiberRoot = { current: null };
-    hook.onCommitFiberRoot?.(1, root);
+    const root = drawn();
+    hook.onCommitFiberRoot(1, root);
 
     expect(propEditingRenderer(root)).toBeNull();
   });
@@ -49,5 +53,16 @@ describe("propEditingRenderer", () => {
     const ambiguous: FiberRoot = { current: null };
     rememberRoot(ambiguous);
     expect(propEditingRenderer(ambiguous)).toBeNull();
+  });
+
+  it("lets go of a tree that was unmounted", () => {
+    const hook = installHook([[0, editing()]]);
+    const root = drawn();
+    hook.onCommitFiberRoot(0, root);
+    expect(trackedRoots()).toEqual([root]);
+
+    root.current = { child: null };
+    hook.onCommitFiberRoot(0, root);
+    expect(trackedRoots()).toEqual([]);
   });
 });

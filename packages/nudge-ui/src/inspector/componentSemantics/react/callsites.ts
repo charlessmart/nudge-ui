@@ -1,48 +1,89 @@
 import type { ComponentInvocationMeta, ComponentRootInvocation } from "../types.ts";
-import { IDENTITY_ATTRIBUTES } from "../../../compiler/identityAttributes.ts";
-import { HOST_ROOT_TAG, hostOutputCount, isHostOutput, type Fiber, type FiberProps } from "./fibers.ts";
+import { DEFINITION_ATTRIBUTE, IDENTITY_ATTRIBUTES } from "../../../compiler/identityAttributes.ts";
+import { propsWithChild } from "./boundaryChildren.ts";
+import { boundaryAround, HOST_ROOT_TAG, hostOutputCount, isHostOutput, type Fiber, type FiberProps } from "./fibers.ts";
 import {
-  commitGeneration,
+  commitCount,
   onCommit,
   propEditingRenderer,
   rememberRoot,
   trackedRoots,
-  trackedRootsAvailable,
   type FiberRoot,
   type ReactRendererInternals,
 } from "./devtoolsHook.ts";
 
-// React keeps `data-src` on a component's fiber whether or not the component forwards it to the DOM.
+// React keeps the marks of a component's tag in its props, whether or not the component forwards them to the DOM.
 
-const IDENTITY_PROPS: ReadonlySet<string> = new Set(IDENTITY_ATTRIBUTES);
+const MARK_PROPS: ReadonlySet<string> = new Set([...IDENTITY_ATTRIBUTES, DEFINITION_ATTRIBUTE]);
+const NO_MARKS: readonly string[] = [];
 const callsites = new Map<string, ComponentInvocationMeta>();
-let overridesByCallsite = new Map<string, FiberProps>();
+let overridesByCallsite: ReadonlyMap<string, FiberProps> = new Map();
 
-export interface TaggedInvocation {
+export interface Invocation {
   meta: ComponentInvocationMeta;
   fiber: Fiber;
-  depth: number;
-  root: FiberRoot | null;
+}
+
+export interface MountedCallsite {
+  meta: ComponentInvocationMeta;
+  fibers: Fiber[];
 }
 
 export function registerReactCallsites(metas: readonly ComponentInvocationMeta[]): void {
   for (const meta of metas) callsites.set(meta.callsiteId, meta);
   registrations += 1;
-  observeCommits();
-}
-
-export function taggedCallsite(fiber: Fiber): ComponentInvocationMeta | null {
-  if (isHostOutput(fiber)) return null;
-  const src = fiber.memoizedProps?.["data-src"];
-  return typeof src === "string" ? callsites.get(src) ?? null : null;
 }
 
 export function invocationProps(fiber: Fiber): FiberProps {
   const props: Record<keyof FiberProps, FiberProps[string]> = {};
   for (const [name, value] of Object.entries(fiber.memoizedProps ?? {})) {
-    if (!IDENTITY_PROPS.has(name)) props[name] = value;
+    if (!MARK_PROPS.has(name)) props[name] = value;
   }
   return props;
+}
+
+/** A tag that spreads props has two marks. The definition mark is its own, as `data-src` may be part of the spread. */
+function marksOf(props: FiberProps | null | undefined): readonly string[] {
+  const definition = props?.[DEFINITION_ATTRIBUTE];
+  const source = props?.["data-src"];
+  if (typeof source !== "string") return typeof definition === "string" ? [definition] : NO_MARKS;
+  return typeof definition === "string" ? [definition, source] : [source];
+}
+
+/**
+ * Components pass their marks on along with their other props. So a component with a mark of one around it, listed in
+ * `above`, is a layer of that same invocation when there is no element in between. When there is, it is one only if the
+ * component that made it has the mark, and not when a component made another of its own kind.
+ */
+function ownCallsite(fiber: Fiber, marks: readonly string[], above: readonly string[]): ComponentInvocationMeta | null {
+  // SAFETY: the record of a server component has none of these fields, so it reads as a component without marks.
+  const maker = fiber._debugOwner as Fiber | null | undefined;
+  const passedOn = maker && maker.type !== fiber.type ? marksOf(maker.memoizedProps) : NO_MARKS;
+  for (const mark of marks) {
+    if (above.includes(mark) || passedOn.includes(mark)) continue;
+    const meta = callsites.get(mark);
+    if (meta) return meta;
+  }
+  return null;
+}
+
+/** The invocations among `components`, which lead from an element up to the root. Nearest first. */
+function invocationsAmong(components: readonly Fiber[]): Invocation[] {
+  const found: Invocation[] = [];
+  let above = NO_MARKS;
+  for (let index = components.length - 1; index >= 0; index -= 1) {
+    const fiber = components[index]!;
+    if (isHostOutput(fiber)) {
+      above = NO_MARKS;
+      continue;
+    }
+    const marks = marksOf(fiber.memoizedProps);
+    if (marks.length === 0) continue;
+    const meta = ownCallsite(fiber, marks, above);
+    if (meta) found.unshift({ meta, fiber });
+    above = [...above, ...marks];
+  }
+  return found;
 }
 
 interface TreePosition {
@@ -61,109 +102,74 @@ function resolveRoot(host: Fiber): TreePosition {
   return { root, onCurrentTree: root.current === top };
 }
 
-function displayedFiber(fiber: Fiber, onCurrentTree: boolean): Fiber {
-  return onCurrentTree ? fiber : fiber.alternate ?? fiber;
+function componentsAbove(host: Fiber): Fiber[] {
+  const above: Fiber[] = [];
+  for (let fiber = host.return ?? null; fiber; fiber = fiber.return ?? null) above.push(fiber);
+  return above;
 }
 
-/** Nearest invocation first; fibers with no host output between them are one invocation owned by the outermost. */
-export function taggedInvocationsAbove(host: Fiber): TaggedInvocation[] {
-  if (callsites.size === 0) return [];
+/** Nearest first. Of a component that renders itself, only the nearest use is listed. */
+export function invocationsAbove(host: Fiber): { invocations: Invocation[]; root: FiberRoot | null } {
   const { root, onCurrentTree } = resolveRoot(host);
-  const found = new Map<string, TaggedInvocation>();
-  let chain: string | null = null;
-  let depth = 0;
-  for (let fiber = host.return ?? null; fiber; fiber = fiber.return ?? null) {
-    depth += 1;
-    if (isHostOutput(fiber)) {
-      chain = null;
-      continue;
-    }
-    const meta = taggedCallsite(fiber);
-    if (!meta) continue;
-    const existing = found.get(meta.callsiteId);
-    if (existing && chain === meta.callsiteId) {
-      existing.fiber = displayedFiber(fiber, onCurrentTree);
-    } else if (!existing) {
-      found.set(meta.callsiteId, { meta, fiber: displayedFiber(fiber, onCurrentTree), depth, root });
-      chain = meta.callsiteId;
-    } else {
-      chain = null;
-    }
+  const nearest = new Map<string, Invocation>();
+  for (const { meta, fiber } of invocationsAmong(componentsAbove(host))) {
+    if (nearest.has(meta.callsiteId)) continue;
+    nearest.set(meta.callsiteId, { meta, fiber: onCurrentTree ? fiber : fiber.alternate ?? fiber });
   }
-  return [...found.values()];
+  return { invocations: [...nearest.values()], root };
 }
 
-export function taggedRootInvocations(host: Fiber): Array<ComponentRootInvocation & { depth: number }> {
-  if (callsites.size === 0) return [];
-  const invocations: Array<ComponentRootInvocation & { depth: number }> = [];
-  const seen = new Set<string>();
-  let depth = 0;
-  for (let fiber = host.return ?? null; fiber && !isHostOutput(fiber); fiber = fiber.return ?? null) {
-    depth += 1;
-    const meta = taggedCallsite(fiber);
-    if (!meta || seen.has(meta.callsiteId)) continue;
-    if (hostOutputCount(fiber) !== 1) break;
-    seen.add(meta.callsiteId);
-    invocations.push({ callsiteId: meta.callsiteId, componentName: meta.componentName, depth });
-  }
-  return invocations;
+/** The invocations that draw the element and nothing else, nearest first. */
+export function rootInvocations(host: Fiber): ComponentRootInvocation[] {
+  const above = componentsAbove(host);
+  const element = above.findIndex(isHostOutput);
+  const invocations = invocationsAmong(element === -1 ? above : above.slice(0, element));
+  const shared = invocations.findIndex(({ fiber }) => hostOutputCount(fiber) !== 1);
+  return (shared === -1 ? invocations : invocations.slice(0, shared))
+    .map(({ meta: { callsiteId, componentName } }) => ({ callsiteId, componentName }));
 }
 
-// A mounted tree only changes at a commit, so one walk per root serves every inspection until the next commit; without an observer there is no signal, so nothing is cached.
+// A mounted tree only changes at a commit, so one walk per root serves every inspection until the next. A root whose commits go unseen is walked every time.
 let registrations = 0;
-const walkedRoots = new WeakMap<FiberRoot, { version: string; invocations: Map<string, Fiber[]> }>();
+const walkedRoots = new WeakMap<FiberRoot, { version: string; mounted: ReadonlyMap<string, MountedCallsite> }>();
 
-function mountedInvocations(roots: Iterable<FiberRoot>): Map<string, Fiber[]> {
-  const merged = new Map<string, Fiber[]>();
-  const commits = commitGeneration();
+export function mountedCallsites(root: FiberRoot): ReadonlyMap<string, MountedCallsite> {
+  const commits = commitCount(root);
   const version = commits === null ? null : `${commits}:${registrations}`;
-  for (const root of roots) {
-    const cached = walkedRoots.get(root);
-    const invocations = version !== null && cached?.version === version
-      ? cached.invocations
-      : walkRoot(root);
-    if (version !== null) walkedRoots.set(root, { version, invocations });
-    for (const [callsiteId, fibers] of invocations) {
-      merged.set(callsiteId, [...(merged.get(callsiteId) ?? []), ...fibers]);
-    }
-  }
-  return merged;
+  const kept = walkedRoots.get(root);
+  if (version !== null && kept?.version === version) return kept.mounted;
+  const mounted = walkRoot(root);
+  if (version !== null) walkedRoots.set(root, { version, mounted });
+  return mounted;
 }
 
-function walkRoot(root: FiberRoot): Map<string, Fiber[]> {
-  const invocations = new Map<string, Fiber[]>();
-  const top = root.current;
-  if (!top) return invocations;
-  const stack: Array<[Fiber, string | null]> = [[top, null]];
+function walkRoot(root: FiberRoot): Map<string, MountedCallsite> {
+  const mounted = new Map<string, MountedCallsite>();
+  const stack: Array<readonly [Fiber, readonly string[]]> = root.current ? [[root.current, NO_MARKS]] : [];
   while (stack.length > 0) {
-    const [fiber, chain] = stack.pop()!;
-    let next = chain;
-    if (isHostOutput(fiber)) {
-      next = null;
-    } else {
-      const meta = taggedCallsite(fiber);
-      if (meta && meta.callsiteId !== chain) {
-        const list = invocations.get(meta.callsiteId) ?? [];
-        list.push(fiber);
-        invocations.set(meta.callsiteId, list);
-        next = meta.callsiteId;
+    const [fiber, above] = stack.pop()!;
+    let below = NO_MARKS;
+    if (!isHostOutput(fiber)) {
+      const marks = marksOf(fiber.memoizedProps);
+      const meta = marks.length === 0 ? null : ownCallsite(fiber, marks, above);
+      if (meta) {
+        const known = mounted.get(meta.callsiteId);
+        if (known) known.fibers.push(fiber);
+        else mounted.set(meta.callsiteId, { meta, fibers: [fiber] });
       }
+      below = marks.length === 0 ? above : [...above, ...marks];
     }
-    for (let child = fiber.child ?? null; child; child = child.sibling ?? null) {
-      stack.push([child, next]);
-    }
+    for (let child = fiber.child ?? null; child; child = child.sibling ?? null) stack.push([child, below]);
   }
-  return invocations;
+  return mounted;
 }
 
-function rootsIncluding(root: FiberRoot | null): FiberRoot[] {
-  const roots = trackedRoots();
-  return root && !roots.includes(root) ? [...roots, root] : roots;
-}
-
-export function taggedCallsiteMultiplicity(callsiteId: string, root: FiberRoot | null = null): number | null {
+export function callsiteMultiplicity(callsiteId: string, root: FiberRoot | null = null): number | null {
   if (!callsites.has(callsiteId)) return null;
-  const count = mountedInvocations(rootsIncluding(root)).get(callsiteId)?.length ?? 0;
+  let count = 0;
+  for (const mounted of new Set(root ? [...trackedRoots(), root] : trackedRoots())) {
+    count += mountedCallsites(mounted).get(callsiteId)?.fibers.length ?? 0;
+  }
   return count > 0 ? count : null;
 }
 
@@ -175,7 +181,12 @@ interface AuthoredValue {
   present: boolean;
   value: unknown;
   applied: unknown;
+  /** How many times in a row React rendered without the override. */
+  misses: number;
 }
+
+/** A parent that renders causes one miss. An override that keeps missing never holds, and retrying it would not end. */
+const MAX_MISSES = 5;
 
 /** Authored value before override; a rendered value that is not the last override came from a parent render. */
 const authoredValues = new WeakMap<Fiber, Map<string, AuthoredValue>>();
@@ -208,17 +219,31 @@ function editInvocation(
     changed = true;
   }
   for (const [prop, value] of Object.entries(overrides ?? {})) {
-    if (Object.is(rendered[prop], value)) continue;
     const record = authored.get(prop);
+    if (Object.is(rendered[prop], value)) {
+      if (record) record.misses = 0;
+      continue;
+    }
     if (record && Object.is(rendered[prop], record.applied)) {
       record.applied = value;
+      record.misses = 0;
     } else {
-      authored.set(prop, { present: Object.hasOwn(rendered, prop), value: rendered[prop], applied: value });
+      const misses = record && Object.is(record.applied, value) ? record.misses + 1 : 0;
+      authored.set(prop, { present: Object.hasOwn(rendered, prop), value: rendered[prop], applied: value, misses });
+      if (misses > MAX_MISSES) continue;
     }
     next[prop] = value;
     changed = true;
   }
-  if (changed) renderer.overrideProps?.(fiber, [], next);
+  if (changed) renderProps(renderer, fiber, next);
+}
+
+/** A boundary hands its direct children the props of their elements whenever anything in it renders, so there the edit is made. */
+function renderProps(renderer: ReactRendererInternals, fiber: Fiber, props: FiberProps): void {
+  const boundary = boundaryAround(fiber);
+  const boundaryProps = boundary && propsWithChild(boundary, fiber, props);
+  if (boundary && boundaryProps) renderer.overrideProps?.(boundary, [], boundaryProps);
+  else renderer.overrideProps?.(fiber, [], props);
 }
 
 function applyOverrides(restoring: ReadonlyMap<string, ReadonlySet<string>> = new Map()): void {
@@ -227,48 +252,37 @@ function applyOverrides(restoring: ReadonlyMap<string, ReadonlySet<string>> = ne
   for (const root of trackedRoots()) {
     const renderer = propEditingRenderer(root);
     if (!renderer?.overrideProps) continue;
-    const invocations = mountedInvocations([root]);
+    const mounted = mountedCallsites(root);
     for (const callsiteId of callsiteIds) {
-      for (const fiber of invocations.get(callsiteId) ?? []) {
+      for (const fiber of mounted.get(callsiteId)?.fibers ?? []) {
         editInvocation(renderer, fiber, overridesByCallsite.get(callsiteId), restoring.get(callsiteId));
       }
     }
   }
 }
 
-/** Overrides for registered callsites only; wrapped callsites keep their boundary. */
-export function replaceTaggedOverrides(next: ReadonlyMap<string, FiberProps>): void {
-  const registered = new Map([...next].filter(([callsiteId]) => callsites.has(callsiteId)));
+/** The overrides of code that has not loaded yet are kept too, and apply once its components mount. */
+export function replaceCallsiteOverrides(next: ReadonlyMap<string, FiberProps>): void {
   const restoring = new Map<string, Set<string>>();
   for (const [callsiteId, props] of overridesByCallsite) {
-    const following = registered.get(callsiteId);
+    const following = next.get(callsiteId);
     const dropped = Object.keys(props).filter((prop) => !following || !Object.hasOwn(following, prop));
     if (dropped.length > 0) restoring.set(callsiteId, new Set(dropped));
   }
-  overridesByCallsite = registered;
-  observeCommits();
+  overridesByCallsite = next;
   applyOverrides(restoring);
 }
 
-// Overrides are reapplied after every commit because a parent render hands an invocation its authored props again; skipping unchanged values ends the cycle.
-let reapplyQueued = false;
-let stopObserving: (() => void) | null = null;
-function observeCommits(): void {
-  if (stopObserving) return;
-  const stop = onCommit(() => {
-    if (overridesByCallsite.size === 0 || reapplyQueued) return;
-    reapplyQueued = true;
+/** A parent that renders hands its components their authored props again, so overrides follow every commit. */
+export function keepOverridesApplied(): () => void {
+  let queued = false;
+  return onCommit(() => {
+    if (overridesByCallsite.size === 0 || queued) return;
+    queued = true;
     queueMicrotask(() => {
-      reapplyQueued = false;
+      queued = false;
+      // Values that are in place are skipped, and so are those that never hold, so this ends.
       applyOverrides();
     });
   });
-  if (trackedRootsAvailable()) stopObserving = stop;
-}
-
-export function resetTaggedCallsites(): void {
-  callsites.clear();
-  overridesByCallsite = new Map();
-  stopObserving?.();
-  stopObserving = null;
 }

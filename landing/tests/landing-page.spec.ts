@@ -141,6 +141,25 @@ test("opens the restricted demo in the shared iframe editor from Try it here", a
   expect(demoStorage).toEqual({ local: [], session: [], indexedDb: [] });
 });
 
+test("previews and undoes a component's prop in the demo", async ({ page }) => {
+  await page.goto("/?nudge-ui=on");
+  const inspectorHost = page.locator("#nudge-ui-root");
+  await inspectorHost.locator('[data-test="show-inspector"]').click();
+  const app = inspectorHost.locator("iframe[data-nudge-ui-canvas-renderer]").first().contentFrame();
+  const card = app.locator(".fg-canvas-card").first();
+  const drawn = card.locator(".fg-canvas-frame");
+  await expect(drawn).toHaveClass(/fg-canvas-frame--stack/);
+  await card.locator(".fg-canvas-label").click();
+  await expect(inspectorHost.locator('[data-test="component-props-section"]')).toHaveAttribute("data-component", "CanvasFrame");
+
+  await inspectorHost.locator('[data-test="component-prop-layout"]').click();
+  await inspectorHost.locator('.select__item[data-value="grid"]').click();
+  await expect(drawn).toHaveClass(/fg-canvas-frame--grid/);
+
+  await page.locator("html").press("ControlOrMeta+z");
+  await expect(drawn).toHaveClass(/fg-canvas-frame--stack/);
+});
+
 test("opens a refreshed editor collapsed until the page asks for the panel", async ({ page }) => {
   await page.goto("/?nudge-ui=on");
   const inspectorHost = page.locator("#nudge-ui-root");

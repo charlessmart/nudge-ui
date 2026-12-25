@@ -1,3 +1,4 @@
+import type { PageHoldMode } from "./pageHold.ts";
 import { isDocumentProjectionReport } from "../projection/renderedInstance.ts";
 import { isTextProjectionReport } from "../projection/textProjection.ts";
 import { isStructuralProjectionReport } from "../projection/structuralProjectionBoundary.ts";
@@ -10,7 +11,7 @@ import type { RendererCursor } from "../ui/customCursors.ts";
 import type { DebugViewState } from "./debugView.ts";
 
 // Bumped on every message-shape change; the controller and renderer must agree exactly.
-export const PROTOCOL_VERSION = 27;
+export const PROTOCOL_VERSION = 28;
 
 export interface FrameMessage {
   type: string;
@@ -296,6 +297,11 @@ export interface InspectorInteractionStateMessage extends RendererMessage {
   commentCursor?: string;
 }
 
+export interface PageHoldStateMessage extends RendererMessage {
+  type: "page-hold-state";
+  mode: PageHoldMode;
+}
+
 export interface DebugViewStateMessage extends RendererMessage {
   type: "debug-view-state";
   state: DebugViewState;
@@ -356,6 +362,7 @@ export type ControllerToRendererMessage =
   | ResizeTargetMessage
   | BoardGestureStateMessage
   | InspectorInteractionStateMessage
+  | PageHoldStateMessage
   | DebugViewStateMessage
   | AnimationReplayMessage;
 
@@ -524,6 +531,7 @@ export type FrameProtocolMessage =
   | WheelPanMessage
   | AppInteractionModifierMessage
   | InspectorInteractionStateMessage
+  | PageHoldStateMessage
   | DebugViewPhaseMessage
   | DebugViewStateMessage
   | AnimationReplayMessage;

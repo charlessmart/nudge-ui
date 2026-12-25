@@ -53,7 +53,7 @@ test("edits a unique component label inline and keeps one canonical change", asy
   const updatedButton = app.getByRole("button", { name: "Publish now" });
   await expect(updatedButton).toHaveText("Publish now");
   const changes = page.locator('[data-test="changes-log"]');
-  await changes.locator('[data-test="changes-toggle"]').click();
+  await page.locator('[data-test="changes-toggle"]').click();
   await expect(changes.locator('[data-test="change-row"]')).toHaveCount(1);
   await expect(changes.locator('[data-test="change-row"]')).toContainText("Label");
 
@@ -107,7 +107,7 @@ test("falls back to rendered text, restores after refresh, and supports prompt/r
   await expect(refreshedCopy).toHaveText("Updated rendered copy");
 
   const changes = page.locator('[data-test="changes-log"]');
-  await changes.locator('[data-test="changes-toggle"]').click();
+  await page.locator('[data-test="changes-toggle"]').click();
   await expect(changes.locator('[data-test="change-row"]')).toHaveCount(1);
   await expect(changes.locator('[data-test="change-row"]')).toContainText("Rendered text");
   await page.locator('[data-test="copy-prompt"]').click();
@@ -143,7 +143,7 @@ test("re-enters a rendered text projection after it is committed empty", async (
   await expect(app.locator('[data-empty-text]')).toHaveCount(0);
 
   const changes = page.locator('[data-test="changes-log"]');
-  await changes.locator('[data-test="changes-toggle"]').click();
+  await page.locator('[data-test="changes-toggle"]').click();
   await expect(changes.locator('[data-test="change-row"]')).toHaveCount(1);
   await page.locator('[data-test="copy-prompt"]').click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
@@ -193,7 +193,7 @@ test("keeps repeated expression text instance-scoped and projects the evidence i
   await expect(second).toHaveText("Expression B");
 
   const changes = page.locator('[data-test="changes-log"]');
-  await changes.locator('[data-test="changes-toggle"]').click();
+  await page.locator('[data-test="changes-toggle"]').click();
   await expect(changes.locator('[data-test="change-row"]')).toContainText("This rendered item only");
   await page.locator('[data-test="copy-prompt"]').click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
@@ -226,7 +226,7 @@ test("shows the repeated literal scope choice and applies explicit all-output sc
   await expect(buttons).toHaveText(["All literal outputs", "All literal outputs"]);
 
   const changes = page.locator('[data-test="changes-log"]');
-  await changes.locator('[data-test="changes-toggle"]').click();
+  await page.locator('[data-test="changes-toggle"]').click();
   await expect(changes.locator('[data-test="change-row"]')).toContainText("All outputs at source site");
   await page.locator('[data-test="copy-prompt"]').click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
@@ -251,7 +251,7 @@ test("requires an inline semantic chooser and rejects identical unresolved rende
   await host.press("Enter");
   await expect(ambiguous).toHaveText("Chosen semantic value / Ambiguous text");
   const changes = page.locator('[data-test="changes-log"]');
-  await changes.locator('[data-test="changes-toggle"]').click();
+  await page.locator('[data-test="changes-toggle"]').click();
   await expect(changes.locator('[data-test="change-row"]')).toHaveCount(1);
   await expect(changes.locator('[data-test="change-row"]')).toContainText("First");
 
@@ -279,7 +279,7 @@ test("applies the second equal semantic binding visibly and carries it into Canv
   await expect(ambiguous).toHaveText("Ambiguous text / Chosen second semantic value");
 
   const changes = page.locator('[data-test="changes-log"]');
-  await changes.locator('[data-test="changes-toggle"]').click();
+  await page.locator('[data-test="changes-toggle"]').click();
   await expect(changes.locator('[data-test="change-row"]')).toHaveCount(1);
   await expect(changes.locator('[data-test="change-row"]')).toContainText("Second");
 
