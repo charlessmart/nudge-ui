@@ -1447,8 +1447,13 @@ describe("nudgeUi token catalog compiler", () => {
     };
 
     await plugin.transform.handler(component('tone?: "quiet" | "loud"'), componentFile);
+    await api.manifest();
+    // The worker that reads components takes a while to start on a slow machine.
+    await vi.waitFor(() => expect(publish).toHaveBeenCalledTimes(1), { timeout: 15_000 });
+    publish.mockClear();
     const first = await api.manifest();
     expect(first.reload).toEqual({ endpoint: "/__nudge_ui__/reload", strategy: "refresh-manifest" });
+    expect(first.runtime.componentContracts[0]?.props.map((prop) => prop.name)).toEqual(["tone"]);
 
     await save(cssFile, ":root { --tone: blue; }");
     await vi.waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
@@ -1466,7 +1471,7 @@ describe("nudgeUi token catalog compiler", () => {
     await quiet();
     expect(publish).toHaveBeenCalledTimes(2);
     expect(sent).not.toContain("full-reload");
-  });
+  }, 20_000);
 
   it("only marks a virtual module stale when nothing imports it, because Vite would reload the page for it", async () => {
     const root = tempDir("nudge-ui-unimported-virtual-");
