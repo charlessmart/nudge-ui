@@ -28,6 +28,8 @@ export interface PreviewVerificationRequest {
 }
 
 const SLICE_BUDGET_MS = 8;
+/** A transition ends, but an animation can go on for ever. */
+const ANIMATION_RETRIES = 10;
 
 const pendingVerifications = new WeakMap<Document, () => void>();
 
@@ -81,22 +83,27 @@ function* verificationSteps(
     const result = effects.verify(change, request.targetFor(change), request.document);
     if (result) {
       effects.publish(request.attempt, changeKey(change), result);
-      if (result.status === "conflict" && result.reason === "animation") {
-        scheduleSettledRetry(request, change, effects);
-      }
+      if (isAnimating(result)) scheduleSettledRetry(request, change, effects, ANIMATION_RETRIES);
     }
     yield;
   }
+}
+
+function isAnimating(result: PreviewResult): boolean {
+  return result.status === "conflict" && result.reason === "animation";
 }
 
 function scheduleSettledRetry(
   request: PreviewVerificationRequest,
   change: PreviewableChangeRecord,
   effects: PreviewVerificationEffects,
+  retries: number,
 ): void {
   request.retryAnimation?.(() => {
     if (request.isCurrent && !request.isCurrent()) return;
-    const settled = effects.verify(change, request.targetFor(change), request.document);
-    if (settled) effects.publish(request.attempt, changeKey(change), settled);
+    const result = effects.verify(change, request.targetFor(change), request.document);
+    if (!result) return;
+    effects.publish(request.attempt, changeKey(change), result);
+    if (retries > 1 && isAnimating(result)) scheduleSettledRetry(request, change, effects, retries - 1);
   });
 }
