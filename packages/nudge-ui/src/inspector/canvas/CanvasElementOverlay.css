@@ -152,9 +152,8 @@
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: var(--space-8);
   min-height: var(--control-height-small);
-  padding-inline: var(--space-8);
+  padding-right: var(--space-8);
   border-radius: var(--radius-4);
   background: var(--accent);
   color: var(--surface-raised-2x);
@@ -168,6 +167,11 @@
   background: var(--linked);
 }
 
+.selection-label__tag {
+  margin-left: var(--space-4);
+}
+
 .selection-label__size {
+  margin-left: var(--space-8);
   font-variant-numeric: tabular-nums;
 }

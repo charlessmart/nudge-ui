@@ -1,0 +1,62 @@
+/*
+ * Every inspector scroll area fades into its surface on an edge with more content past it.
+ * The scroll position drives the fade; a browser without scroll timelines shows none.
+ * To opt in, add the scroller here; it must itself be the scroll container. Beside the scroller's own styles, set
+ * --scroll-fade-inset-start and -end to its block padding, which sticky positioning stops at, and
+ * --scroll-fade-gap to its gap if it is a flex column.
+ */
+@supports (animation-timeline: scroll()) {
+  :is(
+    .panel,
+    .inspector-popover__popup:not(.inspector-popover__popup--fit),
+    .select__popup,
+    .select__list--searchable,
+    .popover-listbox__popup,
+    .popover-listbox__list--searchable,
+    .add-page-menu,
+    .settings__content,
+    .prompt-settings__popup
+  ) {
+    /* Keeps a row reached by keyboard clear of the fade. */
+    scroll-padding-block: var(--scroll-fade-size);
+
+    &::before,
+    &::after {
+      content: "";
+      position: sticky;
+      z-index: 1;
+      display: block;
+      flex: none;
+      height: var(--scroll-fade-size);
+      opacity: 0;
+      pointer-events: none;
+      animation: scroll-fade-in linear both;
+      animation-timeline: scroll(nearest block);
+    }
+
+    &::before {
+      top: calc(-1 * var(--scroll-fade-inset-start, 0px));
+      margin-bottom: calc(-1 * (var(--scroll-fade-size) + var(--scroll-fade-gap, 0px)));
+      background: linear-gradient(to bottom, var(--scroll-fade-surface), transparent);
+      animation-range: 0 var(--scroll-fade-size);
+    }
+
+    &::after {
+      bottom: calc(-1 * var(--scroll-fade-inset-end, 0px));
+      margin-top: calc(-1 * (var(--scroll-fade-size) + var(--scroll-fade-gap, 0px)));
+      background: linear-gradient(to top, var(--scroll-fade-surface), transparent);
+      animation-direction: reverse;
+      animation-range: calc(100% - var(--scroll-fade-size)) 100%;
+    }
+  }
+
+  /* The panel's sticky header already marks its top edge. */
+  .panel::before {
+    content: none;
+  }
+}
+
+@keyframes scroll-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

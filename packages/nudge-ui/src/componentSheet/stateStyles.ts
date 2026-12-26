@@ -96,7 +96,9 @@ function serializeRule(rule: RuleLike, usage: StatePseudoUsage, selectors: State
     const nested = rule.cssRules ? serializeRules(rule.cssRules, usage, selectors) : "";
     return `${rewriteStateSelector(rule.selectorText)}{${rule.style?.cssText ?? ""}${nested}}`;
   }
-  if (rule.type === KEYFRAMES_RULE || rule.type === FONT_FACE_RULE || !rule.cssRules) return "";
+  if (rule.type === KEYFRAMES_RULE || rule.type === FONT_FACE_RULE) return "";
+  // Nested declarations (e.g. Tailwind's @supports color-mix fallbacks) carry a style without a selector or child rules.
+  if (!rule.cssRules) return rule.style?.cssText ?? "";
   const open = rule.cssText.indexOf("{");
   if (open < 0) return "";
   const inner = serializeRules(rule.cssRules, usage, selectors);

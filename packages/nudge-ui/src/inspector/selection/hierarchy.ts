@@ -85,7 +85,3 @@ export function hasExpandableChildren(el: HTMLElement): boolean {
   if (hasTrackedChildren(el)) return true;
   return canTagRuntimeSubtree(el) && hasElementChildren(el);
 }
-
-export function computeNavigationParents(hierarchy: readonly HTMLElement[], hasChildren: boolean): HTMLElement[] {
-  return hierarchy.slice(1, (hasChildren ? 2 : 4) + 1);
-}

@@ -139,6 +139,8 @@
 }
 
 .settings__content {
+  --scroll-fade-inset-start: var(--space-20);
+  --scroll-fade-inset-end: var(--space-20);
   min-width: 0;
   overflow-y: auto;
   padding: var(--space-20);
@@ -194,6 +196,8 @@
   }
 
   .settings__content {
+    --scroll-fade-inset-start: 0px;
+    --scroll-fade-inset-end: 0px;
     overflow: visible;
   }
 }

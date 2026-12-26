@@ -74,6 +74,27 @@ describe("state selector rewriting", () => {
     expect(rewriteStateSelector(".a:focus-within::after, .b:hovered")).toBe(".a:focus-within::after, .b:hovered");
   });
 
+  it("keeps nested @supports declarations such as Tailwind color-mix overrides", () => {
+    const base: RuleLike = {
+      cssText: "",
+      selectorText: ".bg-destructive\\/10",
+      style: { cssText: "background-color: var(--destructive);" },
+      cssRules: [{
+        type: 12,
+        cssText: "@supports (color: color-mix(in lab, red, red)) { background-color: color-mix(in oklab, var(--destructive) 10%, transparent); }",
+        cssRules: [{
+          cssText: "background-color: color-mix(in oklab, var(--destructive) 10%, transparent);",
+          style: { cssText: "background-color: color-mix(in oklab, var(--destructive) 10%, transparent);" },
+        }],
+      }],
+    };
+    const { css } = buildStateStyles([[base]]);
+    expect(css).toBe(
+      '.bg-destructive\\/10{background-color: var(--destructive);'
+        + "@supports (color: color-mix(in lab, red, red)){background-color: color-mix(in oklab, var(--destructive) 10%, transparent);}}",
+    );
+  });
+
   it("preserves grouping wrappers and skips keyframes and font faces", () => {
     const media: RuleLike = {
       cssText: "@media (min-width: 600px) { .btn:hover { color: red; } }",

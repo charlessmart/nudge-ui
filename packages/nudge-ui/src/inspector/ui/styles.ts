@@ -14,6 +14,7 @@ import statusCalloutStyles from "./StatusCallout.css?inline";
 import colorSwatchStyles from "./ColorSwatch.css?inline";
 import popoverListboxStyles from "./PopoverListbox.css?inline";
 import menuScrollbarStyles from "./MenuScrollbar.css?inline";
+import scrollFadeStyles from "./ScrollFade.css?inline";
 import inspectorPopoverStyles from "./InspectorPopover.css?inline";
 import sliderStyles from "./Slider.css?inline";
 import rollingTextStyles from "./RollingText.css?inline";
@@ -26,6 +27,7 @@ import inspectorShellStyles from "../shell/InspectorShell.css?inline";
 import inspectorOverlayStyles from "../overlay/InspectorOverlay.css?inline";
 import emptyStateStyles from "../shell/EmptyState.css?inline";
 import layerRowStyles from "../layers/LayerRow.css?inline";
+import layerSwitcherStyles from "../layers/LayerSwitcher.css?inline";
 import navigatorStyles from "../navigator/NavigatorPanel.css?inline";
 import addPageMenuStyles from "../navigator/AddPageMenu.css?inline";
 import styleEditorStyles from "../styleEditors/StyleEditor.css?inline";
@@ -60,6 +62,7 @@ export const UI_STYLES = [
   colorSwatchStyles,
   popoverListboxStyles,
   menuScrollbarStyles,
+  scrollFadeStyles,
   inspectorPopoverStyles,
   sliderStyles,
   rollingTextStyles,
@@ -72,6 +75,7 @@ export const UI_STYLES = [
   inspectorOverlayStyles,
   emptyStateStyles,
   layerRowStyles,
+  layerSwitcherStyles,
   navigatorStyles,
   addPageMenuStyles,
   styleEditorStyles,

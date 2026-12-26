@@ -64,6 +64,33 @@ export function extractVarCalls(value: string): Array<{ name: string; fallback?:
   return calls;
 }
 
+/** Replaces each var() that `lookup` knows, or its fallback when `lookup` returns null; undefined leaves the call as written. */
+export function substituteVars(value: string, lookup: (name: string) => string | null | undefined, depth = 0): string {
+  if (depth > 12) return value;
+  let result = "";
+  let rest = value;
+  for (let start = rest.search(/\bvar\(/); start >= 0; start = rest.search(/\bvar\(/)) {
+    let end = start + 4;
+    for (let open = 1; end < rest.length && open > 0; end += 1) {
+      if (rest[end] === "(") open += 1;
+      else if (rest[end] === ")") open -= 1;
+    }
+    const body = rest.slice(start + 4, end - 1);
+    const comma = body.indexOf(",");
+    const known = lookup((comma < 0 ? body : body.slice(0, comma)).trim());
+    const next = known === null && comma >= 0 ? body.slice(comma + 1) : known;
+    result += rest.slice(0, start);
+    if (next === null || next === undefined) {
+      const fallback = comma < 0 ? "" : `,${substituteVars(body.slice(comma + 1), lookup, depth + 1)}`;
+      result += `var(${comma < 0 ? body : body.slice(0, comma)}${fallback})`;
+    } else {
+      result += substituteVars(next, lookup, depth + 1);
+    }
+    rest = rest.slice(end);
+  }
+  return result + rest;
+}
+
 export function topLevelSlashIndex(value: string): number {
   let depth = 0;
   for (let index = 0; index < value.length; index++) {

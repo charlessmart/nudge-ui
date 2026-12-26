@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 import { IconBoxMargin, IconBoxPadding, IconLetterX, IconLetterY, IconMinus, IconPlus } from "@tabler/icons-react";
 import type { TokenEntry, ResolvedProperty } from "../../css/model/index.ts";
+import { isDialectInternalProperty } from "../../css/dialects/index.ts";
 import { splitTopLevel, splitTopLevelWhitespace } from "../../css/value-semantics/cssSyntax.ts";
 import { interpretTokenValue } from "../../css/value-semantics/tokenInterpretation.ts";
 import { applyColorOpacity, replaceColorPreservingOpacity, withColorOpacity } from "../../css/value-semantics/colorSemantics.ts";
 import { colorValueToHex, TokenField, TokenValueField } from "../tokens/TokenField.tsx";
-import { setStyle } from "../tokens/editActions.ts";
+import { detachToken, setStyle, swapToken } from "../tokens/editActions.ts";
 import type { SelectedElement } from "../selection/selectionStore.ts";
 import { ControlSurface } from "../ui/ControlSurface.tsx";
 import { getNudgeUiTokenEntries } from "../runtime/runtimeConfig.ts";
@@ -16,7 +17,7 @@ import { IconButton } from "../ui/IconButton.tsx";
 import { ToggleButton } from "../ui/ToggleButton.tsx";
 import { Tooltip } from "../ui/Tooltip.tsx";
 import { getStateStyleValue } from "../shell/stateValue.ts";
-import { hasAuthoredProperty } from "./stylePresence.ts";
+import { hasAuthoredProperty, isZeroCssValue } from "./stylePresence.ts";
 import { useFieldVisibility } from "./useFieldVisibility.ts";
 import { inlineBlockedBy } from "./inlineAuthored.ts";
 import { metadataFor } from "./rowLookup.ts";
@@ -28,6 +29,13 @@ interface ShadowLayer {
   color: string;
   inset: boolean;
 }
+
+/** A token holding a whole shadow, which may itself be several layers. */
+interface ShadowToken {
+  token: TokenEntry;
+}
+
+type ShadowItem = ShadowLayer | ShadowToken;
 
 const LENGTH = /^(?:[+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?(?:[a-z]+)?|(?:calc|min|max|clamp)\(.+\))$/i;
 const DIMENSIONS = [
@@ -73,10 +81,21 @@ function defaultShadow(): ShadowLayer {
   return { lengths: ["0", "2px", "3px", "0"], color: "rgb(0 0 0 / 20%)", inset: false };
 }
 
-function parseShadows(value: string, entries: TokenEntry[]): ShadowLayer[] | null {
+function shadowToken(value: string, entries: TokenEntry[]): TokenEntry | null {
+  const name = tokenName(value);
+  const entry = name === null ? undefined : entries.find((candidate) => (candidate.cssName ?? candidate.name) === name);
+  return entry && (entry.value === "none" || parseShadows(entry.value, [])?.length) ? entry : null;
+}
+
+function parseShadows(value: string, entries: TokenEntry[]): ShadowItem[] | null {
   if (!value || value === "none") return [];
-  const result: ShadowLayer[] = [];
+  const result: ShadowItem[] = [];
   for (const layer of splitTopLevel(value, ",")) {
+    const token = shadowToken(layer.trim(), entries);
+    if (token) {
+      result.push({ token });
+      continue;
+    }
     const parts = splitTopLevelWhitespace(layer.trim());
     const isLength = (part: string): boolean => LENGTH.test(resolveToken(part, entries));
     const lengths = parts.filter(isLength);
@@ -100,9 +119,23 @@ function resolveToken(value: string, entries: TokenEntry[]): string {
   return entries.find((entry) => entry.name === name)?.value ?? value;
 }
 
-function serializeShadows(layers: ShadowLayer[]): string {
-  if (layers.length === 0) return "none";
-  return layers.map((layer) => `${layer.inset ? "inset " : ""}${layer.lengths.join(" ")} ${layer.color}`).join(", ");
+/** Placeholder layers that utility frameworks compose into every shadow (`0 0 #0000`) paint nothing. */
+function paintsNothing(item: ShadowItem): boolean {
+  return !("token" in item) && item.lengths.every(isZeroCssValue)
+    && /^(?:transparent|#0000|#0{8}|rgba\(0, 0, 0, 0\))$/i.test(item.color);
+}
+
+function paintedShadows(value: string): ShadowItem[] | null {
+  return parseShadows(value, [])?.filter((item) => !paintsNothing(item)) ?? null;
+}
+
+function shadowReference(token: TokenEntry): string {
+  return `var(${token.cssName ?? token.name})`;
+}
+
+function serializeShadows(items: ShadowItem[]): string {
+  if (items.length === 0) return "none";
+  return items.map((layer) => "token" in layer ? shadowReference(layer.token) : `${layer.inset ? "inset " : ""}${layer.lengths.join(" ")} ${layer.color}`).join(", ");
 }
 
 export interface BoxShadowEditorProps {
@@ -116,7 +149,9 @@ export function BoxShadowEditor(props: BoxShadowEditorProps): ReactElement {
   const { element, selection, entries, tokenRows = [] } = props;
   const el = element.domElement;
   const editTarget: EditTarget = selection?.target ?? el;
-  const allEntries = entries ?? getNudgeUiTokenEntries();
+  const catalog = entries ?? getNudgeUiTokenEntries();
+  // Tailwind registers its shadow helpers as custom properties, so the catalog lists them beside the real tokens.
+  const allEntries = useMemo(() => catalog.filter((entry) => !isDialectInternalProperty(entry.cssName ?? entry.name)), [catalog]);
   const tokenRow = tokenRows.find((row) => row.property === "box-shadow") ?? null;
   const elements = selection?.domElements ?? [el];
   const colorContext = { tokenTable: Object.fromEntries(allEntries.map((entry) => [entry.name, entry])) };
@@ -126,31 +161,43 @@ export function BoxShadowEditor(props: BoxShadowEditorProps): ReactElement {
   useEffect(() => setDraft(null), [el, source]);
   const activeDraft = draft?.element === el && draft.source === source ? draft : null;
   const value = activeDraft?.value ?? source;
-  const wholeShadowToken = tokenRow?.tokenName
-    && value.trim().startsWith("var(")
-    && splitTopLevelWhitespace(value.trim()).length === 1;
   const selectedProperty = selection && selection.elements.length > 1 ? selection.getProperty("box-shadow") : null;
   const mixed = selectedProperty?.value.kind === "mixed";
   const layers = mixed ? null : parseShadows(value, allEntries)
-    ?? parseShadows(tokenRow?.resolvedValue ?? computed, allEntries);
+    ?? paintedShadows(tokenRow?.resolvedValue ?? computed);
+  const onlyItem = layers?.length === 1 ? layers[0]! : null;
+  const wholeToken = onlyItem && "token" in onlyItem ? onlyItem.token : null;
   const blockedBy = inlineBlockedBy(elements, "box-shadow");
   const hasShadow = hasAuthoredProperty(selection, "box-shadow", tokenRow) || elements.some((element) => {
     const value = getStateStyleValue(element, "box-shadow");
-    return value !== "" && value !== "none";
+    return value !== "" && value !== "none" && paintedShadows(value)?.length !== 0;
   });
   const visibility = useFieldVisibility(elements, "box-shadow", hasShadow);
 
-  function commitLayers(nextLayers: ShadowLayer[]): boolean {
+  const editMetadata = selection && selection.elements.length > 1 ? undefined : metadataFor(tokenRow);
+
+  function commitLayers(nextLayers: ShadowItem[]): boolean {
     if (blockedBy) return false;
     const nextValue = serializeShadows(nextLayers);
-    if (!setStyle(editTarget, "box-shadow", nextValue, selection && selection.elements.length > 1 ? undefined : metadataFor(tokenRow))) return false;
+    const nextItem = nextLayers.length === 1 ? nextLayers[0]! : null;
+    // A shadow that is one token throughout is recorded as such, so prompts can name the tokens rather than their values.
+    const change = wholeToken && nextItem && "token" in nextItem
+      ? swapToken(editTarget, "box-shadow", nextItem.token, wholeToken, editMetadata)
+      : wholeToken
+        ? detachToken(editTarget, "box-shadow", nextValue, wholeToken, editMetadata)
+        : setStyle(editTarget, "box-shadow", nextValue, editMetadata);
+    if (!change) return false;
     setDraft({ element: el, source, value: nextValue });
     return true;
   }
 
-  function commitLayer(index: number, next: ShadowLayer): void {
+  function replaceItem(index: number, next: ShadowItem[]): void {
     if (!layers) return;
-    commitLayers(layers.map((layer, layerIndex) => layerIndex === index ? next : layer));
+    commitLayers(layers.flatMap((layer, layerIndex) => layerIndex === index ? next : [layer]));
+  }
+
+  function commitLayer(index: number, next: ShadowLayer): void {
+    replaceItem(index, [next]);
   }
 
   function addShadow(): void {
@@ -179,11 +226,37 @@ export function BoxShadowEditor(props: BoxShadowEditorProps): ReactElement {
         </IconButton>
       </div>
       {visibility.visible ? <div className="box-shadow-editor__layers">
-        {!layers || (wholeShadowToken && !activeDraft) ? <ControlSurface>
+        {!layers ? <ControlSurface>
           <TokenField property="box-shadow" selection={selection} tokenRow={tokenRow} domElement={el}
             editTarget={editTarget} entries={allEntries} editMetadata={metadataFor(tokenRow)} />
         </ControlSurface> : null}
         {layers?.map((layer, index) => {
+          const remove = (
+            <IconButton variant="quiet" className="box-shadow-editor__remove"
+              label={`Remove Shadow ${index + 1}`} data-test={`remove-shadow-${index}`}
+              disabled={blockedBy !== null} onClick={() => removeShadow(index)}>
+              <IconMinus size={16} aria-hidden="true" />
+            </IconButton>
+          );
+          if ("token" in layer) {
+            const replaceWithValue = (raw: string): void => {
+              const parsed = parseShadows(raw, allEntries);
+              if (parsed) replaceItem(index, parsed);
+            };
+            return (
+              <div className="box-shadow-editor__layer" key={index} role="group" aria-label={`Shadow ${index + 1}`}>
+                <ControlSurface>
+                  <TokenValueField property="box-shadow" semanticSlot="shadow" domElement={el} resetKey={selection?.domElements}
+                    committedValue={layer.token.value} activeTokenName={layer.token.name} entries={allEntries} blockedBy={blockedBy}
+                    label="Shadow Token" inputDataTest={`shadow-${index}-token`}
+                    onCommitRaw={replaceWithValue}
+                    onSelectToken={(token) => replaceItem(index, [{ token }])}
+                    onUnlink={replaceWithValue} />
+                </ControlSurface>
+                {remove}
+              </div>
+            );
+          }
           const color = interpretTokenValue(layer.color, { table: colorContext.tokenTable });
           const hex = color.tokenName && color.opacity ? colorValueToHex(color.resolvedValue) : null;
           const previewResult = hex && color.opacity ? withColorOpacity(hex, color.opacity.value) : null;
@@ -248,11 +321,7 @@ export function BoxShadowEditor(props: BoxShadowEditorProps): ReactElement {
                     }} />
                 </ControlSurface>
               </Tooltip>
-              <IconButton variant="quiet" className="box-shadow-editor__remove"
-                label={`Remove Shadow ${index + 1}`} data-test={`remove-shadow-${index}`}
-                disabled={blockedBy !== null} onClick={() => removeShadow(index)}>
-                <IconMinus size={16} aria-hidden="true" />
-              </IconButton>
+              {remove}
             </div>
           );
         })}

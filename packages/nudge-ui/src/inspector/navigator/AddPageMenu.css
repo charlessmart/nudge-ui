@@ -4,7 +4,11 @@
 }
 
 .add-page-menu {
-  display: grid;
+  --scroll-fade-inset-start: var(--space-4);
+  --scroll-fade-inset-end: var(--space-4);
+  --scroll-fade-gap: var(--space-4);
+  display: flex;
+  flex-direction: column;
   width: 320px;
   max-height: min(420px, 70vh);
   overflow-y: auto;
@@ -14,6 +18,10 @@
   background: var(--surface-raised-2x);
   box-shadow: var(--shadow-popup);
   pointer-events: auto;
+}
+
+.add-page-menu > * {
+  flex-shrink: 0;
 }
 
 .add-page-menu__muted {

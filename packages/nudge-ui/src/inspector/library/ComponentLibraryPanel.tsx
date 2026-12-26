@@ -16,6 +16,8 @@ import {
   buildProjectTree,
   groupLibraryComponents,
   hiddenLibraryComponents,
+  matchesName,
+  searchResults,
   type LibraryComponent,
   type LibraryFolder,
 } from "./componentLibrary.ts";
@@ -32,7 +34,7 @@ export function ComponentLibraryPanel(): ReactElement {
   const cards = useCanvasCards();
   const selectedCardId = useSelectedCardId();
   const [query, setQuery] = useState("");
-  const [toggledFolders, setToggledFolders] = useState<ReadonlySet<string>>(() => new Set());
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
   const searching = query.trim() !== "";
   const { file: visibility, error: visibilityError, setVisibility } = useLibraryVisibility();
   const groups = useMemo(
@@ -60,17 +62,17 @@ export function ComponentLibraryPanel(): ReactElement {
   const selectedCard = cards.find((card) => card.id === selectedCardId);
   const activeComponentId = selectedCard?.content.kind === "component" ? selectedCard.content.componentId : null;
   const sheetIds = new Map(getComponentSheetCards().map((card) => [card.content.kind === "component" ? card.content.componentId : "", card.id]));
-  const matches = searching ? groups.flatMap((group) => group.components).sort((left, right) => left.name.localeCompare(right.name)) : [];
+  const matches = searching ? searchResults(groups, query) : [];
   const isExpanded = (folder: LibraryFolder, depth: number): boolean =>
     (!/^(?:package|page|hidden):/.test(folder.id) && folder.count <= (depth === 0 ? TOP_LEVEL_EXPAND_LIMIT : AUTO_EXPAND_LIMIT))
-      !== toggledFolders.has(folder.id);
-  const toggleFolder = (id: string): void => setToggledFolders((current) => {
+      !== toggled.has(folder.id);
+  const toggle = (id: string): void => setToggled((current) => {
     const next = new Set(current);
     if (!next.delete(id)) next.add(id);
     return next;
   });
 
-  function renderItem(component: LibraryComponent, depth: number, showSource = false): ReactElement {
+  function renderItem(component: LibraryComponent, depth: number, isPart = false): ReactElement {
     const contract = { componentId: component.componentId, name: component.name };
     const open = (): void => {
       // The sheet activates the shared components draft, so an application element must not stay selected.
@@ -93,70 +95,90 @@ export function ComponentLibraryPanel(): ReactElement {
       if (getSelectedCardId() === sheetId) setSelectedElement(null);
       removeFrame(sheetId);
     };
+    const partsId = `parts:${component.componentId}`;
+    // A component listed only because a part matched has nothing to fold away.
+    const listedForParts = searching && !matchesName(component, query);
+    const partsExpanded = listedForParts || toggled.has(partsId);
     return (
-      <li key={component.componentId} className="component-library__row">
-        <button
-          type="button"
-          className="component-library__item"
-          style={{ paddingLeft: `calc(var(--space-8) + ${depth * 12}px)` }}
-          data-test="component-library-item"
-          data-component-id={component.componentId}
-          data-active={component.componentId === activeComponentId ? "true" : undefined}
-          title={component.source}
-          onClick={open}
-        >
-          <IconComponents className="component-library__item-icon" size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
-          <span className="component-library__item-name">
-            {component.name}
-            {showSource ? <span className="component-library__item-source">{component.source}</span> : null}
-          </span>
-        </button>
-        <Menu.Root modal={false}>
-          <Menu.Trigger
-            render={
-              <IconButton
-                variant="quiet"
-                size="compact"
-                className="component-library__more"
-                label={`More actions for ${component.name}`}
-                data-test="component-library-more"
-              />
-            }
+      <li key={component.componentId}>
+        <div className="component-library__row">
+          {component.parts.length > 0 && !listedForParts ? (
+            <button
+              type="button"
+              className="component-library__expander"
+              style={{ left: `calc(var(--space-4) + ${depth * 12}px)` }}
+              data-test="component-library-parts"
+              aria-label={`Parts of ${component.name}`}
+              aria-expanded={partsExpanded}
+              onClick={() => toggle(partsId)}
+            >
+              <IconChevronRight className="component-library__group-chevron" size={12} stroke={2} aria-hidden="true" />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="component-library__item"
+            style={{ paddingLeft: `calc(var(--space-4) + ${depth * 12}px + 16px)` }}
+            data-test="component-library-item"
+            data-component-id={component.componentId}
+            data-part={isPart ? "true" : undefined}
+            data-active={component.componentId === activeComponentId ? "true" : undefined}
+            title={component.source}
+            onClick={open}
           >
-            <IconDots size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
-          </Menu.Trigger>
-          <Menu.Portal container={portalContainer()}>
-            <Menu.Positioner className="inspector-popover__positioner" side="bottom" align="end" sideOffset={4}>
-              <Menu.Popup className="inspector-popover__popup component-library__menu" data-test="component-library-menu">
-                <Menu.Item className="component-library__menu-item" data-test="component-library-view-in-focus" onClick={viewInFocus}>
-                  View in focus
-                </Menu.Item>
-                {sheetId ? (
+            <IconComponents className="component-library__item-icon" size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
+            <span className="component-library__item-name">{component.name}</span>
+          </button>
+          <Menu.Root modal={false}>
+            <Menu.Trigger
+              render={
+                <IconButton
+                  variant="quiet"
+                  size="compact"
+                  className="component-library__more"
+                  label={`More actions for ${component.name}`}
+                  data-test="component-library-more"
+                />
+              }
+            >
+              <IconDots size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
+            </Menu.Trigger>
+            <Menu.Portal container={portalContainer()}>
+              <Menu.Positioner className="inspector-popover__positioner" side="bottom" align="end" sideOffset={4}>
+                <Menu.Popup className="inspector-popover__popup component-library__menu" data-test="component-library-menu">
+                  <Menu.Item className="component-library__menu-item" data-test="component-library-view-in-focus" onClick={viewInFocus}>
+                    View in focus
+                  </Menu.Item>
+                  {sheetId ? (
+                    <Menu.Item
+                      className="component-library__menu-item"
+                      data-test="component-library-remove-from-canvas"
+                      disabled={cards.length < 2}
+                      onClick={removeFromCanvas}
+                    >
+                      Remove from canvas
+                    </Menu.Item>
+                  ) : (
+                    <Menu.Item className="component-library__menu-item" data-test="component-library-open-on-canvas" onClick={openOnCanvas}>
+                      Open on canvas
+                    </Menu.Item>
+                  )}
+                  <Menu.Separator className="component-library__menu-separator" />
                   <Menu.Item
                     className="component-library__menu-item"
-                    data-test="component-library-remove-from-canvas"
-                    disabled={cards.length < 2}
-                    onClick={removeFromCanvas}
+                    data-test="component-library-visibility"
+                    onClick={() => setVisibility(component.componentId, component.hidden ? "shown" : "hidden")}
                   >
-                    Remove from canvas
+                    {component.hidden ? "Show component in list" : "Hide component from list"}
                   </Menu.Item>
-                ) : (
-                  <Menu.Item className="component-library__menu-item" data-test="component-library-open-on-canvas" onClick={openOnCanvas}>
-                    Open on canvas
-                  </Menu.Item>
-                )}
-                <Menu.Separator className="component-library__menu-separator" />
-                <Menu.Item
-                  className="component-library__menu-item"
-                  data-test="component-library-visibility"
-                  onClick={() => setVisibility(component.componentId, component.hidden ? "shown" : "hidden")}
-                >
-                  {component.hidden ? "Show component in list" : "Hide component from list"}
-                </Menu.Item>
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
+        </div>
+        {partsExpanded && component.parts.length > 0 ? (
+          <ul>{component.parts.map((part) => renderItem(part, depth + 1, true))}</ul>
+        ) : null}
       </li>
     );
   }
@@ -173,7 +195,7 @@ export function ComponentLibraryPanel(): ReactElement {
           data-folder-id={folder.id}
           aria-expanded={expanded}
           title={folder.id === HIDDEN_FOLDER_ID ? "Providers and wrappers that render no UI of their own, and anything you hid" : folder.id.replace(/^(?:package|page):/, "")}
-          onClick={() => toggleFolder(folder.id)}
+          onClick={() => toggle(folder.id)}
         >
           <IconChevronRight className="component-library__group-chevron" size={12} stroke={2} aria-hidden="true" />
           <span>{folder.label}</span>
@@ -217,7 +239,7 @@ export function ComponentLibraryPanel(): ReactElement {
               <p className="component-library__empty" data-test="component-library-empty">No components match.</p>
             ) : (
               <ul>
-                {matches.slice(0, SEARCH_LIMIT).map((component) => renderItem(component, 0, true))}
+                {matches.slice(0, SEARCH_LIMIT).map((component) => renderItem(component, 0))}
                 {matches.length > SEARCH_LIMIT ? (
                   <li className="component-library__empty">{matches.length - SEARCH_LIMIT} more</li>
                 ) : null}
