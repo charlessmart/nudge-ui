@@ -16,6 +16,7 @@ const PATIENCE_MS = 4_000;
 const LEAVE_MS = 180;
 
 let creating: PageTransition | null = null;
+let covered = false;
 const listeners = new Set<() => void>();
 
 function setCreating(next: PageTransition | null): void {
@@ -23,9 +24,20 @@ function setCreating(next: PageTransition | null): void {
   listeners.forEach((listener) => listener());
 }
 
+function setCovered(next: boolean): void {
+  if (covered === next) return;
+  covered = next;
+  listeners.forEach((listener) => listener());
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
+}
+
+/** What is drawn over the frames from outside the canvas stays away while they are covered. */
+export function usePageCovered(): boolean {
+  return useSyncExternalStore(subscribe, () => covered, () => covered);
 }
 
 /** Shows that a page is being made until `make` is done and the page is open, or until it fails. */
@@ -55,6 +67,12 @@ export function PageTransitionOverlay(): ReactElement | null {
     setShown(next);
     setLeaving(false);
   }, [making, page]);
+
+  const covers = shown !== null;
+  useLayoutEffect(() => {
+    setCovered(covers);
+    return () => setCovered(false);
+  }, [covers]);
 
   useEffect(() => {
     if (!shown || making) return;

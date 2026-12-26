@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { IconAlertTriangle, IconCheck, IconTrash } from "@tabler/icons-react";
 import { wakePage } from "../canvas/frameActivity.ts";
+import { usePageCovered } from "../canvas/PageTransition.tsx";
 import { getRegisteredFrames } from "../canvas/projection.ts";
 import { subscribeCanvasRendererMessages } from "../canvas/rendererMessageRouter.ts";
 import { measureFrameViewport, toViewportPoint } from "../canvas/frameConnection.ts";
@@ -87,6 +88,7 @@ function editorBoundary(): { x: number; y: number; width: number; height: number
 export function CommentsOverlay(): ReactElement | null {
   const comments = useComments();
   const commentActive = useCommentToolActive();
+  const pageCovered = usePageCovered();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -324,6 +326,7 @@ export function CommentsOverlay(): ReactElement | null {
     }
   }
 
+  if (pageCovered) return null;
   return <>
     <InspectorStyle css={styles} />
     {comments.flatMap((comment) => [...anchors].filter(([key]) => key.startsWith(`${comment.id}:`)).map(([key, anchor]) => (

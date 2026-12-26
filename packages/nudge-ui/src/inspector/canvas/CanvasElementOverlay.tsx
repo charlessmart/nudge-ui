@@ -19,6 +19,7 @@ import {
   type BorderWidths,
   type Rect,
 } from "../overlay/overlayGeometry.ts";
+import { usePageCovered } from "./PageTransition.tsx";
 import overlayStyles from "./CanvasElementOverlay.css?inline";
 import { deleteElement, moveElement, nudgeElement } from "../overlay/structuralGestures.ts";
 import { startDragPreview, type DragPreview } from "../overlay/dragPreview.ts";
@@ -520,11 +521,12 @@ export function CanvasElementOverlay(): ReactElement | null {
   const presentationTransitioning = useCanvasPresentationTransitioning();
   const layoutTransitioning = useCanvasLayoutTransitioning();
   const temporaryAppInteraction = useTemporaryAppInteraction();
+  const pageCovered = usePageCovered();
   useEffect(() => {
-    if (!layoutTransitioning) return;
+    if (!layoutTransitioning && !pageCovered) return;
     setHover(null);
     setMeasureState(null);
-  }, [layoutTransitioning]);
+  }, [layoutTransitioning, pageCovered]);
   const cards = useCanvasCards();
   const cardGeometryKey = cards.map((card) => `${card.id}:${card.x}:${card.y}:${card.width}:${card.height}`).join("|");
   const projectionGeometryKey = `${presentation}:${camera.x}:${camera.y}:${camera.zoom}:${cardGeometryKey}`;
@@ -1068,7 +1070,7 @@ export function CanvasElementOverlay(): ReactElement | null {
     }))
     : [];
 
-  if (presentationTransitioning || layoutTransitioning || temporaryAppInteraction || selectedFrameExploded) return <InspectorStyle testId="canvas-element-overlay-styles" css={overlayStyles} />;
+  if (pageCovered || presentationTransitioning || layoutTransitioning || temporaryAppInteraction || selectedFrameExploded) return <InspectorStyle testId="canvas-element-overlay-styles" css={overlayStyles} />;
 
   return (
     <>
