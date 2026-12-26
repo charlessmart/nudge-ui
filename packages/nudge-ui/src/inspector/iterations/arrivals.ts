@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { findCardByArtifactId, getCanvasCards, openPage, placeArrivedArtifacts, removeCanvasCard, type CanvasCard } from "../canvas/canvasStore.ts";
+import { findCardByArtifactId, getCanvasCards, openPage, placeArrivedArtifacts, setMissingDesigns, type CanvasCard } from "../canvas/canvasStore.ts";
 import { cardPage } from "../canvas/canvasPages.ts";
 import { iterationId } from "../canvas/frameContent.ts";
 import { frameLifecycle } from "../canvas/frameLifecycle.ts";
@@ -37,24 +37,18 @@ export function markArtifactKnown(id: string): void {
   publish(new Set([...known, id]));
 }
 
-/** Designs on the canvas that the last listing did not have. */
-let missing: ReadonlySet<string> = new Set();
+/** What the last listing had. */
+let listedBefore: ReadonlySet<string> = new Set();
 
 function designsOnCanvas(): string[] {
   return getCanvasCards().flatMap((card) => iterationId(card.content) ?? []);
 }
 
-/** A design whose file is gone, deleted or on another branch, has nothing to show. Its edits are kept for when it is back. */
-function dropMissing(shown: readonly string[], ids: ReadonlySet<string>): void {
-  // Beyond the limit, a design can exist without being listed.
-  const gone = ids.size >= MAX_LISTED_ARTIFACTS ? [] : shown.filter((id) => !ids.has(id));
-  // One listing can miss a design whose files are just being written.
-  const dropped = gone.filter((id) => missing.has(id));
-  missing = new Set(gone);
-  for (const id of dropped) {
-    const card = findCardByArtifactId(id);
-    if (card) removeCanvasCard(card.id);
-  }
+function noteMissing(shown: readonly string[], ids: ReadonlySet<string>): void {
+  // Beyond the limit, a design can exist without being listed. And one listing can miss a design that is just being written.
+  const gone = ids.size >= MAX_LISTED_ARTIFACTS ? [] : shown.filter((id) => !ids.has(id) && !listedBefore.has(id));
+  listedBefore = ids;
+  setMissingDesigns(new Set(gone));
 }
 
 export async function checkForArrivedArtifacts(): Promise<void> {
@@ -65,7 +59,7 @@ export async function checkForArrivedArtifacts(): Promise<void> {
   // Ownership or a draft lock can change while the listing is read.
   if (!canWriteWorkspace() || !frameLifecycle().canEdit()) return;
   const ids = new Set(listed.map((artifact) => artifact.id));
-  dropMissing(shown, ids);
+  noteMissing(shown, ids);
   if (known === null) {
     publish(ids);
     return;
@@ -112,6 +106,7 @@ export function useArtifactArrivals(enabled: boolean): void {
 
 export function resetArtifactArrivals(): void {
   known = null;
-  missing = new Set();
+  listedBefore = new Set();
+  setMissingDesigns(new Set());
   listeners.clear();
 }

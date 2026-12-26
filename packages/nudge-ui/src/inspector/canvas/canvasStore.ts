@@ -292,6 +292,39 @@ export function removeCanvasCard(id: string, { undoable = false }: { undoable?: 
   notify();
 }
 
+let missingDesigns: ReadonlySet<string> = new Set();
+/** Unknown until every flow file was read once. */
+let flowFiles: ReadonlySet<string> | null = null;
+
+/** Designs on the canvas whose file is gone, deleted or on another branch. */
+export function setMissingDesigns(ids: ReadonlySet<string>): void {
+  if (ids.size === missingDesigns.size && [...ids].every((id) => missingDesigns.has(id))) return;
+  missingDesigns = ids;
+  notify();
+}
+
+/** Whether the file behind a card is gone. The card keeps its place, since the file may come back. */
+export function isFileMissing(card: CanvasCard): boolean {
+  const artifactId = iterationId(card.content);
+  if (artifactId) return missingDesigns.has(artifactId);
+  const flow = flowStateOf(card.content);
+  return !!flow && flowFiles !== null && !flowFiles.has(flow.flowId);
+}
+
+export function useFileMissing(card: CanvasCard): boolean {
+  const read = (): boolean => isFileMissing(card);
+  return useSyncExternalStore(subscribe, read, read);
+}
+
+/** Takes away a card whose file is gone. The states of a flow are one file, so they go together. */
+export function clearMissingCard(id: string): void {
+  const card = cards.find((candidate) => candidate.id === id);
+  if (!card || !isFileMissing(card)) return;
+  const page = cardPage(card);
+  const cleared = isFlowPage(page) ? getPageCards(page) : [card];
+  batchCanvasChanges(() => cleared.forEach((candidate) => removeCanvasCard(candidate.id)));
+}
+
 export function canRemoveCanvasCard(id: string): boolean {
   const card = cards.find((candidate) => candidate.id === id);
   return !!card && canRemoveCard(card, cards);
@@ -914,10 +947,14 @@ function fitFlowCamera(bounds: Bounds, viewport: { width: number; height: number
 
 /**
  * Brings the cards of flows in line with the project's flow files. `complete` says that every file was read, so that a
- * flow that is not listed does not exist, such as after changing branch.
+ * flow that is not listed has no file, such as after changing branch.
  */
 export function syncFlowCards(flows: readonly FlowDefinition[], { complete = true }: { complete?: boolean } = {}): void {
   batchCanvasChanges(() => {
+    const ids = flows.map((flow) => flow.id);
+    if (complete) flowFiles = new Set(ids);
+    else if (flowFiles) flowFiles = new Set([...flowFiles, ...ids]);
+    notify();
     // Before the ones that are gone go, so that a flow whose states were all renamed keeps its page open.
     for (const flow of flows) {
       const opened = getFlowCards(flow.id);
@@ -938,8 +975,9 @@ export function syncFlowCards(flows: readonly FlowDefinition[], { complete = tru
       if (!current) continue;
       const flow = flows.find((candidate) => candidate.id === current.flowId);
       const state = flow?.states.find((candidate) => candidate.id === current.stateId);
-      if (!flow || !state) {
-        if (flow || complete) removeCanvasCard(card.id);
+      if (!flow) continue;
+      if (!state) {
+        removeCanvasCard(card.id);
         continue;
       }
       const next = flowStateBinding(flow, state);

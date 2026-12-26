@@ -28,6 +28,8 @@ import {
   CARD_GAP,
   setBoardViewportProvider,
   canRemoveCanvasCard,
+  clearMissingCard,
+  isFileMissing,
   fitComponentCard,
   getActivePage,
   getComponentCard,
@@ -896,13 +898,22 @@ describe("pages", () => {
     expect(canRemoveCanvasCard(app.id)).toBe(true);
   });
 
-  it("drops the page of a flow whose file is gone, unless a file could not be read", () => {
+  it("keeps the place of a flow whose file is gone until it is cleared or the file is back", () => {
     addCanvasCard("http://localhost:5173/first");
     openFlowCards(flow);
     expect(getActivePage()).toBe(flowPage("checkout"));
+    const [cart] = getFlowCards("checkout");
+    syncFlowCards([flow]);
     syncFlowCards([], { complete: false });
+    expect(isFileMissing(cart!), "Its file may be the one that could not be read").toBe(false);
+    clearMissingCard(cart!.id);
+    syncFlowCards([]);
+    expect(isFileMissing(cart!)).toBe(true);
+    syncFlowCards([flow]);
+    expect(isFileMissing(cart!)).toBe(false);
     expect(getFlowCards("checkout")).toHaveLength(2);
     syncFlowCards([]);
+    clearMissingCard(cart!.id);
     expect(getFlowCards("checkout")).toHaveLength(0);
     expect(getActivePage()).toBe(MAIN_PAGE);
   });

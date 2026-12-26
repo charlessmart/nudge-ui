@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HtmlArtifactMetadata } from "../../transport/artifacts.ts";
-import { addCanvasArtifact, findCardByArtifactId, getCanvasCards, hydrateCanvasStore, removeCanvasCard } from "../canvas/canvasStore.ts";
+import { addCanvasArtifact, clearMissingCard, isFileMissing, findCardByArtifactId, getCanvasCards, hydrateCanvasStore, removeCanvasCard } from "../canvas/canvasStore.ts";
 
 const listed = vi.hoisted(() => ({ artifacts: [] as HtmlArtifactMetadata[], createdHere: new Set<string>() }));
 vi.mock("./client.ts", () => ({
@@ -69,18 +69,33 @@ describe("artifact arrivals", () => {
     expect(getKnownArtifactIds()).toEqual(["unlinked-00000002", "shown-00000003"]);
   });
 
-  it("takes a design off the canvas once two listings did not have its file, and brings it back with the file", async () => {
+  it("says that the file of a design is gone once two listings did not have it, until it is back", async () => {
     hydrateKnownArtifactIds([]);
     listed.artifacts = [artifact("branch-00000001")];
     await checkForArrivedArtifacts();
     listed.artifacts = [];
     await checkForArrivedArtifacts();
-    expect(placed(), "Its files may just be being written").toEqual(["branch-00000001"]);
+    const design = findCardByArtifactId("branch-00000001")!;
+    expect(isFileMissing(design), "Its files may just be being written").toBe(false);
     await checkForArrivedArtifacts();
-    expect(getCanvasCards()).toEqual([]);
+    expect(isFileMissing(design)).toBe(true);
     listed.artifacts = [artifact("branch-00000001")];
     await checkForArrivedArtifacts();
+    expect(isFileMissing(design)).toBe(false);
     expect(placed()).toEqual(["branch-00000001"]);
+    expect(toasts).toHaveLength(1);
+  });
+
+  it("clears a design whose file is gone together with its page, and places it again when the file is back", async () => {
+    hydrateKnownArtifactIds([]);
+    const design = addCanvasArtifact(artifact("gone-00000001"));
+    await checkForArrivedArtifacts();
+    expect(isFileMissing(design), "It was not there when the editor opened").toBe(true);
+    clearMissingCard(design.id);
+    expect(getCanvasCards()).toEqual([]);
+    listed.artifacts = [artifact("gone-00000001")];
+    await checkForArrivedArtifacts();
+    expect(placed()).toEqual(["gone-00000001"]);
   });
 
   it("keeps designs that a full listing may have left out", async () => {
@@ -92,6 +107,6 @@ describe("artifact arrivals", () => {
     }
     await checkForArrivedArtifacts();
     await checkForArrivedArtifacts();
-    expect(placed()).toEqual(["shown-00000003"]);
+    expect(isFileMissing(findCardByArtifactId("shown-00000003")!)).toBe(false);
   });
 });

@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { IconArtboard, IconBolt, IconChevronRight, IconComponents, IconFile, IconRefresh, IconRoute, IconTrash, IconX } from "@tabler/icons-react";
-import { cardPage, COMPONENTS_PAGE, flowPage, isDesignPage, MAIN_PAGE, type PageId } from "../canvas/canvasPages.ts";
+import { cardPage, COMPONENTS_PAGE, flowPage, isDesignPage, isFlowPage, MAIN_PAGE, type PageId } from "../canvas/canvasPages.ts";
 import {
+  clearMissingCard,
   focusCard,
   getCanvasCardLabel,
+  isFileMissing,
   openFlowCards,
   openPage,
   revealCanvasCard,
@@ -103,8 +105,21 @@ function DeleteButton({ label, onDelete }: { readonly label: string; readonly on
   );
 }
 
+/** All there is to do for a page whose files are gone. */
+function ClearButton({ cards }: { readonly cards: readonly CanvasCard[] }): ReactElement {
+  return (
+    <Tooltip content="File deleted. Clear it from the canvas">
+      <IconButton variant="quiet" size="compact" label="Clear" data-test="navigator-page-clear" onClick={() => cards.forEach((card) => clearMissingCard(card.id))}>
+        <IconX size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />
+      </IconButton>
+    </Tooltip>
+  );
+}
+
 function DesignActions({ designs }: { readonly designs: readonly CanvasCard[] }): ReactElement {
-  const files = designs.length === 1 ? "file" : `${designs.length} files`;
+  const present = designs.filter((design) => !isFileMissing(design));
+  if (present.length === 0) return <ClearButton cards={designs} />;
+  const files = present.length === 1 ? "file" : `${present.length} files`;
   function remove(): void {
     setSelectedElement(null);
     for (const design of designs) removeFrame(design.id);
@@ -112,7 +127,8 @@ function DesignActions({ designs }: { readonly designs: readonly CanvasCard[] })
   async function deleteFiles(): Promise<void> {
     setSelectedElement(null);
     try {
-      for (const design of designs) await deleteDesign(iterationId(design.content)!);
+      for (const design of present) await deleteDesign(iterationId(design.content)!);
+      for (const design of designs) clearMissingCard(design.id);
     } catch (error) {
       showToast({ tone: "error", title: "Could not delete the design", description: error instanceof Error ? error.message : undefined });
     }
@@ -230,6 +246,7 @@ function FlowPages({ cards, activePage, activeCardId }: {
   readonly activeCardId: string | null;
 }): ReactElement {
   const { flows, snapshotsSupported } = useFlows();
+  const gone = [...new Set(cards.filter(isFileMissing).map(cardPage).filter(isFlowPage))];
   return (
     <>
       {flows.map((flow) => {
@@ -260,6 +277,21 @@ function FlowPages({ cards, activePage, activeCardId }: {
           </PageRow>
         );
       })}
+      {gone.map((page) => (
+        <PageRow
+          key={page}
+          page={page}
+          title={pageTitle(page)}
+          icon={<IconRoute {...ICON} />}
+          active={activePage === page}
+          onOpen={() => {
+            if (activePage === page) return;
+            setSelectedElement(null);
+            openPage(page);
+          }}
+          actions={<ClearButton cards={cards.filter((card) => cardPage(card) === page)} />}
+        />
+      ))}
     </>
   );
 }

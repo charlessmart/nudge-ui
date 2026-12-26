@@ -10,6 +10,7 @@ import {
   getPageViews,
   getSelectedCardId,
   getVisibleBoardViewport,
+  isFileMissing,
   subscribeCanvasCards,
   type CanvasCard,
 } from "./canvasStore.ts";
@@ -106,8 +107,9 @@ function isLoaded(frame: Frame | undefined): boolean {
   return frame?.activity === "running" || frame?.activity === "paused";
 }
 
-/** A flow state that has not been captured yet has no page to load. */
+/** A flow state that has not been captured yet has no page to load, and neither has a card whose file is gone. */
 function hasPage(card: CanvasCard): boolean {
+  if (isFileMissing(card)) return false;
   const flow = flowStateOf(card.content);
   return !flow || flowFrameSource(getFlowsSnapshot(), card.id, flow).mode !== "pending";
 }

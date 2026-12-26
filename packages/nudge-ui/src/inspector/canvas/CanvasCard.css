@@ -323,6 +323,11 @@
   font-weight: 500;
 }
 
+/* As readable as the bar above the frame, however far the canvas is zoomed out. */
+.canvas-card:not(.is-focus-presentation) .canvas-card__missing {
+  transform: scale(var(--canvas-toolbar-scale, 1));
+}
+
 .canvas-card__error-actions {
   display: flex;
   gap: var(--space-8);
