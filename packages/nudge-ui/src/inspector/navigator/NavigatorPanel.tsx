@@ -3,7 +3,7 @@ import { IconChevronDown } from "@tabler/icons-react";
 import { getActiveCanvasDocument } from "../canvas/activeCanvasDocument.ts";
 import { isPageSurface } from "../canvas/pageSurface.ts";
 import { getFrameRegistryVersion, subscribeFrameRegistry } from "../canvas/projection.ts";
-import { AddFlowIntro, FlowFramesStyle, FlowsIntro } from "../flows/FlowFrames.tsx";
+import { AddFlowIntro, FlowFramesStyle, FlowProblems, FlowsIntro } from "../flows/FlowFrames.tsx";
 import { LayerTree } from "../layers/LayerTree.tsx";
 import { isDemoRuntime } from "../runtime/runtimeConfig.ts";
 import { AddPageMenu } from "./AddPageMenu.tsx";
@@ -52,6 +52,7 @@ export function FramesView(): ReactElement {
 
   return (
     <div className="navigator__frames-view">
+      {!isPageSurface() && flowsEnabled ? <FlowsIntro /> : null}
       {!isPageSurface() ? (
         <CollapsibleSection
           id="pages"
@@ -61,7 +62,7 @@ export function FramesView(): ReactElement {
         >
           <FlowFramesStyle />
           <PagesList />
-          {flowsEnabled ? <FlowsIntro /> : null}
+          {flowsEnabled ? <FlowProblems /> : null}
         </CollapsibleSection>
       ) : null}
       <CollapsibleSection id="layers" title="Layers" className="navigator__section--layers">

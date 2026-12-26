@@ -38,32 +38,36 @@ export function FlowFramesStyle(): ReactElement {
   return <InspectorStyle testId="flows-panel-styles" css={flowsStyles} />;
 }
 
+/** How to start, shown above the pages until there is a flow. */
 export function FlowsIntro(): ReactElement | null {
   const { load, flows, errors } = useFlows();
   const [copyFailed, setCopyFailed] = useState(false);
-  if (load === "unavailable") {
-    return <p className="flows-panel__empty">Update Nudge and restart the dev server to use flows.</p>;
-  }
-  if (flows.length > 0 || errors.length > 0) {
-    return errors.length > 0 ? (
-      <div className="flows-panel__errors">
-        {errors.map((error) => (
-          <p key={error.file} className="flows-panel__problem" role="alert" data-test="flows-file-error">
-            <code>{error.file}</code> {error.message}
-          </p>
-        ))}
-      </div>
-    ) : null;
-  }
-  if (load !== "ready") return null;
+  if (load !== "ready" || flows.length + errors.length > 0) return null;
   return (
-    <div data-test="flows-empty">
+    <section className="navigator__section" data-test="flows-empty">
       <AddMenuIntro
         text={FLOW_INTRO_TEXT}
         copyTestId="flows-copy-prompt"
         onCopy={() => void copyFlowPrompt().then((copied) => setCopyFailed(!copied))}
       />
       {copyFailed ? <p className="flows-panel__problem flows-panel__copy-problem" role="alert">Could not copy the prompt.</p> : null}
+    </section>
+  );
+}
+
+export function FlowProblems(): ReactElement | null {
+  const { load, errors } = useFlows();
+  if (load === "unavailable") {
+    return <p className="flows-panel__empty">Update Nudge and restart the dev server to use flows.</p>;
+  }
+  if (errors.length === 0) return null;
+  return (
+    <div className="flows-panel__errors">
+      {errors.map((error) => (
+        <p key={error.file} className="flows-panel__problem" role="alert" data-test="flows-file-error">
+          <code>{error.file}</code> {error.message}
+        </p>
+      ))}
     </div>
   );
 }
