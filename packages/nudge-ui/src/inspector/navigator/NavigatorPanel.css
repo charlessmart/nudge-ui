@@ -165,13 +165,14 @@
   border-radius: var(--radius-8);
 }
 
+/* The open page is bold; the tint is for hovering, and covers the row with its actions. */
 .navigator__page:hover,
-.navigator__page:focus-within,
-.navigator__page[data-active="true"] {
+.navigator__page:has(:focus-visible) {
   background: var(--surface-well);
 }
 
 .navigator__page > .navigator__item {
+  background: transparent;
   flex: 1;
   min-width: 0;
   padding-left: calc(var(--space-8) + 16px);
