@@ -52,14 +52,17 @@ it("accepts legacy and readable artifact IDs for iteration frames", async () => 
 
 it("models component sheets as a shared components draft with an encoded document URL", async () => {
   const { contentDocumentUrl, contentEditTarget, contentSourceUrl, isFrameContent } = await import("./frameContent.ts");
-  const content: FrameContent = { kind: "component", componentId: "src/Button.tsx:Button", name: "Button" };
-  const url = `${window.location.origin}/__nudge_ui__/components?component=src%2FButton.tsx%3AButton`;
+  const { readSheetHash } = await import("../../componentSheet/group.ts");
+  const content: FrameContent = { kind: "component", groupId: "folder:src", name: "src", members: ["src/Button.tsx:Button"] };
+  const url = contentDocumentUrl(content);
 
-  expect(contentDocumentUrl(content)).toBe(url);
+  expect(url).toContain(`${window.location.origin}/__nudge_ui__/components?group=folder%3Asrc#`);
+  expect(readSheetHash(new URL(url).hash)).toEqual({ name: "src", members: ["src/Button.tsx:Button"] });
+  expect(readSheetHash("#broken")).toEqual({ name: "Components", members: [] });
   expect(contentSourceUrl(content)).toBe(url);
   expect(contentEditTarget(content)).toEqual({ kind: "components" });
   expect(isFrameContent(content, window.location.origin)).toBe(true);
-  expect(isFrameContent({ kind: "component", componentId: "", name: "x" }, window.location.origin)).toBe(false);
+  expect(isFrameContent({ kind: "component", groupId: "", name: "x", members: [] }, window.location.origin)).toBe(false);
   expect(getLinkedFrameIds([{ id: "sheet", content }, frame("a", "http://localhost/a")], "sheet")).toEqual([]);
 });
 

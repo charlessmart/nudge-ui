@@ -2,17 +2,23 @@ import { inspectorStorage } from "../runtime/inspectorStorage.ts";
 import { isFrameContent, type FrameContent } from "./frameContent.ts";
 import { clearComments, removeComments, restoreComments } from "../comments/store.ts";
 import { documentTarget, targetFromKey } from "../drafts/model.ts";
+import { cardPage, designPage, type PageId } from "./canvasPages.ts";
 import {
+  CARD_GAP,
+  getActivePage,
   getCanvasCards,
+  getPageViews,
   getFocusedCardId,
   getSelectedCardId,
   hydrateCanvasStore,
   removeCanvasCard,
+  type PageView,
 } from "./canvasStore.ts";
 import {
   getCanvasPresentation,
   type CanvasPresentation,
   getBoardCamera,
+  resetFitAllFlag,
   setBoardCamera,
   type CanvasCamera,
 } from "./viewStore.ts";
@@ -44,7 +50,9 @@ import {
 import { getKnownArtifactIds, hydrateKnownArtifactIds } from "../iterations/arrivals.ts";
 import { isHtmlArtifactId } from "../../transport/artifacts.ts";
 
-const SCHEMA_VERSION = 17;
+const SCHEMA_VERSION = 18;
+/** Had every card on one canvas. It is read once and left as it is. */
+const ONE_CANVAS_VERSION = 17;
 const STORAGE_PREFIX = "nudge-ui";
 
 function projectId(): string {
@@ -64,14 +72,15 @@ function isSameOriginUrl(value: unknown): value is string {
   }
 }
 
-function storageKey(projectId: string): string {
-  return `${STORAGE_PREFIX}:${projectId}:v${SCHEMA_VERSION}`;
+function storageKey(projectId: string, version: number = SCHEMA_VERSION): string {
+  return `${STORAGE_PREFIX}:${projectId}:v${version}`;
 }
 
 export interface SerializableCard {
   id: string;
   content: FrameContent;
   title: string | null;
+  page?: PageId;
   x: number;
   y: number;
   width: number;
@@ -87,6 +96,7 @@ export interface DurableSession {
   focusedCardId?: string | null;
   clipboardHandoff: ClipboardHandoffSnapshot | null;
   knownArtifactIds?: string[];
+  pageViews?: Record<PageId, PageView>;
 }
 
 export interface HydrationResult {
@@ -111,6 +121,7 @@ function buildSession(): DurableSession {
         }
         : { ...c.content },
       title: c.title,
+      ...(c.page ? { page: c.page } : {}),
       x: c.x,
       y: c.y,
       width: c.width,
@@ -120,6 +131,7 @@ function buildSession(): DurableSession {
     focusedCardId: getFocusedCardId(),
     clipboardHandoff: getClipboardHandoffSnapshot(),
     ...knownArtifacts(),
+    pageViews: Object.fromEntries([...getPageViews()].filter(([page]) => page !== getActivePage() && cards.some((card) => cardPage(card) === page))),
   };
 }
 
@@ -132,6 +144,36 @@ function knownArtifacts(): Pick<DurableSession, "knownArtifactIds"> {
 function readKnownArtifactIds(value: unknown): string[] | null {
   if (!Array.isArray(value) || !value.every(isHtmlArtifactId)) return null;
   return value;
+}
+
+/** A view that does not read only means that its page opens to fit. */
+function readPageViews(value: unknown): Map<PageId, PageView> {
+  const views = new Map<PageId, PageView>();
+  if (!value || typeof value !== "object") return views;
+  for (const [page, view] of Object.entries(value as Record<string, Partial<PageView> | null>)) {
+    const camera = view?.camera;
+    if (!camera || !isFiniteNumber(camera.x) || !isFiniteNumber(camera.y) || !isFiniteNumber(camera.zoom) || camera.zoom <= 0) continue;
+    if (view.presentation !== "focus" && view.presentation !== "canvas") continue;
+    views.set(page, { camera, presentation: view.presentation, cardId: typeof view.cardId === "string" ? view.cardId : null });
+  }
+  return views;
+}
+
+/** Gives every design of a one-canvas session its page, together with the page of the app it was made from. */
+function splitIntoPages(cards: readonly SerializableCard[]): SerializableCard[] {
+  return cards.flatMap((card) => {
+    if (card.content.kind !== "iteration") return [card];
+    const page = designPage(card.content.artifactId);
+    const source: SerializableCard = {
+      ...card,
+      id: `${card.id}-source`,
+      content: { kind: "route", url: card.content.sourceUrl },
+      title: null,
+      page,
+      x: card.x - card.width - CARD_GAP,
+    };
+    return [source, { ...card, page }];
+  });
 }
 
 export function serializeSession(): DurableSession {
@@ -161,7 +203,8 @@ export function hydrateSession(): HydrationResult {
 
   let raw: string | null = null;
   try {
-    raw = inspectorStorage()?.getItem(storageKey(projectId())) ?? null;
+    raw = inspectorStorage()?.getItem(storageKey(projectId()))
+      ?? inspectorStorage()?.getItem(storageKey(projectId(), ONE_CANVAS_VERSION)) ?? null;
   } catch {
     return { restored: false };
   }
@@ -183,7 +226,8 @@ export function hydrateSession(): HydrationResult {
 
   const s = session as Record<string, unknown>;
 
-  if (typeof s.schemaVersion !== "number" || s.schemaVersion !== SCHEMA_VERSION) {
+  const oneCanvas = s.schemaVersion === ONE_CANVAS_VERSION;
+  if (!oneCanvas && s.schemaVersion !== SCHEMA_VERSION) {
     safeDiscard();
     return { restored: false };
   }
@@ -202,6 +246,8 @@ export function hydrateSession(): HydrationResult {
   const serializableCards: SerializableCard[] = [];
   for (const card of cards) {
     const candidate = card as Record<string, unknown>;
+    // The sheets are made from the library, which has them in other groups now.
+    if (oneCanvas && (candidate?.content as Partial<FrameContent> | undefined)?.kind === "component") continue;
     if (
       !card || typeof card !== "object" ||
       typeof candidate.id !== "string" ||
@@ -221,6 +267,7 @@ export function hydrateSession(): HydrationResult {
       id: c.id as string,
       content: c.content as FrameContent,
       title: typeof c.title === "string" ? c.title as string : null,
+      ...(typeof c.page === "string" && c.page ? { page: c.page } : {}),
       x: c.x as number,
       y: c.y as number,
       width: c.width as number,
@@ -263,6 +310,7 @@ export function hydrateSession(): HydrationResult {
     zoom: (cameraRaw as Record<string, unknown>).zoom as number,
   };
   const focusedCardId = s.focusedCardId === undefined || s.focusedCardId === null
+    || (oneCanvas && !(typeof s.focusedCardId === "string" && cardsById.has(s.focusedCardId)))
     ? null
     : typeof s.focusedCardId === "string" && cardsById.has(s.focusedCardId)
       ? s.focusedCardId
@@ -273,11 +321,14 @@ export function hydrateSession(): HydrationResult {
   }
 
   hydrateCanvasStore(
-    serializableCards,
+    oneCanvas ? splitIntoPages(serializableCards) : serializableCards,
     camera,
     focusedCardId,
     presentation,
+    readPageViews(s.pageViews),
   );
+  // The board had all of the pages on it, so its camera may look at a place where there is nothing now.
+  if (oneCanvas && presentation === "canvas") resetFitAllFlag();
   hydrateClipboardHandoff(clipboardHandoff);
   hydrateKnownArtifactIds(readKnownArtifactIds(s.knownArtifactIds));
   return { restored: true };
@@ -308,6 +359,7 @@ export function clearSession(): void {
   if (!canWriteWorkspace()) return;
   try {
     inspectorStorage()?.removeItem(storageKey(projectId()));
+    inspectorStorage()?.removeItem(storageKey(projectId(), ONE_CANVAS_VERSION));
   } catch {
   }
 

@@ -22,14 +22,14 @@ async function screens(page: Page): Promise<string[]> {
 
 async function openFlowsView(page: Page): Promise<void> {
   await page.locator('[data-test="panel-view-pages"]').click();
-  await expect(page.locator('[data-test="navigator-flows"]')).toBeVisible();
+  await expect(page.locator('[data-test="navigator-pages"]')).toBeVisible();
 }
 
 async function openFlow(page: Page): Promise<void> {
   await page.goto("/");
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible({ timeout: 30_000 });
   await openFlowsView(page);
-  await page.locator('[data-test="flows-flow"][data-flow-id="checkout"] [data-test="flows-toggle"]').click();
+  await page.locator('[data-page="flow:checkout"] [data-test="navigator-page-open"]').click();
 }
 
 test("a flow shows every state of one URL side by side without touching the app or its data", async ({ page }) => {
@@ -58,16 +58,16 @@ test("a flow shows every state of one URL side by side without touching the app 
     expect(d).toMatch(/^M [\d. -]+( L [\d. -]+)+$/);
   }
 
-  const panel = page.locator('[data-test="flows-panel"]');
+  const panel = page.locator('[data-page="flow:checkout"]');
   await expect(panel.getByRole("alert")).toContainText('Couldn\'t find a button named "Not on this page"');
   await expect(panel.getByRole("alert")).toContainText("The flow may be out of date.");
   await expect(panel.locator('[data-test="flows-blocked"]')).toHaveText("Blocked 1 write");
   await expect(panel.locator('[data-test="flows-unused"]')).toHaveText("1 mock matched no request");
   await expect(page.locator('[data-test="flow-frame-error"]')).toHaveCount(1);
 
-  await page.locator('[data-test="flows-add"]').click();
-  await expect(page.locator('[data-test="flows-add-menu"]')).toContainText("Ask your agent to map screen states as flows.");
-  await expect(page.locator('[data-test="flows-add-menu"] [data-test="flows-copy-prompt"]')).toBeVisible();
+  await page.locator('[data-test="navigator-add-page"]').click();
+  await expect(page.locator('[data-test="navigator-add-page-menu"]')).toContainText("Ask your agent to map screen states as flows.");
+  await expect(page.locator('[data-test="navigator-add-page-menu"] [data-test="flows-copy-prompt"]')).toBeVisible();
   await page.keyboard.press("Escape");
 
   await expect.poll(() => {

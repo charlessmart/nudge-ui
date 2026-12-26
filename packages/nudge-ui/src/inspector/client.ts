@@ -186,7 +186,8 @@ function prepareRuntime(
       ...manifest.runtime,
       framework: "HTML",
       capabilities: { ...manifest.runtime.capabilities, componentSemantics: false },
-      componentContracts: [],
+      // The editor lists the components of the project whatever is open in it.
+      ...(runtimeDocument === document ? { componentContracts: [] } : {}),
     };
   }
   if (runtimeDocument && manifest.document?.runtimeIdentity === "static-html"

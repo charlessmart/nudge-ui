@@ -6,11 +6,14 @@ import { getPagesToCheck, subscribeClipboardHandoff } from "../prompt/clipboardH
 import {
   getCanvasCards,
   getFocusedCardId,
+  getActivePage,
+  getPageViews,
   getSelectedCardId,
   getVisibleBoardViewport,
   subscribeCanvasCards,
   type CanvasCard,
 } from "./canvasStore.ts";
+import { cardPage, MAIN_PAGE } from "./canvasPages.ts";
 import { contentSourceUrl, flowStateOf } from "./frameContent.ts";
 import { cardScreenDistance } from "./layout.ts";
 import { takePagePicture, type PagePicture } from "./pagePictures.ts";
@@ -73,9 +76,10 @@ function cardDistances(cards: readonly CanvasCard[], reach: number): Map<string,
   const camera = getBoardCamera();
   const viewport = getVisibleBoardViewport();
   const onBoard = getCanvasPresentation() === "canvas";
+  const page = getActivePage();
   const distances = new Map(cards.map((card) => [
     card.id,
-    card.id === active ? 0 : onBoard ? cardScreenDistance(card, camera, viewport) : Infinity,
+    card.id === active ? 0 : onBoard && cardPage(card) === page ? cardScreenDistance(card, camera, viewport) : Infinity,
   ]));
   const needOneOf = (pages: readonly CanvasCard[]): void => {
     const page = pages.find((card) => isLoaded(frames.get(card.id))) ?? pages[0];
@@ -208,6 +212,8 @@ function notify(): void {
 function canPutAway(cardId: string): boolean {
   const frame = frames.get(cardId);
   const page = getRegisteredFrames().get(cardId)?.contentDocument;
+  // The app is what every other page comes back to.
+  if (getActivePage() !== MAIN_PAGE && getPageViews().get(MAIN_PAGE)?.cardId === cardId) return false;
   return frame?.activity === "paused" && !frame.near && !!page && !usedPages.has(page);
 }
 

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getComments, markCommentsHandedOff, removeComment, saveComment } from "../comments/store.ts";
 import { recordFlowSnapshot, markFlowStateReplaying } from "../flows/flowsStore.ts";
-import { getCanvasCards, hydrateCanvasStore, setBoardViewportProvider, type CanvasCard } from "./canvasStore.ts";
+import { focusCard, getCanvasCards, hydrateCanvasStore, openPage, setBoardViewportProvider, type CanvasCard } from "./canvasStore.ts";
 import {
   getFrameActivity,
   isPagePaused,
@@ -133,25 +133,40 @@ describe("loading", () => {
   });
 
   it("loads a flow state once it is captured, and only near the view", async () => {
-    openCanvas([page("/1"), flowState("start"), flowState("end"), page("/4"), page("/5")]);
+    openCanvas([flowState("start"), flowState("middle"), flowState("late"), flowState("end"), page("/1")]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(activity(), "There is no page yet").toBe("waiting waiting away away away");
+    for (const state of ["start", "middle", "late", "end"]) capture(state);
+    expect(activity()).toBe("running waiting away away away");
     answer(1);
-    lookAt(2);
     await vi.advanceTimersByTimeAsync(200);
-    expect(activity(), "There is no page yet").toBe("running waiting waiting away away");
-    lookAt(5);
-    await vi.advanceTimersByTimeAsync(200);
-    capture("start");
-    capture("end");
-    expect(activity()).toBe("running away away running running");
-    lookAt(2);
-    answer(4);
-    answer(5);
-    await vi.advanceTimersByTimeAsync(200);
-    expect(activity()).toBe("running running running running running");
+    expect(activity()).toBe("running running away away away");
+  });
+
+  it("pauses the app while another page is open, and keeps it for the way back", async () => {
+    openCanvas([page("/1"), ...Array.from({ length: 10 }, (_, index) => flowState(`${index}`))]);
+    for (let index = 0; index < 10; index += 1) capture(`${index}`);
+    focusCard("card-1");
+    answer(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    openPage("flow:sign-up");
+    setCanvasPresentation("canvas");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(getFrameActivity("card-1")).toBe("paused");
+    for (let card = 2; card <= 11; card += 1) {
+      lookAt(card);
+      await vi.advanceTimersByTimeAsync(200);
+      for (const { id } of getCanvasCards()) if (getFrameActivity(id) === "running" && !pages.has(id)) answer(Number(id.slice(5)));
+    }
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(activity()).toContain("away");
+    expect(getFrameActivity("card-1")).toBe("paused");
+    openPage("app");
+    expect(getFrameActivity("card-1")).toBe("running");
   });
 
   it("loads a page for a component sheet, which copies the theme of the app", async () => {
-    const sheet = (name: string): FrameContent => ({ kind: "component", componentId: name, name });
+    const sheet = (name: string): FrameContent => ({ kind: "component", groupId: name, name, members: [name] });
     openCanvas([sheet("Button"), sheet("Card"), sheet("Input"), page("/1"), page("/2")]);
     answer(1);
     await vi.advanceTimersByTimeAsync(200);
@@ -224,7 +239,8 @@ describe("pausing", () => {
   });
 
   it("does not pause a flow state while its steps run, which can wait for an animation", async () => {
-    openCanvas([page("/1"), flowState("done")]);
+    openCanvas([flowState("start"), flowState("done")]);
+    capture("start");
     capture("done");
     answer(1);
     await vi.advanceTimersByTimeAsync(200);

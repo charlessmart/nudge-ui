@@ -11,12 +11,14 @@ test("clearing iteration changes preserves the canvas until Reset canvas is used
   const cards = page.locator(".canvas-card");
   await duplicateFrame(page, cards.first());
   await clickFrameAction(page, cards.nth(1).locator('[data-test^="canvas-card-create-iteration-"]'));
-  await expect(cards.nth(2).locator(".canvas-card__dimensions")).toContainText("Unlinked frame");
-  const iteration = cards.nth(2).locator("iframe");
+  // On a page of its own, behind a copy of the frame that it was made from.
+  await expect(cards.nth(3).locator(".canvas-card__dimensions")).toContainText("Unlinked frame");
+  const iteration = cards.nth(3).locator("iframe");
   const iterationUrl = await iteration.getAttribute("src");
   const heading = iteration.contentFrame().locator("h1").first();
   const original = await heading.textContent();
-  await waitForFrameReady(cards.nth(2));
+  await waitForFrameReady(cards.nth(3));
+  await expect(page.locator('[data-test="page-transition"]')).toHaveCount(0);
   await page.locator('[data-test="canvas-board-content"]').evaluate(async (element) => {
     await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)));
   });
@@ -25,11 +27,12 @@ test("clearing iteration changes preserves the canvas until Reset canvas is used
   await iteration.contentFrame().locator('[data-inline-editor="true"]').press("Enter");
   await expect(heading).toContainText("Reset this iteration edit");
   await page.locator('[data-test="clear-session"]').click();
-  await expect(cards).toHaveCount(3);
+  await expect(cards).toHaveCount(4);
   await expect(heading).toHaveText(original!);
   await page.reload();
-  await expect(cards).toHaveCount(3);
-  await expect(cards.nth(2).locator("iframe")).toHaveAttribute("src", iterationUrl!);
+  // The app has a page of its own, which loads when it is opened.
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(1).locator("iframe")).toHaveAttribute("src", iterationUrl!);
   await page.locator('[data-test="settings-button"]').click();
   await page.locator('[data-test="settings-reset-canvas"]').click();
   await page.locator('[data-test="settings-reset-confirm-button"]').click();
@@ -132,8 +135,8 @@ test("an HTML iteration retains responsive layout after capture and prompt hando
     overrides.sheet!.insertRule("#responsive-iteration .fluid { letter-spacing: 3px; }");
   });
   await clickFrameAction(page, duplicate.locator('[data-test^="canvas-card-create-iteration-"]'));
-  await expect(page.locator(".canvas-card").nth(2).locator(".canvas-card__dimensions")).toContainText("Unlinked frame", { timeout: 15_000 });
-  iframe = page.locator(".canvas-card").nth(2).locator("iframe");
+  await expect(page.locator(".canvas-card").nth(3).locator(".canvas-card__dimensions")).toContainText("Unlinked frame", { timeout: 15_000 });
+  iframe = page.locator(".canvas-card").nth(3).locator("iframe");
   const iterationUrl = await iframe.getAttribute("src");
   const artifactId = iterationUrl!.split("/")[3]!;
   try {
@@ -223,12 +226,14 @@ test("linked frames drag independently and iterations preserve their source layo
 });
 
 for (const modifier of ["Alt"] as const) {
-  test(`${modifier}-drag adds an iteration from a linked frame without moving its source`, async ({ page }) => {
+  test(`${modifier}-drag adds an iteration on the page of a design without moving its source`, async ({ page }) => {
     await page.goto("/playground");
     await showCanvas(page);
     const cards = page.locator(".canvas-card");
-    await duplicateFrame(page, cards.first());
-    await expect(cards).toHaveCount(2);
+    await clickFrameAction(page, cards.first().locator('[data-test^="canvas-card-create-iteration-"]'));
+    await expect(cards).toHaveCount(3);
+    await waitForFrameReady(cards.nth(2));
+    await expect(page.locator('[data-test="page-transition"]')).toHaveCount(0);
     await waitForFrameReady(cards.nth(1));
     await page.locator('[data-test="canvas-board-content"]').evaluate(async (element) => {
       await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)));
@@ -237,7 +242,7 @@ for (const modifier of ["Alt"] as const) {
     const cameraBefore = await content.evaluate((element: HTMLElement) => element.style.transform);
     await content.evaluate((element) => {
       const observer = new MutationObserver(() => {
-        const card = element.querySelectorAll<HTMLElement>(".canvas-card")[2];
+        const card = element.querySelectorAll<HTMLElement>(".canvas-card")[3];
         if (!card) return;
         card.dataset.testEntranceAnimations = String(card.getAnimations().length);
         observer.disconnect();
@@ -251,31 +256,32 @@ for (const modifier of ["Alt"] as const) {
     await page.mouse.move(toolbar!.x + toolbar!.width / 2, toolbar!.y + toolbar!.height / 2);
     await page.mouse.down();
     await page.mouse.move(toolbar!.x + toolbar!.width / 2 + 100, toolbar!.y + toolbar!.height / 2 + 150, { steps: 5 });
-    await expect(cards).toHaveCount(3);
+    await expect(cards).toHaveCount(4);
     await expect(page.locator(".canvas-card__iteration-preview")).toHaveCount(0);
-    await expect(cards.nth(2).locator("iframe")).toBeVisible();
-    const duringDrag = await cards.nth(2).evaluate((element: HTMLElement) => ({ x: element.style.left, y: element.style.top }));
+    await expect(cards.nth(3).locator("iframe")).toBeVisible();
+    const duringDrag = await cards.nth(3).evaluate((element: HTMLElement) => ({ x: element.style.left, y: element.style.top }));
     await page.mouse.move(toolbar!.x + toolbar!.width / 2 + 160, toolbar!.y + toolbar!.height / 2 + 190, { steps: 5 });
-    await expect.poll(() => cards.nth(2).evaluate((element: HTMLElement) => ({ x: element.style.left, y: element.style.top }))).not.toEqual(duringDrag);
+    await expect.poll(() => cards.nth(3).evaluate((element: HTMLElement) => ({ x: element.style.left, y: element.style.top }))).not.toEqual(duringDrag);
     await page.mouse.up();
     await page.keyboard.up(modifier);
-    await expect(cards).toHaveCount(3);
-    await expect(cards.nth(2)).toHaveAttribute("data-test-entrance-animations", "0");
+    await expect(cards).toHaveCount(4);
+    await expect(cards.nth(3)).toHaveAttribute("data-test-entrance-animations", "0");
     expect(await content.evaluate((element: HTMLElement) => element.style.transform)).toBe(cameraBefore);
     await expect(page.locator('[data-test="canvas-board"]')).not.toHaveClass(/is-layout-transitioning/);
     expect(await cards.nth(1).evaluate((element: HTMLElement) => ({ x: element.style.left, y: element.style.top }))).toEqual(before);
-    await expect(cards.nth(2).locator(".canvas-card__dimensions")).toContainText("Unlinked frame");
-    await expect(cards.nth(2).locator(".canvas-card__frame")).not.toHaveCSS("outline-color", "rgb(168, 85, 247)");
-    const dropped = await cards.nth(2).evaluate((element: HTMLElement) => ({ x: Number.parseFloat(element.style.left), y: Number.parseFloat(element.style.top) }));
+    await expect(cards.nth(3).locator(".canvas-card__dimensions")).toContainText("Unlinked frame");
+    await expect(cards.nth(3).locator(".canvas-card__frame")).not.toHaveCSS("outline-color", "rgb(168, 85, 247)");
+    const dropped = await cards.nth(3).evaluate((element: HTMLElement) => ({ x: Number.parseFloat(element.style.left), y: Number.parseFloat(element.style.top) }));
     expect(dropped.x).toBeGreaterThan(Number.parseFloat(before.x));
     expect(dropped.y).toBeGreaterThan(Number.parseFloat(before.y));
-    const artifactId = (await cards.nth(2).locator("iframe").getAttribute("src"))!.split("/")[3]!;
+    const artifactId = (await cards.nth(3).locator("iframe").getAttribute("src"))!.split("/")[3]!;
     await page.keyboard.press("Control+z");
-    await expect(cards).toHaveCount(2);
-    await page.keyboard.press("Control+Shift+z");
     await expect(cards).toHaveCount(3);
-    expect(await cards.nth(2).evaluate((element: HTMLElement) => ({ x: Number.parseFloat(element.style.left), y: Number.parseFloat(element.style.top) }))).toEqual(dropped);
+    await page.keyboard.press("Control+Shift+z");
+    await expect(cards).toHaveCount(4);
+    expect(await cards.nth(3).evaluate((element: HTMLElement) => ({ x: Number.parseFloat(element.style.left), y: Number.parseFloat(element.style.top) }))).toEqual(dropped);
     await page.request.delete(`/__nudge_ui__/artifacts/${artifactId}`);
+    await page.request.delete(`/__nudge_ui__/artifacts/${(await cards.nth(2).locator("iframe").getAttribute("src"))!.split("/")[3]!}`);
   });
 }
 
@@ -285,8 +291,9 @@ test("a stale iteration handoff keeps pending edits and the agent's file", async
   await showCanvas(page);
   const cards = page.locator(".canvas-card");
   await clickFrameAction(page, cards.first().locator('[data-test^="canvas-card-create-iteration-"]'));
-  const iteration = cards.nth(1).locator("iframe");
-  await waitForFrameReady(cards.nth(1));
+  const iteration = cards.nth(2).locator("iframe");
+  await waitForFrameReady(cards.nth(2));
+  await expect(page.locator('[data-test="page-transition"]')).toHaveCount(0);
   await page.locator('[data-test="canvas-board-content"]').evaluate(async (element) => {
     await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)));
   });
@@ -312,24 +319,24 @@ test("a stale iteration handoff keeps pending edits and the agent's file", async
     await expect(heading).toContainText("Pending browser design");
     await expect(page.locator('[data-test="changes-log"]')).toContainText("Pending browser design");
 
-    await duplicateFrame(page, cards.nth(1));
-    await expect(cards).toHaveCount(3);
-    await expect(cards.nth(2).locator("iframe").contentFrame().locator("h1").first()).toContainText("Pending browser design");
+    await duplicateFrame(page, cards.nth(2));
+    await expect(cards).toHaveCount(4);
+    await expect(cards.nth(3).locator("iframe").contentFrame().locator("h1").first()).toContainText("Pending browser design");
     await page.locator('[data-test="canvas-board-content"]').evaluate(async (element) => {
       await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)));
     });
     const boardBox = (await page.locator('[data-test="canvas-board"]').boundingBox())!;
-    const iterationBox = (await cards.nth(1).boundingBox())!;
+    const iterationBox = (await cards.nth(2).boundingBox())!;
     await page.locator('[data-test="canvas-board"]').dispatchEvent("wheel", {
       deltaY: iterationBox.y + iterationBox.height / 2 - boardBox.y - boardBox.height / 2,
       clientX: boardBox.x + boardBox.width / 2, clientY: boardBox.y + boardBox.height / 2,
     });
-    await cards.nth(1).hover();
-    await cards.nth(1).locator('[data-test^="canvas-card-drag-"]').click();
+    await cards.nth(2).hover();
+    await cards.nth(2).locator('[data-test^="canvas-card-drag-"]').click();
     await page.locator('[data-test="clear-session"]').click();
     await expect(heading).toContainText("External agent design", { timeout: 10000 });
-    await expect(cards.nth(2).locator("iframe").contentFrame().locator("h1").first()).toContainText("Pending browser design");
-    const copyId = (await cards.nth(2).locator("iframe").getAttribute("src"))!.split("/")[3]!;
+    await expect(cards.nth(3).locator("iframe").contentFrame().locator("h1").first()).toContainText("Pending browser design");
+    const copyId = (await cards.nth(3).locator("iframe").getAttribute("src"))!.split("/")[3]!;
     await page.request.delete(`/__nudge_ui__/artifacts/${copyId}`);
   } finally { await page.request.delete(`/__nudge_ui__/artifacts/${artifactId}`); }
 });

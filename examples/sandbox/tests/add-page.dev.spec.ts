@@ -11,7 +11,7 @@ test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 async function openFrames(page: Page): Promise<void> {
   await page.locator('[data-test="panel-view-pages"]').click();
-  await expect(page.locator('[data-test="navigator-frames"]')).toBeVisible();
+  await expect(page.locator('[data-test="navigator-pages"]')).toBeVisible();
 }
 
 async function openAddPage(page: Page): Promise<void> {
@@ -52,10 +52,12 @@ test.describe("Add page", () => {
     const id = /\(([a-z0-9-]+)\)/.exec(output)?.[1];
     expect(id).toBeDefined();
 
-    await expect(cards).toHaveCount(before + 1, { timeout: 10_000 });
+    const toast = page.locator('[data-test="toast"]');
+    await expect(toast).toContainText("Added “Pricing variant”", { timeout: 10_000 });
+    await expect(cards, "It has a page of its own").toHaveCount(before);
+    await toast.getByRole("button", { name: "Open" }).click();
     const added = page.locator(`.canvas-card:has(iframe[src*="/artifacts/${id}/preview"])`);
     await expect(added).toHaveCount(1);
-    await expect(page.locator('[data-test="toast"]')).toContainText("Added “Pricing variant” to the Canvas");
     await expect(added.frameLocator("iframe").locator("h1")).toHaveText("Variant A");
     await request.delete(`/__nudge_ui__/artifacts/${id}`);
   });
@@ -83,9 +85,9 @@ test.describe("Add page", () => {
     await item.click();
 
     const cards = page.locator(".canvas-card");
-    await expect(cards).toHaveCount(2);
-    await expect(cards.nth(1)).toHaveAttribute("aria-label", /Unlinked frame 1/);
-    await expect(cards.nth(1).locator("iframe")).toHaveAttribute("src", new RegExp(`/artifacts/${id}/preview`));
+    await expect(cards, "The page of the app comes with it").toHaveCount(3);
+    await expect(cards.nth(2)).toHaveAttribute("aria-label", /Unlinked frame 1/);
+    await expect(cards.nth(2).locator("iframe")).toHaveAttribute("src", new RegExp(`/artifacts/${id}/preview`));
     await request.delete(`/__nudge_ui__/artifacts/${id}`);
   });
 });

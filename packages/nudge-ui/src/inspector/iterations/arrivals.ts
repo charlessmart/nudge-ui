@@ -1,9 +1,11 @@
 import { useEffect } from "react";
-import { findCardByArtifactId, placeArrivedArtifacts, type CanvasCard } from "../canvas/canvasStore.ts";
+import { findCardByArtifactId, getCanvasCards, openPage, placeArrivedArtifacts, removeCanvasCard, type CanvasCard } from "../canvas/canvasStore.ts";
+import { cardPage } from "../canvas/canvasPages.ts";
+import { iterationId } from "../canvas/frameContent.ts";
 import { frameLifecycle } from "../canvas/frameLifecycle.ts";
 import { canWriteWorkspace } from "../canvas/workspaceLease.ts";
 import { showToast } from "../ui/Toast.tsx";
-import { listHtmlArtifacts, wasCreatedInThisTab } from "./client.ts";
+import { listHtmlArtifacts, MAX_LISTED_ARTIFACTS, wasCreatedInThisTab } from "./client.ts";
 
 const POLL_MS = 2000;
 
@@ -35,12 +37,35 @@ export function markArtifactKnown(id: string): void {
   publish(new Set([...known, id]));
 }
 
+/** Designs on the canvas that the last listing did not have. */
+let missing: ReadonlySet<string> = new Set();
+
+function designsOnCanvas(): string[] {
+  return getCanvasCards().flatMap((card) => iterationId(card.content) ?? []);
+}
+
+/** A design whose file is gone, deleted or on another branch, has nothing to show. Its edits are kept for when it is back. */
+function dropMissing(shown: readonly string[], ids: ReadonlySet<string>): void {
+  // Beyond the limit, a design can exist without being listed.
+  const gone = ids.size >= MAX_LISTED_ARTIFACTS ? [] : shown.filter((id) => !ids.has(id));
+  // One listing can miss a design whose files are just being written.
+  const dropped = gone.filter((id) => missing.has(id));
+  missing = new Set(gone);
+  for (const id of dropped) {
+    const card = findCardByArtifactId(id);
+    if (card) removeCanvasCard(card.id);
+  }
+}
+
 export async function checkForArrivedArtifacts(): Promise<void> {
   if (!canWriteWorkspace() || !frameLifecycle().canEdit()) return;
+  // Read first: a design that is made while the list is read is not on it.
+  const shown = designsOnCanvas();
   const listed = await listHtmlArtifacts();
   // Ownership or a draft lock can change while the listing is read.
   if (!canWriteWorkspace() || !frameLifecycle().canEdit()) return;
   const ids = new Set(listed.map((artifact) => artifact.id));
+  dropMissing(shown, ids);
   if (known === null) {
     publish(ids);
     return;
@@ -55,10 +80,14 @@ export async function checkForArrivedArtifacts(): Promise<void> {
 
 function announce(placed: readonly CanvasCard[]): void {
   if (placed.length === 0) return;
-  const title = placed.length === 1
-    ? `Added “${placed[0]!.title || "Untitled frame"}” to the Canvas`
-    : `Added ${placed.length} frames to the Canvas`;
-  showToast({ tone: "info", title, description: "Found in .nudge/artifacts" });
+  const page = cardPage(placed[0]!);
+  showToast({
+    tone: "info",
+    title: placed.length === 1 ? `Added “${placed[0]!.title || "Untitled design"}”` : `Added ${placed.length} designs`,
+    description: "Found in .nudge/artifacts",
+    timeout: 6000,
+    action: { label: "Open", onClick: () => { openPage(page); } },
+  });
 }
 
 export function useArtifactArrivals(enabled: boolean): void {
@@ -83,5 +112,6 @@ export function useArtifactArrivals(enabled: boolean): void {
 
 export function resetArtifactArrivals(): void {
   known = null;
+  missing = new Set();
   listeners.clear();
 }

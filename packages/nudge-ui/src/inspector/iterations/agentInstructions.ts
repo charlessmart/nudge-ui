@@ -10,5 +10,5 @@ For each design:
    --route is the app page the design is for; leave it out when there is none. --size is the frame size in CSS pixels.
 3. The command moves the file to .nudge/artifacts/<name>-<id>/document.html and prints that path. Make later changes to that document.html; its frame reloads by itself.
 
-Each design appears on the Canvas within a few seconds while Nudge is open, and designs added one after another line up side by side. Run npx nudge-ui add --help for every option.`;
+Each design appears in Nudge within a few seconds while it is open, on a page of its own next to the app page it is for. Designs for the same --route that are added one after another share a page, side by side. Run npx nudge-ui add --help for every option.`;
 }

@@ -637,7 +637,7 @@ describe("CanvasCard renderer handshake", () => {
     expect(resizeHandle.style.transformOrigin).toBe("right bottom");
   });
 
-  it("deletes the requested frame from its more menu", async () => {
+  it("takes the requested frame off the canvas from its more menu", async () => {
     const removed: CanvasCardData = {
       id: "card-to-delete",
       content: { kind: "route", url: window.location.href },
@@ -650,8 +650,9 @@ describe("CanvasCard renderer handshake", () => {
     const more = host.querySelector<HTMLButtonElement>(`[data-test="canvas-card-more-${removed.id}"]`);
     if (!more) throw new Error("More frame actions control did not mount");
     await act(async () => more.click());
-    const control = document.querySelector<HTMLElement>(`[data-test="canvas-card-delete-${removed.id}"]`);
-    if (!control) throw new Error("Delete frame control did not mount");
+    const control = document.querySelector<HTMLElement>(`[data-test="canvas-card-remove-${removed.id}"]`);
+    if (!control) throw new Error("Remove frame control did not mount");
+    expect(document.querySelector(`[data-test="canvas-card-delete-${removed.id}"]`), "It has no file to delete").toBeNull();
 
     await act(async () => control.click());
 

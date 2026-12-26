@@ -1,4 +1,5 @@
 import { contentSourceUrl } from "./frameContent.ts";
+import { designPage, MAIN_PAGE } from "./canvasPages.ts";
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { isDeletePreview } from "../projection/deletePreview.ts";
@@ -23,7 +24,10 @@ import {
   getCanvasCards,
   addCanvasCard,
   addCanvasIteration,
-  openComponentSheet,
+  getActivePage,
+  getPageCards,
+  openPage,
+  syncComponentCards,
   duplicateCard,
   activateIframeWorkspace,
   hydrateCanvasStore,
@@ -298,30 +302,23 @@ describe("sessionStore hydration", () => {
     expect(getDraftContentsForCard(original.id)?.changes).toMatchObject([{ rawValue: "red" }]);
   });
 
-  it("restores component sheet frames", () => {
-    addCanvasCard(localUrl("/first"));
-    const sheet = openComponentSheet({ componentId: "src/Button.tsx:Button", name: "Button" });
-    expect(sheet.x).toBeLessThan(0);
-    expect(openComponentSheet({ componentId: "src/Button.tsx:Button", name: "Button" }).id).toBe(sheet.id);
+  it("restores component sheets, the open page, and how the other pages were left", () => {
+    const app = addCanvasCard(localUrl("/first"));
+    selectCard(app.id);
+    setCanvasPresentation("canvas");
+    setBoardCamera({ x: 7, y: 8, zoom: 0.5 });
+    syncComponentCards([{ id: "folder:src", name: "src", members: ["src/Button.tsx:Button"] }]);
+    const iteration = addCanvasIteration(app.id, "pricing-00000001")!;
+    selectCard(iteration.id);
     persistSession();
+    const cards = getCanvasCards().map(({ id, content, page }) => ({ id, content, page }));
     hydrateCanvasStore([], { x: 0, y: 0, zoom: 1 });
 
     expect(hydrateSession().restored).toBe(true);
-    expect(getCanvasCards().find((card) => card.id === sheet.id)?.content)
-      .toEqual({ kind: "component", componentId: "src/Button.tsx:Button", name: "Button" });
-    expect(getCanvasCards()).toHaveLength(2);
-  });
-
-  it("centres the camera on the component sheet instead of fitting its app frame too", () => {
-    setCanvasPresentation("canvas");
-    addCanvasCard(localUrl("/first"));
-    const sheet = openComponentSheet({ componentId: "src/Button.tsx:Button", name: "Button" });
-    const camera = getBoardCamera();
-
-    const centreX = (sheet.x + sheet.width / 2) * camera.zoom + camera.x;
-    const centreY = (sheet.y + sheet.height / 2) * camera.zoom + camera.y;
-    expect(centreX).toBeCloseTo(window.innerWidth / 2);
-    expect(centreY).toBeCloseTo(window.innerHeight / 2);
+    expect(getCanvasCards().map(({ id, content, page }) => ({ id, content, page }))).toEqual(cards);
+    expect(getActivePage()).toBe(designPage("pricing-00000001"));
+    openPage(MAIN_PAGE);
+    expect(getBoardCamera()).toEqual({ x: 7, y: 8, zoom: 0.5 });
   });
 
   it("centres the camera on a page revealed from the navigator", () => {
@@ -336,29 +333,6 @@ describe("sessionStore hydration", () => {
     expect(getSelectedCardId()).toBe(second.id);
     expect(centreX).toBeCloseTo(window.innerWidth / 2);
     expect(centreY).toBeCloseTo(window.innerHeight / 2);
-  });
-
-  it("shows the component sheet in place when opened from focus view", () => {
-    setCanvasPresentation("focus");
-    addCanvasCard(localUrl("/first"));
-    const camera = getBoardCamera();
-    const sheet = openComponentSheet({ componentId: "src/Button.tsx:Button", name: "Button" });
-
-    expect(getCanvasPresentation()).toBe("focus");
-    expect(getFocusedCardId()).toBe(sheet.id);
-    expect(getBoardCamera()).toEqual(camera);
-  });
-
-  it("routes the focused sheet to the next component in focus view instead of adding a frame", () => {
-    setCanvasPresentation("focus");
-    addCanvasCard(localUrl("/first"));
-    const sheet = openComponentSheet({ componentId: "src/Button.tsx:Button", name: "Button" });
-    const routed = openComponentSheet({ componentId: "src/Badge.tsx:Badge", name: "Badge" });
-
-    expect(routed.id).toBe(sheet.id);
-    expect(getCanvasCards()).toHaveLength(2);
-    expect(routed.content).toEqual({ kind: "component", componentId: "src/Badge.tsx:Badge", name: "Badge" });
-    expect(getFocusedCardId()).toBe(sheet.id);
   });
 
   it("restores geometry without replacing the current draft's intent", () => {
@@ -429,17 +403,33 @@ describe("sessionStore hydration", () => {
     expect(localStorage.getItem(storageKey(nudgeUiProjectId))).toBeNull();
   });
 
-  it("ignores legacy versioned keys instead of migrating them", () => {
-    const legacyKey = `nudge-ui:${nudgeUiProjectId}:v${SCHEMA_VERSION - 1}`;
-    const legacySession = serializeSession() as unknown as Record<string, unknown>;
-    legacySession.schemaVersion = SCHEMA_VERSION - 1;
-    localStorage.setItem(legacyKey, JSON.stringify(legacySession));
+  it("gives each design of a one-canvas session its page, and leaves that session as it was", () => {
+    const geometry = { title: null, y: 0, width: 800, height: 600 };
+    const oneCanvas = JSON.stringify({
+      ...serializeSession(),
+      schemaVersion: 17,
+      cards: [
+        { ...geometry, id: "card-1", x: 0, content: { kind: "route", url: localUrl("/first") } },
+        { ...geometry, id: "card-2", x: 0, y: 680, content: { kind: "iteration", artifactId: "pricing-00000001", sourceUrl: localUrl("/first") } },
+        { ...geometry, id: "card-3", x: -900, content: { kind: "component", componentId: "src/Button.tsx:Button", name: "Button" } },
+      ],
+      focusedCardId: "card-3",
+    });
+    const key = storageKey(nudgeUiProjectId, 17);
+    localStorage.setItem(key, oneCanvas);
 
-    expect(hydrateSession()).toEqual({ restored: false });
-    expect(localStorage.getItem(legacyKey)).not.toBeNull();
+    expect(hydrateSession()).toEqual({ restored: true });
+    expect(getPageCards(MAIN_PAGE).map((card) => card.id)).toEqual(["card-1"]);
+    expect(getPageCards(designPage("pricing-00000001")).map((card) => card.id)).toEqual(["card-2-source", "card-2"]);
+    expect(getCanvasCards()).toHaveLength(3);
+    persistSession();
+    expect(localStorage.getItem(key)).toBe(oneCanvas);
   });
 
-
+  it("ignores older versioned keys", () => {
+    localStorage.setItem(storageKey(nudgeUiProjectId, 16), JSON.stringify({ ...serializeSession(), schemaVersion: 16 }));
+    expect(hydrateSession()).toEqual({ restored: false });
+  });
 
   it("returns no restoration for project ID mismatch", () => {
     const session = JSON.stringify({

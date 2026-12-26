@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { IconArtboard, IconCopy, IconPlus } from "@tabler/icons-react";
-import { addCanvasArtifact, findCardByArtifactId, revealCanvasCard } from "../canvas/canvasStore.ts";
+import { addCanvasArtifact, findCardByArtifactId, selectCard } from "../canvas/canvasStore.ts";
 import { listHtmlArtifacts } from "../iterations/client.ts";
 import { artifactAgentInstructions } from "../iterations/agentInstructions.ts";
 import { markArtifactKnown } from "../iterations/arrivals.ts";
@@ -10,6 +10,7 @@ import { Button } from "../ui/Button.tsx";
 import { IconButton } from "../ui/IconButton.tsx";
 import { Tooltip } from "../ui/Tooltip.tsx";
 import { portalContainer } from "../ui/portalContainer.ts";
+import { setSelectedElement } from "../selection/selectionStore.ts";
 import { copyToClipboard } from "../prompt/copyToClipboard.ts";
 import { showToast } from "../ui/Toast.tsx";
 import { AgentAvatars } from "./AgentAvatars.tsx";
@@ -31,7 +32,7 @@ export function AddMenuIntro({ text, copyTestId, onCopy }: {
   );
 }
 
-export function AddPageMenu(): ReactElement {
+export function AddPageMenu({ children }: { readonly children?: (close: () => void) => ReactNode }): ReactElement {
   const [open, setOpen] = useState(false);
   const [artifacts, setArtifacts] = useState<HtmlArtifactMetadata[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -55,7 +56,8 @@ export function AddPageMenu(): ReactElement {
     const card = addCanvasArtifact(artifact);
     markArtifactKnown(artifact.id);
     setOpen(false);
-    revealCanvasCard(card.id);
+    setSelectedElement(null);
+    selectCard(card.id);
   }
 
   async function copyAgentInstructions(): Promise<void> {
@@ -97,12 +99,14 @@ export function AddPageMenu(): ReactElement {
               copyTestId="navigator-copy-agent-instructions"
               onCopy={() => void copyAgentInstructions()}
             />
+            {children?.(() => setOpen(false))}
             {unplaced === null ? (
-              <p className="add-page-menu__muted" role="status">Reading unlinked frames…</p>
+              <p className="add-page-menu__muted" role="status">Reading designs…</p>
             ) : failed ? (
               <p className="add-page-menu__error" role="alert">Could not read .nudge/artifacts.</p>
             ) : unplaced.length === 0 ? null : (
               <div className="add-page-menu__list">
+                <p className="add-page-menu__muted">Not on the canvas</p>
                 {unplaced.map((artifact) => (
                   <button
                     key={artifact.id}
@@ -113,7 +117,7 @@ export function AddPageMenu(): ReactElement {
                   >
                     <IconArtboard size={16} stroke="var(--icon-stroke-width)" aria-hidden="true" />
                     <span className="add-page-menu__item-content">
-                      <span className="add-page-menu__item-title">{artifact.title || "Untitled frame"}</span>
+                      <span className="add-page-menu__item-title">{artifact.title || "Untitled design"}</span>
                       <span className="add-page-menu__item-detail">
                         {routeLabel(artifact.sourceUrl)} · {capturedLabel(artifact.capturedAt)}
                       </span>

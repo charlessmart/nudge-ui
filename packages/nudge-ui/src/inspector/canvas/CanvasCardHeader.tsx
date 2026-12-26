@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { IconArrowsMaximize, IconBoltFilled, IconChevronLeft, IconChevronRight, IconCopy, IconDots, IconTrash, IconUnlink } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconBoltFilled, IconChevronLeft, IconChevronRight, IconCopy, IconDots, IconTrash, IconUnlink, IconX } from "@tabler/icons-react";
 import type { CanvasCard } from "./canvasStore.ts";
 import { contentSourceUrl, flowStateOf, iterationId } from "./frameContent.ts";
 import { resolveFrameUrl } from "./appRoute.ts";
@@ -21,7 +21,10 @@ export interface CanvasCardHeaderProps {
   readonly onShowFocus?: () => void;
   readonly onDuplicate?: () => void;
   readonly onCreateIteration?: () => void;
+  /** Takes the frame off the canvas; a design stays on disk. */
   readonly onRemove: () => void;
+  /** Deletes the file of a design. */
+  readonly onDelete?: () => void;
   readonly onNavigate: (href: string) => void;
   readonly onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }
@@ -55,13 +58,16 @@ export function CanvasCardHeader({
   onDuplicate,
   onCreateIteration,
   onRemove,
+  onDelete,
   onNavigate,
   onPointerDown,
 }: CanvasCardHeaderProps): ReactElement {
   const iteration = iterationId(card.content) !== undefined;
   const duplicate = iteration ? onCreateIteration : onDuplicate;
   const duplicateDisabled = iteration && (iterationBusy || iterationDisabled);
-  const currentUrl = iteration || flowStateOf(card.content) ? null : contentSourceUrl(card.content);
+  const currentUrl = iteration || card.content.kind === "component" || flowStateOf(card.content) ? null : contentSourceUrl(card.content);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const hasMenu = Boolean(duplicate) || canRemove || Boolean(onDelete);
   const [draft, setDraft] = useState(() => currentUrl ? framePath(currentUrl) : "");
   const [urlError, setUrlError] = useState<string | null>(null);
   const [editingUrl, setEditingUrl] = useState(false);
@@ -228,7 +234,7 @@ export function CanvasCardHeader({
               </Button>
             </Tooltip>
           ) : null}
-          <Menu.Root modal={false}>
+          {hasMenu ? <Menu.Root modal={false} onOpenChange={() => setConfirmingDelete(false)}>
             <Menu.Trigger
               render={
                 <IconButton
@@ -262,18 +268,29 @@ export function CanvasCardHeader({
                     </Menu.Item>
                   ) : null}
                   <Menu.Item
-                    className="canvas-card__menu-item canvas-card__menu-item--danger"
-                    data-test={`canvas-card-delete-${card.id}`}
+                    className="canvas-card__menu-item"
+                    data-test={`canvas-card-remove-${card.id}`}
                     disabled={!canRemove}
                     onClick={onRemove}
                   >
-                    <IconTrash size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />
-                    Delete frame
+                    <IconX size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />
+                    Remove from canvas
                   </Menu.Item>
+                  {onDelete ? (
+                    <Menu.Item
+                      className="canvas-card__menu-item canvas-card__menu-item--danger"
+                      data-test={`canvas-card-delete-${card.id}`}
+                      closeOnClick={confirmingDelete}
+                      onClick={() => confirmingDelete ? onDelete() : setConfirmingDelete(true)}
+                    >
+                      <IconTrash size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />
+                      {confirmingDelete ? "Delete for good?" : "Delete file"}
+                    </Menu.Item>
+                  ) : null}
                 </Menu.Popup>
               </Menu.Positioner>
             </Menu.Portal>
-          </Menu.Root>
+          </Menu.Root> : null}
         </div>
       </div>
       {iterationError ? <span className="canvas-card__iteration-error" role="status">{iterationError}</span> : null}

@@ -1,7 +1,7 @@
 import type { CanvasFrame } from "./canvasFrame.ts";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { isElementClickMessage, isInlineTextIntentMessage } from "./frameProtocol.ts";
-import { useCanvasCards } from "./canvasStore.ts";
+import { isOnOpenPage, useCanvasCards } from "./canvasStore.ts";
 import {
   useBoardCamera,
   useCanvasPresentation,
@@ -474,9 +474,9 @@ function findComponentInstancesInOtherFrames(
   const value = JSON.stringify(src);
   const selector = `:is([data-src=${value}], [data-nudge-def=${value}])${scope ? variantScopeSelector(scope) : ""}`;
   const found: Array<{ peer: HTMLElement; rect: Rect }> = [];
-  for (const frame of getRegisteredFrames().values()) {
+  for (const [cardId, frame] of getRegisteredFrames()) {
     const doc = frame.contentDocument;
-    if (frame === selectedFrame || !doc || doc.querySelector("[data-nudge-ui-component-sheet]")) continue;
+    if (frame === selectedFrame || !isOnOpenPage(cardId) || !doc || doc.querySelector("[data-nudge-ui-component-sheet]")) continue;
     const viewport = measureFrameViewport(frame);
     let peers: HTMLElement[];
     try {

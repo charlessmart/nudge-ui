@@ -3,13 +3,16 @@ import { showCanvas, waitForCanvasTransition } from "./canvasTransition.ts";
 import { openEditor } from "@nudge-ui/compatibility/playwright";
 
 const BUTTON_ID = "src/ds/Button#Button";
+/** Every component of a folder is on one sheet. */
+const SHEET = 'iframe[src*="/__nudge_ui__/components?group=folder%3Asrc%2Fds#"]';
+const BUTTON_BLOCK = `[data-nudge-ui-sheet-block="${BUTTON_ID}"]`;
 
 function appFrame(page: Page): FrameLocator {
   return page.frameLocator('[data-test^="canvas-card-iframe-"]:not([src*="/__nudge_ui__/components"])').first();
 }
 
 function sheetFrame(page: Page): FrameLocator {
-  return page.frameLocator('iframe[src*="/__nudge_ui__/components?component="]').first();
+  return page.frameLocator(SHEET).first();
 }
 
 async function openButtonSheet(page: Page): Promise<void> {
@@ -18,9 +21,8 @@ async function openButtonSheet(page: Page): Promise<void> {
   await page.locator('[data-test="panel-view-components"]').click();
   const item = page.locator(`[data-test="component-library-item"][data-component-id="${BUTTON_ID}"]`);
   await item.click();
-  await expect(page.locator('iframe[src*="/__nudge_ui__/components?component="]')).toHaveCount(1);
-  await expect(sheetFrame(page).locator("[data-nudge-ui-component-sheet]")).toBeAttached({ timeout: 20000 });
-  await expect(sheetFrame(page).locator("[data-nudge-ui-sheet-cell]").first()).toBeVisible();
+  await expect(page.locator(SHEET)).toHaveCount(1);
+  await expect(sheetFrame(page).locator(`${BUTTON_BLOCK} [data-nudge-ui-sheet-cell]`).first()).toBeVisible({ timeout: 20000 });
 }
 
 async function setInput(page: Page, property: string, value: string): Promise<void> {
@@ -41,7 +43,7 @@ async function setInput(page: Page, property: string, value: string): Promise<vo
 const paddingLeft = (frame: FrameLocator, selector: string) =>
   frame.locator(selector).first().evaluate((el) => getComputedStyle(el).paddingLeft);
 
-test("library panel lists Button under src/ds and opens a sheet frame beside the app frame", async ({ page }) => {
+test("library panel lists Button under src/ds and goes to it on the page of components", async ({ page }) => {
   await openEditor(page, "/app?nudge-ui=editor");
   await showCanvas(page);
   await page.locator('[data-test="panel-view-components"]').click();
@@ -53,28 +55,22 @@ test("library panel lists Button under src/ds and opens a sheet frame beside the
   await expect(item).toHaveAttribute("title", /src\/ds\/Button/);
   await expect(panel.locator('[data-test="component-library-group"][data-folder-id="src/ds"]')).toBeVisible();
 
-  const cards = page.locator(".canvas-card");
-  const before = await cards.count();
   await item.click();
-  const sheet = page.locator('iframe[src*="/__nudge_ui__/components?component="]');
-  await expect(sheet).toHaveCount(1);
-  await expect(cards).toHaveCount(before + 1);
   await expect(item).toHaveAttribute("data-active", "true");
+  const block = sheetFrame(page).locator(BUTTON_BLOCK);
+  await expect(block.locator("[data-nudge-ui-sheet-cell]").first()).toBeInViewport({ timeout: 20000 });
+  await expect(page.locator('[data-test^="canvas-card-iframe-"]:not([src*="/__nudge_ui__/components"])').first(), "The app has a page of its own").not.toBeInViewport();
 
-  const appIframe = page.locator('[data-test^="canvas-card-iframe-"]:not([src*="/__nudge_ui__/components"])').first();
-  await expect.poll(async () => {
-    const [appBox, sheetBox] = await Promise.all([appIframe.boundingBox(), sheet.boundingBox()]);
-    if (!appBox || !sheetBox) return false;
-    return sheetBox.x + sheetBox.width <= appBox.x + 1 || sheetBox.x >= appBox.x + appBox.width - 1;
-  }).toBe(true);
+  await page.locator('[data-test="panel-view-pages"]').click();
+  await page.locator('[data-page="app"] [data-test="navigator-page-open"]').click();
+  await expect(page.locator('[data-test^="canvas-card-iframe-"]:not([src*="/__nudge_ui__/components"])').first()).toBeInViewport();
 });
 
 test("sheet renders state cells with variant tokens and forces the hover state", async ({ page }) => {
   await openButtonSheet(page);
   const sheet = sheetFrame(page);
-  await expect(sheet.locator("[data-nudge-ui-component-sheet]")).toHaveAttribute("data-nudge-ui-component-sheet", /Button/);
 
-  const states = await sheet.locator("[data-nudge-ui-sheet-cell]")
+  const states = await sheet.locator(`${BUTTON_BLOCK} [data-nudge-ui-sheet-cell]`)
     .evaluateAll((cells) => [...new Set(cells.map((c) => c.getAttribute("data-nudge-ui-sheet-state")))]);
   expect(states).toEqual(expect.arrayContaining(["base", "hover", "disabled"]));
 
@@ -102,7 +98,7 @@ test("variant-scoped padding edit in the sheet reaches only primary buttons in b
   await openButtonSheet(page);
   const sheet = sheetFrame(page);
   const app = appFrame(page);
-  await expect(app.locator("button.ds-button--primary").first()).toBeVisible();
+  await expect(app.locator("button.ds-button--primary").first()).toBeAttached();
 
   const secondary = ".ds-button--secondary.ds-button--sm";
   const secondaryAppBefore = await paddingLeft(app, secondary);

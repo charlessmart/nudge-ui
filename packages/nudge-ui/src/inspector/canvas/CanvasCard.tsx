@@ -3,12 +3,12 @@ import { FlowFrameStatus } from "../flows/FlowFrameStatus.tsx";
 import { flowFrameSource, replayCardFlowState, useFlowsState } from "../flows/flowsStore.ts";
 import { createVisibleDeadline } from "../flows/visibleDeadline.ts";
 import { SketchMarks } from "./sketch/SketchMarks.tsx";
-import { componentId, componentSheetUrl, contentDocumentUrl, contentNavigationUrl, contentStartUrl, flowStateOf, flowStateRevision, iterationId } from "./frameContent.ts";
+import { componentSheetUrl, contentDocumentUrl, contentNavigationUrl, contentStartUrl, flowStateOf, flowStateRevision, iterationId } from "./frameContent.ts";
 import { refreshHtmlIteration } from "../iterations/coordinator.ts";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { CANVAS_RENDERER_ATTR } from "./roleDetection.ts";
 import {
-  useCanvasCardCount,
+  useCanRemoveCanvasCard,
   useCanvasCardLabel,
   updateCardUrl,
   resizeCard,
@@ -20,6 +20,8 @@ import {
   useFocusedCardId,
   navigateCard,
   getCardEntrance,
+  getCanvasCards,
+  fitComponentCard,
   type CanvasCard as CanvasCardData,
 } from "./canvasStore.ts";
 import { getBoardCamera, type CanvasPresentation } from "./viewStore.ts";
@@ -52,13 +54,18 @@ import {
   type CanvasResizeDirection,
 } from "./canvasResize.ts";
 import { getDraftContentsForCard } from "../drafts/store.ts";
-import { removeFrame } from "../workspace/commands.ts";
+import { deleteDesign, removeFrame } from "../workspace/commands.ts";
+import { watchSheetSize } from "../library/componentsPage.ts";
+import { showToast } from "../ui/Toast.tsx";
+import { cardPage, isDesignPage } from "./canvasPages.ts";
 import { artifactDocumentUrl } from "../iterations/client.ts";
 import { CanvasCardHeader } from "./CanvasCardHeader.tsx";
 import { PagePicture } from "./PagePicture.tsx";
 
-interface CanvasCardProps {
+export interface CanvasCardProps {
   card: CanvasCardData;
+  /** Whether its page is the one that is open. */
+  onOpenPage?: boolean;
   presentation?: CanvasPresentation;
   presentationCard?: boolean;
   linkedToActive?: boolean;
@@ -93,6 +100,10 @@ const FRAME_HANDSHAKE_TIMEOUT_MS = 15_000;
 
 const FOCUS_RESIZE_HANDLES = RESIZE_HANDLES.filter((handle) => handle.direction === "left" || handle.direction === "right");
 
+function artifactOf(cardId: string): string | undefined {
+  return iterationId(getCanvasCards().find((card) => card.id === cardId)?.content);
+}
+
 function focusWidths(handle: HTMLElement): { readonly frame: number; readonly board: number } | null {
   const cardElement = handle.parentElement;
   const board = cardElement?.parentElement;
@@ -100,7 +111,7 @@ function focusWidths(handle: HTMLElement): { readonly frame: number; readonly bo
 }
 
 // Memoised and camera-free: the board sets the zoom-derived scales as CSS variables, so a pan or zoom renders no card.
-export const CanvasCard = memo(function CanvasCard({ card, presentation = "canvas", presentationCard = true, linkedToActive = false, onShowFocus, onDuplicate, onCreateIteration, documentOwner }: CanvasCardProps): ReactElement {
+export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, presentation = "canvas", presentationCard = true, linkedToActive = false, onShowFocus, onDuplicate, onCreateIteration, documentOwner }: CanvasCardProps): ReactElement {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const activity = useFrameActivity(card.id);
   const flowState = flowStateOf(card.content);
@@ -115,8 +126,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
   const startRef = useRef({ frameKey: "", url: "" });
   if (startRef.current.frameKey !== frameKey) startRef.current = { frameKey, url: contentStartUrl(card.content) };
   const navigationUrlRef = useRef(contentNavigationUrl(card.content));
-  const sheetComponentId = componentId(card.content);
-  const sheetComponentIdRef = useRef(sheetComponentId);
+  const sheetUrl = card.content.kind === "component" ? componentSheetUrl(card.content) : null;
   const documentSessionRef = useRef<{ document: Document; session: DocumentSession } | null>(null);
   const frameRuntimeRef = useRef<NudgeUiRuntimeConfig | null>(null);
   const [loadState, setLoadState] = useState<CardLoadState>("loading");
@@ -124,7 +134,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
   const [creatingIteration, setCreatingIteration] = useState(false);
   const [iterationError, setIterationError] = useState<string | null>(null);
   const runtimeConfig = useNudgeUiRuntimeConfig();
-  const canRemove = useCanvasCardCount() > 1;
+  const canRemove = useCanRemoveCanvasCard(card.id);
   const routeLabel = useCanvasCardLabel(card);
   const frameLabel = runtimeConfig.demo === true && runtimeConfig.demoCardLabels?.length && card.title
     ? card.title
@@ -134,6 +144,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
   const isSelected = selectedCardId === card.id;
   const isFocused = focusedCardId === card.id;
   const isFocusPresentationCard = presentation === "focus" && presentationCard;
+  const hidden = !onOpenPage || (presentation === "focus" && !presentationCard);
   const [entranceColumn] = useState(() => getCardEntrance(card.id));
 
   const disposeDocumentSession = useCallback((): void => {
@@ -224,6 +235,14 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     removeFrame(card.id);
   }
 
+  async function handleDelete(): Promise<void> {
+    const artifactId = iterationId(card.content);
+    if (!artifactId) return;
+    if (getSelectedCardId() === card.id) setSelectedElement(null);
+    try { await deleteDesign(artifactId); }
+    catch (error) { showToast({ tone: "error", title: "Could not delete the design", description: error instanceof Error ? error.message : undefined }); }
+  }
+
   async function handleIteration(position?: { x: number; y: number }): Promise<string | undefined> {
     if (creatingIteration || !onCreateIteration || loadState !== "ready") return;
     setCreatingIteration(true);
@@ -243,7 +262,9 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     const frameDocument = iframeRef.current?.contentDocument;
     if (!frameDocument) return;
     try {
-      configureNudgeUiRuntime(runtime);
+      // What is in the library belongs to the project, and a design says that it has no components.
+      const { componentContracts, componentCatalog } = getNudgeUiRuntimeConfig();
+      configureNudgeUiRuntime(componentContracts.length > 0 ? { ...runtime, componentContracts, ...(componentCatalog ? { componentCatalog } : {}) } : runtime);
       const configured = getNudgeUiRuntimeConfig();
       const reconciled = reconcileRuntimeWithDocumentStylesheets(configured, frameDocument);
       if (reconciled !== configured) configureNudgeUiRuntime(reconciled);
@@ -318,11 +339,13 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     loadFrame(contentNavigationUrl(card.content));
   }, [contentNavigationUrl(card.content), loadFrame]);
 
-  useLayoutEffect(() => {
-    if (sheetComponentId === undefined || sheetComponentIdRef.current === sheetComponentId) return;
-    sheetComponentIdRef.current = sheetComponentId;
-    loadFrame(componentSheetUrl(sheetComponentId));
-  }, [sheetComponentId, loadFrame]);
+  useEffect(() => {
+    const page = loadState === "ready" ? iframeRef.current?.contentWindow : null;
+    if (!sheetUrl || !page) return;
+    // Only the hash differs, which the sheet follows without loading again.
+    if (page.location.href !== sheetUrl) page.location.replace(sheetUrl);
+    return watchSheetSize(page.document, (size) => fitComponentCard(card.id, size));
+  }, [card.id, loadState, sheetUrl]);
 
   // Timed in visible time from frame creation and again from load, so hidden or queued frames are not treated as failures.
   useEffect(() => {
@@ -385,7 +408,8 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
 
     e.stopPropagation();
     e.preventDefault();
-    const iterationDrag = e.altKey && !!onCreateIteration && card.content.kind !== "component" && loadState === "ready" && !creatingIteration;
+    const joinsPage = isDesignPage(cardPage(card));
+    const iterationDrag = e.altKey && joinsPage && !!onCreateIteration && loadState === "ready" && !creatingIteration;
     const commitMove = iterationDrag ? null : beginCardGeometryChange(card.id);
     let moved = false;
     let iterationId: string | undefined;
@@ -418,14 +442,18 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
             if (!id) return;
             iterationId = id;
             if (cancelled) {
-              removeFrame(id, { undoable: false });
-              selectCard(card.id);
+              discardCopy(id);
             } else setCardPosition(id, position.x, position.y);
           });
         }
       } else setCardPosition(card.id, position.x, position.y);
     }
 
+    function discardCopy(id: string): void {
+      const artifactId = artifactOf(id);
+      if (artifactId) void deleteDesign(artifactId).catch(() => undefined);
+      selectCard(card.id);
+    }
     function cleanup(): void {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
@@ -437,10 +465,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
       setIsDragging(false);
       cancelled = true;
       commitMove?.();
-      if (iterationId) {
-        removeFrame(iterationId, { undoable: false });
-        selectCard(card.id);
-      }
+      if (iterationId) discardCopy(iterationId);
     }
     function onUp(): void {
       cleanup();
@@ -569,13 +594,13 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
     <div
       className={`canvas-card${linkedToActive ? " is-linked" : ""}${isDragging ? " is-dragging" : ""}${isSelected ? " is-selected" : ""}${isFocused ? " is-focused" : ""}${isFocusPresentationCard ? " is-focus-presentation" : ""}${presentationCard ? " is-presentation-card" : ""}${entranceColumn === undefined ? "" : " is-entering"}`}
       data-card-id={card.id}
-      tabIndex={presentation === "canvas" ? 0 : undefined}
+      tabIndex={presentation === "canvas" && onOpenPage ? 0 : undefined}
       role="group"
       aria-label={`Frame: ${frameLabel}`}
       style={{
         position: "absolute",
-        visibility: presentation === "focus" && !presentationCard ? "hidden" : undefined,
-        pointerEvents: presentation === "focus" && !presentationCard ? "none" : undefined,
+        visibility: hidden ? "hidden" : undefined,
+        pointerEvents: hidden ? "none" : undefined,
         left: isFocusPresentationCard ? 0 : card.x,
         right: isFocusPresentationCard ? 0 : undefined,
         top: isFocusPresentationCard ? 0 : card.y,
@@ -587,7 +612,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
       } as CSSProperties}
       onPointerDown={presentation === "canvas" ? handleCardPointerDown : undefined}
     >
-      {presentation === "canvas" ? (
+      {presentation === "canvas" && onOpenPage ? (
         <CanvasCardHeader
           card={card}
           label={frameLabel}
@@ -599,6 +624,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
           onDuplicate={onDuplicate && card.content.kind === "route" ? () => onDuplicate(card.id) : undefined}
           onCreateIteration={onCreateIteration && card.content.kind !== "component" ? () => void handleIteration() : undefined}
           onRemove={handleRemove}
+          onDelete={iterationId(card.content) ? () => void handleDelete() : undefined}
           onNavigate={navigate}
           onPointerDown={handleToolbarPointerDown}
         />
@@ -613,7 +639,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
             <p>{errorMessage || "Frame could not be loaded"}</p>
             <div className="canvas-card__error-actions">
               <Button size="compact" variant="secondary" onClick={handleReload}>Retry</Button>
-              <Button size="compact" variant="danger" onClick={handleRemove}>Remove</Button>
+              {canRemove ? <Button size="compact" variant="secondary" onClick={handleRemove}>Remove from canvas</Button> : null}
             </div>
           </div>
         ) : null}
@@ -635,7 +661,7 @@ export const CanvasCard = memo(function CanvasCard({ card, presentation = "canva
         {flowState && flowSource ? <FlowFrameStatus cardId={card.id} binding={flowState} source={flowSource} /> : null}
         {readyFrame ? <SketchMarks cardId={card.id} host={readyFrame} placement="card" /> : null}
       </div>
-      {(presentation === "canvas" ? RESIZE_HANDLES : isFocusPresentationCard ? FOCUS_RESIZE_HANDLES : []).map((handle) => (
+      {(!onOpenPage ? [] : presentation === "canvas" ? RESIZE_HANDLES : isFocusPresentationCard ? FOCUS_RESIZE_HANDLES : []).map((handle) => (
         <div
           key={handle.direction}
           className={`canvas-card__resize-handle canvas-card__resize-handle--${handle.direction}`}

@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { IconComponents } from "@tabler/icons-react";
-import { openComponentSheet } from "../canvas/canvasStore.ts";
+import { revealComponent } from "../library/componentsPage.ts";
 import { useNudgeUiRuntimeConfig } from "../runtime/useRuntimeConfig.ts";
 import { Button } from "../ui/Button.tsx";
 import { setSelectedElement, type SelectedElement } from "../selection/selectionStore.ts";
@@ -114,7 +114,8 @@ export function ComponentSheetAction({ selected, onOpenSheet }: {
   readonly onOpenSheet?: () => void;
 }): ReactElement | null {
   const view = useComponentProps(selected);
-  const sheetsAvailable = useNudgeUiRuntimeConfig().componentSheet === true;
+  const { componentSheet, componentContracts } = useNudgeUiRuntimeConfig();
+  const sheetsAvailable = componentSheet === true;
   const inSheet = selected.domElement.ownerDocument.querySelector("[data-nudge-ui-component-sheet]") !== null;
   if (!view || !sheetsAvailable || inSheet) return null;
   const { target } = view;
@@ -130,7 +131,7 @@ export function ComponentSheetAction({ selected, onOpenSheet }: {
         }
         // The sheet activates the shared components draft, so an application element must not stay selected.
         setSelectedElement(null);
-        openComponentSheet({ componentId: target.contract.componentId, name: target.contract.name });
+        revealComponent(target.contract.componentId, componentContracts);
       }}
     >
       <IconComponents size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />

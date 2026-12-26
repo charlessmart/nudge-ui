@@ -162,7 +162,7 @@ export function SettingsDialog({
                 <section className="settings__section" data-test="settings-reset-confirm" aria-labelledby="settings-reset-title">
                   <h2 className="settings__section-title" id="settings-reset-title">Reset the canvas?</h2>
                   <p className="settings__section-description">
-                    This removes every frame, change, comment and sketch on this canvas, and it can&apos;t be undone.
+                    This removes every page, change, comment and sketch from the canvas, and it can&apos;t be undone. Design files stay in .nudge/artifacts.
                   </p>
                   <div className="settings__actions">
                     <Button ref={cancelResetRef} variant="secondary" data-test="settings-reset-cancel" onClick={cancelReset}>

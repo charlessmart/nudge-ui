@@ -26,12 +26,23 @@ import {
   placeArrivedArtifacts,
   findCardByArtifactId,
   CARD_GAP,
-  openComponentSheet,
   setBoardViewportProvider,
-  COMPONENT_SHEET_SIZE,
+  canRemoveCanvasCard,
+  fitComponentCard,
+  getActivePage,
+  getComponentCard,
+  getFlowCards,
+  getPageCards,
+  openFlowCards,
+  openPage,
+  syncComponentCards,
+  syncFlowCards,
 } from "./canvasStore.ts";
+import { cardPage, COMPONENTS_PAGE, designPage, flowPage, MAIN_PAGE } from "./canvasPages.ts";
+import type { FlowDefinition } from "../../transport/flows.ts";
 import {
   getBoardCamera,
+  getCanvasPresentation,
   setBoardCamera,
   hasFitAllRan,
   resetFitAllFlag,
@@ -41,7 +52,6 @@ import {
   subscribeCanvasView,
 } from "./viewStore.ts";
 import { normalizeUrl } from "./normalizeUrl.ts";
-import { FLOW_TOP_GAP } from "../flows/flowLayout.ts";
 import { clearSessionUndoHistory, sessionTimeline } from "../workspace/timeline.ts";
 
 function resetAllCards(): void {
@@ -293,12 +303,6 @@ describe("new frames in Focus", () => {
     resizeCard(page.id, 640, 480);
     expect(duplicateCard(page.id)?.width).toBe(1100);
     expect(addCanvasCard("http://localhost:5173/pricing").width).toBe(1100);
-    expect(openComponentSheet({ componentId: "card", name: "Card" }).width).toBe(1100);
-  });
-
-  it("keep their own width on the Canvas", () => {
-    setCanvasPresentation("canvas");
-    expect(openComponentSheet({ componentId: "card", name: "Card" }).width).toBe(COMPONENT_SHEET_SIZE.width);
   });
 });
 
@@ -774,17 +778,24 @@ describe("independent linked live frames", () => {
     expect(getCanvasCards()).toMatchObject([{ id: source.id, x: -100, y: -100, width: 500, height: 400 }]);
   });
 
-  it("adds iterations below their source or at a drop position without changing existing frames", () => {
+  it("gives an iteration of the app a page of its own, and puts one of a design on the page of that design", () => {
     const source = addCanvasCard("http://localhost:5173/first");
     resizeCard(source.id, 400, 300);
-    const copy = duplicateCard(source.id)!;
     const before = getCanvasCards();
-    const iteration = addCanvasIteration(copy.id, "550e8400-e29b-41d4-a716-446655440000")!;
-    expect(getCanvasCards().slice(0, 2)).toEqual(before);
-    expect(iteration).toMatchObject({ x: copy.x, y: 380, width: copy.width, height: copy.height });
-    const dropped = addCanvasIteration(source.id, "550e8400-e29b-41d4-a716-446655440001", { x: -100, y: 150 })!;
-    expect(dropped).toMatchObject({ x: -100, y: 150 });
-    expect(getCanvasCards().slice(0, 2)).toEqual(before);
+    const iteration = addCanvasIteration(source.id, "550e8400-e29b-41d4-a716-446655440000")!;
+    const page = cardPage(iteration);
+    expect(page).toBe(designPage("550e8400-e29b-41d4-a716-446655440000"));
+    expect(getPageCards(MAIN_PAGE)).toEqual(before);
+    expect(getPageCards(page)).toMatchObject([
+      { content: source.content, x: 0, y: 0, width: 400, height: 300 },
+      { id: iteration.id, x: 400 + CARD_GAP, y: 0, width: 400, height: 300 },
+    ]);
+
+    const next = addCanvasIteration(iteration.id, "550e8400-e29b-41d4-a716-446655440001")!;
+    const dropped = addCanvasIteration(iteration.id, "550e8400-e29b-41d4-a716-446655440002", { x: -100, y: 450 })!;
+    expect(next).toMatchObject({ page, x: iteration.x, y: 380 });
+    expect(dropped).toMatchObject({ page, x: -100, y: 450 });
+    expect(getPageCards(page)).toHaveLength(4);
     hydrateCanvasStore([], { x: 0, y: 0, zoom: 1 });
   });
 
@@ -806,27 +817,121 @@ describe("independent linked live frames", () => {
 
     const second = addCanvasArtifact({ ...artifact, title: "Duplicate" });
     expect(second.id).toBe(first.id);
-    expect(getCanvasCards()).toHaveLength(1);
+    expect(getPageCards(cardPage(first)).map((card) => contentSourceUrl(card.content))).toEqual(Array(2).fill(`${window.location.origin}/pricing`));
     expect(findCardByArtifactId(artifact.id)?.id).toBe(first.id);
   });
 
-  it("places arrived artifacts in one row below the board, and keeps later arrivals in that row", () => {
-    const page = addCanvasCard("http://localhost:5173/first");
-    resizeCard(page.id, 400, 300);
-    const artifact = (id: string, width: number) => ({
-      id, sourceUrl: "/pricing", title: id, capturedAt: 1, viewport: { width, height: 500 },
+  it("puts arrived designs for one page of the app in a row on one page, and others on their own", () => {
+    addCanvasCard("http://localhost:5173/first");
+    const artifact = (id: string, width: number, sourceUrl = "/pricing") => ({
+      id, sourceUrl, title: id, capturedAt: 1, viewport: { width, height: 500 },
     });
-    const first = placeArrivedArtifacts([artifact("pricing-a-00000001", 600), artifact("pricing-b-00000002", 700)]);
-    expect(first).toMatchObject([
-      { x: page.x, y: page.y + 300 + FLOW_TOP_GAP, width: 600, content: { sourceUrl: `${window.location.origin}/pricing` } },
-      { x: page.x + 600 + CARD_GAP, y: page.y + 300 + FLOW_TOP_GAP, width: 700 },
-    ]);
+    const placed = placeArrivedArtifacts([artifact("pricing-a-00000001", 600), artifact("about-00000009", 500, "/about"), artifact("pricing-b-00000002", 700)]);
+    const page = designPage("pricing-a-00000001");
+    expect(placed).toMatchObject([{ page, x: 0, y: 0 }, { page: designPage("about-00000009"), x: 0 }, { page, x: 600 + CARD_GAP, y: 0 }]);
+    expect(getPageCards(page), "The page of the app is there to compare with").toHaveLength(3);
+    expect(getActivePage(), "Nobody asked to go there").toBe(MAIN_PAGE);
+
     const later = placeArrivedArtifacts([artifact("pricing-c-00000003", 500), artifact("pricing-a-00000001", 600)]);
-    expect(later).toHaveLength(1);
-    expect(later[0]).toMatchObject({ x: page.x + 600 + 700 + 2 * CARD_GAP, y: first[0]!.y });
-    expect(getCanvasCards()).toHaveLength(4);
+    expect(later).toMatchObject([{ page, x: 600 + 700 + 2 * CARD_GAP }]);
+    sessionTimeline.replay("undo", () => undefined);
+    expect(getPageCards(page)).toHaveLength(3);
+  });
+
+  it("leaves out the source of a design that was not made for a page of the app", () => {
+    const [card] = placeArrivedArtifacts([{ id: "sketch-00000001", sourceUrl: "/", title: "Sketch", capturedAt: 1, viewport: { width: 600, height: 500 } }]);
+    expect(getPageCards(cardPage(card!))).toHaveLength(1);
+  });
+});
+
+describe("pages", () => {
+  const design = "550e8400-e29b-41d4-a716-446655440000";
+  const flow: FlowDefinition = {
+    version: 1, id: "checkout", title: "Checkout", edges: [],
+    states: [{ id: "cart", label: "Cart", route: "/cart" }, { id: "paid", label: "Paid", route: "/paid" }],
+  };
+  beforeEach(() => {
+    hydrateCanvasStore([], { x: 0, y: 0, zoom: 1 });
+    clearSessionUndoHistory();
+  });
+
+  it("follows the selected frame, and comes back to a page as it was left", () => {
+    const app = addCanvasCard("http://localhost:5173/first");
+    const other = addCanvasCard("http://localhost:5173/second");
+    selectCard(other.id);
+    setCanvasPresentation("canvas");
+    setBoardCamera({ x: 12, y: 34, zoom: 0.5 });
+    const iteration = addCanvasIteration(app.id, design)!;
+    selectCard(iteration.id);
+    expect(getActivePage()).toBe(designPage(design));
+    expect(getCanvasPresentation()).toBe("canvas");
+    expect(getBoardCamera()).not.toEqual({ x: 12, y: 34, zoom: 0.5 });
+
+    expect(openPage(MAIN_PAGE)).toBe(true);
+    expect(getSelectedCardId()).toBe(other.id);
+    expect(getBoardCamera()).toEqual({ x: 12, y: 34, zoom: 0.5 });
+    expect(openPage("design:nothing")).toBe(false);
+    expect(getActivePage()).toBe(MAIN_PAGE);
+  });
+
+  it("closes the page of a design with its last design, and brings all of it back with one undo", () => {
+    const app = addCanvasCard("http://localhost:5173/first");
+    const iteration = addCanvasIteration(app.id, design)!;
+    selectCard(iteration.id);
+    removeCanvasCard(iteration.id, { undoable: true });
+    expect(getCanvasCards().map((card) => card.id)).toEqual([app.id]);
+    expect(getActivePage()).toBe(MAIN_PAGE);
 
     sessionTimeline.replay("undo", () => undefined);
-    expect(getCanvasCards().map((card) => card.id)).toEqual([page.id, ...first.map((card) => card.id)]);
+    expect(getPageCards(designPage(design))).toHaveLength(2);
+    expect(getSelectedCardId()).toBe(iteration.id);
+  });
+
+  it("keeps the last frame of the app, and what follows the files of the project", () => {
+    const app = addCanvasCard("http://localhost:5173/first");
+    openFlowCards(flow);
+    expect(canRemoveCanvasCard(app.id)).toBe(false);
+    expect(getFlowCards("checkout").some((card) => canRemoveCanvasCard(card.id))).toBe(false);
+    addCanvasCard("http://localhost:5173/second");
+    expect(canRemoveCanvasCard(app.id)).toBe(true);
+  });
+
+  it("drops the page of a flow whose file is gone, unless a file could not be read", () => {
+    addCanvasCard("http://localhost:5173/first");
+    openFlowCards(flow);
+    expect(getActivePage()).toBe(flowPage("checkout"));
+    syncFlowCards([], { complete: false });
+    expect(getFlowCards("checkout")).toHaveLength(2);
+    syncFlowCards([]);
+    expect(getFlowCards("checkout")).toHaveLength(0);
+    expect(getActivePage()).toBe(MAIN_PAGE);
+  });
+
+  it("keeps the page of a flow open when all of its states were renamed", () => {
+    addCanvasCard("http://localhost:5173/first");
+    openFlowCards(flow);
+    syncFlowCards([{ ...flow, states: [{ id: "basket", label: "Basket", route: "/cart" }] }]);
+    expect(getActivePage()).toBe(flowPage("checkout"));
+    expect(getFlowCards("checkout")).toHaveLength(1);
+  });
+
+  it("has a sheet for each group of components, and follows the library", () => {
+    addCanvasCard("http://localhost:5173/first");
+    const buttons = { id: "folder:buttons", name: "buttons", members: ["Button", "IconButton"] };
+    const screens = { id: "folder:screens", name: "screens", members: ["Home"], onDemand: true };
+    syncComponentCards([buttons, screens]);
+    expect(getPageCards(COMPONENTS_PAGE)).toHaveLength(1);
+    const sheet = getComponentCard("IconButton")!;
+    syncComponentCards([{ ...buttons, members: ["Button"] }, screens], screens.id);
+    expect(getPageCards(COMPONENTS_PAGE).map((card) => card.title)).toEqual(["buttons", "screens"]);
+    expect(getComponentCard("Button")?.id).toBe(sheet.id);
+    expect(getComponentCard("IconButton")).toBeUndefined();
+
+    fitComponentCard(sheet.id, { width: 2000, height: 640.4 });
+    const [grown, next] = getPageCards(COMPONENTS_PAGE);
+    expect(grown).toMatchObject({ width: 2000, height: 641 });
+    expect(next!.x).toBeGreaterThanOrEqual(grown!.x + 2000);
+    syncComponentCards([]);
+    expect(getPageCards(COMPONENTS_PAGE)).toHaveLength(0);
   });
 });

@@ -4,11 +4,12 @@ import {
   getCanvasCardLabel,
   batchCanvasChanges,
   getCanvasCards,
+  canRemoveCanvasCard,
   removeCanvasCard,
   selectCard,
   type CanvasCard,
 } from "../canvas/canvasStore.ts";
-import { contentSourceUrl } from "../canvas/frameContent.ts";
+import { contentSourceUrl, iterationId } from "../canvas/frameContent.ts";
 import {
   getRegisteredFrames,
   projectDraftToDocument,
@@ -16,6 +17,7 @@ import {
   projectToAllReadyCards,
 } from "../canvas/projection.ts";
 import { canEditDraft, draftIdForContent, forgetDraft, getDraftForCard, isDraftLocked } from "../drafts/store.ts";
+import { htmlTarget, targetKey } from "../drafts/model.ts";
 import { createHtmlArtifact, removeHtmlArtifact } from "../iterations/client.ts";
 import { captureHtmlIteration } from "../iterations/capture.ts";
 import { discardDraftHistory } from "./timeline.ts";
@@ -70,16 +72,25 @@ export async function createIteration(cardId: string, position?: { x: number; y:
   }
 }
 
+/** Takes a frame off the canvas. A design stays on disk with its edits, and can be opened again from the page menu. */
 export function removeFrame(cardId: string, { undoable = true }: { undoable?: boolean } = {}): boolean {
   const card = getCanvasCards().find((candidate) => candidate.id === cardId);
-  if (!card || isDraftLocked() || !canWriteWorkspace()) return false;
+  if (!card || !canRemoveCanvasCard(cardId) || isDraftLocked() || !canWriteWorkspace()) return false;
   const draftId = draftIdForContent(card.content);
   batchCanvasChanges(() => {
     removeCanvasCard(cardId, { undoable });
-    if (undoable) return;
-    if (getCanvasCards().some((candidate) => draftIdForContent(candidate.content) === draftId)) return;
-    if (card.content.kind === "iteration") forgetDraft(draftId);
-    else discardDraftHistory(draftId);
+    if (undoable || iterationId(card.content)) return;
+    if (!getCanvasCards().some((candidate) => draftIdForContent(candidate.content) === draftId)) discardDraftHistory(draftId);
   });
   return true;
+}
+
+/** Deletes a design's file, and with it its frame and its edits. There is no way back. */
+export async function deleteDesign(artifactId: string): Promise<void> {
+  if (isDraftLocked() || !canWriteWorkspace()) throw new Error("This workspace is unavailable while saving or open in another tab.");
+  await removeHtmlArtifact(artifactId);
+  batchCanvasChanges(() => {
+    for (const card of getCanvasCards()) if (iterationId(card.content) === artifactId) removeCanvasCard(card.id);
+    forgetDraft(targetKey(htmlTarget(artifactId)));
+  });
 }

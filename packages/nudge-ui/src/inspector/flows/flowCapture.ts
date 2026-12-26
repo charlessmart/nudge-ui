@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { flowRecipeHash, flowScenarioName, parseFlowSnapshotMetadata, type FlowSnapshotMetadata } from "../../transport/flows.ts";
 import { NUDGE_UI_FLOW_SNAPSHOTS_PATH } from "../../transport/routes.ts";
-import { getCanvasCards, getSelectedCardId, getVisibleBoardViewport, subscribeCanvasCards } from "../canvas/canvasStore.ts";
+import { getCanvasCards, getPageCards, getSelectedCardId, getVisibleBoardViewport, subscribeCanvasCards } from "../canvas/canvasStore.ts";
 import { flowRouteUrl, flowStateOf, type FlowStateBinding } from "../canvas/frameContent.ts";
 import { cardScreenDistance } from "../canvas/layout.ts";
 import { CANVAS_RENDERER_ATTR } from "../canvas/roleDetection.ts";
@@ -182,7 +182,7 @@ export function captureCandidates(flows: FlowsState = getFlowsSnapshot(), now = 
   const viewport = getVisibleBoardViewport();
   const quiet = now - flows.sourceChangedAt >= SOURCE_QUIET_MS;
   const candidates = new Map<string, CaptureCandidate>();
-  for (const card of getCanvasCards()) {
+  for (const card of getPageCards()) {
     const binding = flowStateOf(card.content);
     if (!binding) continue;
     const key = statusKey(binding.flowId, binding.stateId);

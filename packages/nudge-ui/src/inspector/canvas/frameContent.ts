@@ -3,6 +3,7 @@ import { artifactDocumentUrl } from "../iterations/client.ts";
 import { isHtmlArtifactId } from "../../transport/artifacts.ts";
 import type { FlowScenario, FlowStep } from "../../transport/flows.ts";
 import { NUDGE_UI_COMPONENTS_PATH } from "../../transport/routes.ts";
+import { SHEET_GROUP_PARAMETER, sheetHash } from "../../componentSheet/group.ts";
 
 export interface FlowStateBinding {
   readonly flowId: string;
@@ -19,20 +20,19 @@ export interface FlowStateBinding {
 export type FrameContent =
   | { kind: "route"; url: string; navigationUrl?: string; flowState?: FlowStateBinding }
   | { kind: "iteration"; artifactId: string; sourceUrl: string }
-  | { kind: "component"; componentId: string; name: string };
+  | { kind: "component"; groupId: string; name: string; members: readonly string[] };
 
-export function componentSheetUrl(componentId: string): string {
-  return `${window.location.origin}${NUDGE_UI_COMPONENTS_PATH}?component=${encodeURIComponent(componentId)}`;
-}
+type ComponentContent = Extract<FrameContent, { kind: "component" }>;
 
-export function componentId(content: FrameContent | undefined): string | undefined {
-  return content?.kind === "component" ? content.componentId : undefined;
+/** The components are in the hash, which has room for a whole library and can change without a reload. */
+export function componentSheetUrl({ groupId, name, members }: ComponentContent): string {
+  return `${window.location.origin}${NUDGE_UI_COMPONENTS_PATH}?${SHEET_GROUP_PARAMETER}=${encodeURIComponent(groupId)}${sheetHash({ name, members })}`;
 }
 
 export function contentSourceUrl(content: FrameContent | undefined): string {
   if (!content) return "";
   if (content.kind === "route") return content.url;
-  return content.kind === "component" ? componentSheetUrl(content.componentId) : content.sourceUrl;
+  return content.kind === "component" ? componentSheetUrl(content) : content.sourceUrl;
 }
 
 export function iterationId(content: FrameContent | undefined): string | undefined {
@@ -44,7 +44,7 @@ export function contentNavigationUrl(content: FrameContent): string | undefined 
 }
 
 export function contentDocumentUrl(content: FrameContent): string {
-  if (content.kind === "component") return componentSheetUrl(content.componentId);
+  if (content.kind === "component") return componentSheetUrl(content);
   return content.kind === "route" ? content.navigationUrl ?? content.url : artifactDocumentUrl(content.artifactId);
 }
 
@@ -70,8 +70,9 @@ export function isFrameContent(value: unknown, origin: string): value is FrameCo
   if (!value || typeof value !== "object") return false;
   const content = value as Record<string, unknown>;
   if (content.kind === "component") {
-    return typeof content.componentId === "string" && content.componentId.length > 0 && content.componentId.length <= 512
-      && typeof content.name === "string";
+    return typeof content.groupId === "string" && content.groupId.length > 0 && content.groupId.length <= 512
+      && typeof content.name === "string"
+      && Array.isArray(content.members) && content.members.every((member) => typeof member === "string");
   }
   const url = content.kind === "route" ? content.url : content.sourceUrl;
   if (typeof url !== "string") return false;

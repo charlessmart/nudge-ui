@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HtmlArtifactMetadata } from "../../transport/artifacts.ts";
-import { addCanvasArtifact, getCanvasCards, hydrateCanvasStore, removeCanvasCard } from "../canvas/canvasStore.ts";
+import { addCanvasArtifact, findCardByArtifactId, getCanvasCards, hydrateCanvasStore, removeCanvasCard } from "../canvas/canvasStore.ts";
 
 const listed = vi.hoisted(() => ({ artifacts: [] as HtmlArtifactMetadata[], createdHere: new Set<string>() }));
 vi.mock("./client.ts", () => ({
   listHtmlArtifacts: () => Promise.resolve(listed.artifacts),
+  MAX_LISTED_ARTIFACTS: 100,
   wasCreatedInThisTab: (id: string) => listed.createdHere.has(id),
 }));
 const toasts = vi.hoisted(() => [] as string[]);
@@ -40,7 +41,7 @@ describe("artifact arrivals", () => {
     listed.artifacts = [artifact("second-00000002", 20), artifact("first-00000001", 10)];
     await checkForArrivedArtifacts();
     expect(placed()).toEqual(["first-00000001", "second-00000002"]);
-    expect(toasts).toEqual(["Added 2 frames to the Canvas"]);
+    expect(toasts).toEqual(["Added 2 designs"]);
 
     await checkForArrivedArtifacts();
     expect(placed()).toHaveLength(2);
@@ -51,7 +52,8 @@ describe("artifact arrivals", () => {
     hydrateKnownArtifactIds([]);
     listed.artifacts = [artifact("removed-00000001")];
     await checkForArrivedArtifacts();
-    removeCanvasCard(getCanvasCards()[0]!.id);
+    removeCanvasCard(findCardByArtifactId("removed-00000001")!.id);
+    expect(getCanvasCards()).toEqual([]);
     await checkForArrivedArtifacts();
     expect(placed()).toEqual([]);
   });
@@ -65,5 +67,31 @@ describe("artifact arrivals", () => {
     expect(placed()).toEqual(["shown-00000003"]);
     expect(toasts).toEqual([]);
     expect(getKnownArtifactIds()).toEqual(["unlinked-00000002", "shown-00000003"]);
+  });
+
+  it("takes a design off the canvas once two listings did not have its file, and brings it back with the file", async () => {
+    hydrateKnownArtifactIds([]);
+    listed.artifacts = [artifact("branch-00000001")];
+    await checkForArrivedArtifacts();
+    listed.artifacts = [];
+    await checkForArrivedArtifacts();
+    expect(placed(), "Its files may just be being written").toEqual(["branch-00000001"]);
+    await checkForArrivedArtifacts();
+    expect(getCanvasCards()).toEqual([]);
+    listed.artifacts = [artifact("branch-00000001")];
+    await checkForArrivedArtifacts();
+    expect(placed()).toEqual(["branch-00000001"]);
+  });
+
+  it("keeps designs that a full listing may have left out", async () => {
+    hydrateKnownArtifactIds([]);
+    addCanvasArtifact(artifact("shown-00000003"));
+    for (let index = 0; index < 100; index += 1) {
+      listed.artifacts.push(artifact(`other-${index}`));
+      listed.createdHere.add(`other-${index}`);
+    }
+    await checkForArrivedArtifacts();
+    await checkForArrivedArtifacts();
+    expect(placed()).toEqual(["shown-00000003"]);
   });
 });

@@ -10,7 +10,7 @@ or untrusted scripts.
 
 | Key | Contents | Lifetime |
 | --- | --- | --- |
-| `nudge-ui:<project-id>:v17` | Current Canvas and inspector state, including cards, camera state, canvas mode and presentation, the focused frame, clipboard handoff fingerprints, and the IDs of the `.nudge/artifacts` pages the Canvas has already seen, so only new ones are placed on it. It contains no change records; pending edits live in the draft store (`nudge-ui-drafts:<project-id>:v2`). Only this schema is read; older versioned keys are not migrated. | Until the session is cleared or site data is removed. |
+| `nudge-ui:<project-id>:v18` | Current Canvas and inspector state, including cards and the page each is on, how every page was left (camera, presentation, and last frame), camera state, canvas mode and presentation, the focused frame, clipboard handoff fingerprints, and the IDs of the `.nudge/artifacts` pages the Canvas has already seen, so only new ones are placed on it. It contains no change records; pending edits live in the draft store (`nudge-ui-drafts:<project-id>:v2`). A `v17` session, which had every card on one canvas, is read once when there is no newer one and is left in place. Older versioned keys are not migrated. | Until the session is cleared or site data is removed. |
 | `nudge-ui-drafts:<project-id>:v2` | Pending draft edits — ordinary and structural changes, and each draft's revision — for drafts with pending changes only. Only this schema is read; older versioned keys are not migrated. | Until the session is cleared or site data is removed. |
 | `nudge-ui:<project-id>:lease` | The current workspace owner ID and heartbeat timestamps. | The lease expires after 15 seconds without a heartbeat and is removed when released. |
 | `nudge-ui:<project-id>:prompt-settings` | Custom instructions used when generating prompts. | Until overwritten or site data is removed. |
@@ -35,6 +35,7 @@ clear a project's records manually from that project's origin, run:
 const projectId = "my-app";
 
 localStorage.removeItem(`nudge-ui:${projectId}:v17`);
+localStorage.removeItem(`nudge-ui:${projectId}:v18`);
 localStorage.removeItem(`nudge-ui-drafts:${projectId}:v2`);
 localStorage.removeItem(`nudge-ui:${projectId}:lease`);
 localStorage.removeItem(`nudge-ui:${projectId}:prompt-settings`);

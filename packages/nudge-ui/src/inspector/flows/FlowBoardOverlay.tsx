@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactElement } from "react";
 import { getCardEntrance, type CanvasCard } from "../canvas/canvasStore.ts";
+import { isFlowPage, type PageId } from "../canvas/canvasPages.ts";
 import { flowStateOf } from "../canvas/frameContent.ts";
 import { flowArrow } from "./flowLayout.ts";
 import { useFlows } from "./flowsStore.ts";
@@ -11,7 +12,9 @@ interface FlowGroup {
   readonly byState: Map<string, CanvasCard>;
 }
 
-export function FlowBoardOverlay({ cards }: { readonly cards: readonly CanvasCard[] }): ReactElement | null {
+export function FlowBoardOverlay({ page, cards }: { readonly page: PageId; readonly cards: readonly CanvasCard[] }): ReactElement | null {
+  // A flow state beside a design is there to compare with.
+  if (!isFlowPage(page)) return null;
   const groups = new Map<string, FlowGroup>();
   for (const card of cards) {
     const binding = flowStateOf(card.content);

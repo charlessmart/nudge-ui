@@ -62,7 +62,7 @@ async function poll(): Promise<void> {
       sourceRevision: parsed.sourceRevision,
       ...(sourceChanged ? { sourceChangedAt: Date.now() } : {}),
     });
-    if (frameLifecycle().canEdit()) syncFlowCards(parsed.flows);
+    if (frameLifecycle().canEdit()) syncFlowCards(parsed.flows, { complete: parsed.errors.length === 0 });
   } catch {
   }
 }

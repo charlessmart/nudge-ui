@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import type { FlowDefinition } from "../../transport/flows.ts";
 import { FramesView } from "./NavigatorPanel.tsx";
+import { addCanvasCard, addCanvasIteration, getActivePage, hydrateCanvasStore, type CanvasCard } from "../canvas/canvasStore.ts";
 import { resetCollapsed } from "./collapseStore.ts";
 
 const checkout: FlowDefinition = {
@@ -15,7 +16,8 @@ const checkout: FlowDefinition = {
   edges: [],
 };
 
-vi.mock("../flows/flowsStore.ts", () => ({
+vi.mock("../flows/flowsStore.ts", async (original) => ({
+  ...await original<typeof import("../flows/flowsStore.ts")>(),
   useFlows: () => ({ load: "ready", flows: [checkout], errors: [], status: [], replaying: new Set() }),
   flowStatusFor: () => undefined,
 }));
@@ -37,6 +39,7 @@ describe("FramesView", () => {
     act(() => root.unmount());
     host.remove();
     act(() => resetCollapsed());
+    hydrateCanvasStore([], { x: 0, y: 0, zoom: 1 });
   });
 
   const controlled = (toggle: HTMLElement): HTMLElement => {
@@ -51,7 +54,7 @@ describe("FramesView", () => {
     return element;
   };
 
-  it.each(["flows", "pages", "layers"])("folds the %s section from its title", (id) => {
+  it.each(["pages", "layers"])("folds the %s section from its title", (id) => {
     const toggle = query(`[data-test="navigator-section-toggle-${id}"]`);
     const body = controlled(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -73,18 +76,55 @@ describe("FramesView", () => {
     expect(query('[data-test="navigator-section-toggle-layers"]').getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("starts each flow folded and opens its states from the title", () => {
-    const expander = query('[data-test="flows-flow"][data-flow-id="checkout"] [data-test="flows-expander"]');
-    const states = controlled(expander);
-    expect(states.querySelector('[data-test="flows-state"]')).not.toBeNull();
-    expect(expander.getAttribute("aria-expanded")).toBe("false");
-    expect(states.hidden).toBe(true);
+  const pageRow = (page: string): HTMLElement => query(`[data-test="navigator-page"][data-page="${page}"]`);
+  const button = (row: HTMLElement, name: string): HTMLElement => {
+    const element = row.querySelector<HTMLElement>(`[data-test="${name}"]`);
+    if (!element) throw new Error(`Missing ${name}`);
+    return element;
+  };
 
-    act(() => expander.click());
-    expect(expander.getAttribute("aria-expanded")).toBe("true");
-    expect(states.hidden).toBe(false);
+  it("starts each flow folded and shows its states from its arrow", () => {
+    const row = pageRow("flow:checkout");
+    const states = () => row.querySelector('[data-test="flows-state"]');
+    expect(states()).toBeNull();
+    act(() => button(row, "navigator-page-expander").click());
+    expect(states()).not.toBeNull();
+    act(() => button(row, "navigator-page-expander").click());
+    expect(states()).toBeNull();
+  });
 
-    act(() => expander.click());
-    expect(states.hidden).toBe(true);
+  it("opens the page of a flow and of a design", () => {
+    let app!: CanvasCard;
+    act(() => {
+      app = addCanvasCard(`${window.location.origin}/first`);
+      addCanvasIteration(app.id, "artifact-1");
+    });
+    act(() => button(pageRow("flow:checkout"), "navigator-page-open").click());
+    expect(getActivePage()).toBe("flow:checkout");
+    act(() => button(pageRow("design:artifact-1"), "navigator-page-open").click());
+    expect(getActivePage()).toBe("design:artifact-1");
+    expect(pageRow("design:artifact-1").querySelectorAll('[data-test="navigator-frame"]')).toHaveLength(2);
+  });
+
+  it("removes a design without its file, and deletes the file only once that is confirmed", async () => {
+    const request = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", request);
+    const deleted = (): boolean => request.mock.calls.some(([, init]) => init?.method === "DELETE");
+    let app!: CanvasCard;
+    act(() => {
+      app = addCanvasCard(`${window.location.origin}/first`);
+      addCanvasIteration(app.id, "artifact-1");
+    });
+    act(() => button(pageRow("design:artifact-1"), "navigator-page-remove").click());
+    expect(host.querySelector('[data-page="design:artifact-1"]')).toBeNull();
+    expect(deleted()).toBe(false);
+
+    act(() => { addCanvasIteration(app.id, "artifact-1"); });
+    act(() => button(pageRow("design:artifact-1"), "navigator-page-delete").click());
+    expect(deleted()).toBe(false);
+    await act(async () => button(pageRow("design:artifact-1"), "navigator-page-delete-confirm").click());
+    expect(deleted()).toBe(true);
+    expect(host.querySelector('[data-page="design:artifact-1"]')).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

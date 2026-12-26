@@ -21,7 +21,7 @@ import {
   resetDrafts,
   undo,
 } from "../drafts/store.ts";
-import { removeFrame } from "./commands.ts";
+import { deleteDesign, removeFrame } from "./commands.ts";
 
 const style: ElementChangeRecord = {
   cid: "Heading", file: "iteration.html", line: 1, selector: '[data-cid="Heading"]',
@@ -210,7 +210,7 @@ it("restores a deleted live frame and its edits before undoing the earlier edit"
   expect(getDraftContentsForCard(removed.id)?.changes).toMatchObject([style]);
 });
 
-it("keeps a deleted iteration's file and draft available until removal can no longer be undone", () => {
+it("keeps the file and the edits of a design that is taken off the canvas, and lets go of both when it is deleted", async () => {
   const source = original();
   const iteration = addCanvasIteration(source.id, "artifact-deleted")!;
   selectCard(iteration.id);
@@ -227,6 +227,13 @@ it("keeps a deleted iteration's file and draft available until removal can no lo
   expect(getDraftContentsForCard(iteration.id)?.changes).toEqual([text]);
   redo();
   clearSessionUndoHistory();
+  expect(getCanvasCards()).toHaveLength(1);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(getDraftsSnapshot().drafts.find((draft) => draft.id === draftId)?.contents.changes).toEqual([text]);
+
+  addCanvasIteration(source.id, "artifact-deleted");
+  await deleteDesign("artifact-deleted");
   expect(fetch).toHaveBeenCalledWith("/__nudge_ui__/artifacts/artifact-deleted", { method: "DELETE", keepalive: true });
+  expect(getCanvasCards()).toHaveLength(1);
   expect(getDraftsSnapshot().drafts.some((draft) => draft.id === draftId)).toBe(false);
 });

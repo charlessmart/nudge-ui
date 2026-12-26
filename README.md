@@ -55,6 +55,8 @@ The canvas allows you to open multiple pages of you app to compare flows, respon
 
 **Unlink** (the unlink button beside a frame's URL) captures an unlinked frame: an independent HTML design with its own edits, which makes larger front-end design changes easier. Unlinked frames are stored under `.nudge/artifacts/`.
 
+The **Pages** list has the live app, every unlinked design, every flow, and one page with all components, each on a canvas of its own. **Remove from canvas** takes a design off the canvas and keeps its file; **Delete** removes the file. A design or flow whose file is gone, such as after changing branch, is not shown.
+
 You can ask an agent to refine an unlinked frame, then use **Copy prompt for live app** to implement that design in application source. 
 
 ## Install

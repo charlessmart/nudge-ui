@@ -3,7 +3,6 @@ import type { FlowDefinition } from "../../transport/flows.ts";
 export const FLOW_DEFAULT_VIEWPORT = { width: 1280, height: 800 } as const;
 export const FLOW_FRAME_GAP = 120;
 export const FLOW_ROW_GAP = 200;
-export const FLOW_TOP_GAP = 400;
 
 export function flowGrid(flow: FlowDefinition): Map<string, { column: number; row: number }> {
   const depth = new Map(flow.states.map((state) => [state.id, 0]));
