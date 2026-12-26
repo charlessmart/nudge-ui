@@ -48,7 +48,7 @@ function sameRevision(left: HtmlArtifactRevision, right: HtmlArtifactRevision): 
   return left.document === right.document && left.preview === right.preview;
 }
 
-const MAX_BYTES = 12 * 1024 * 1024;
+const MAX_BYTES = 40 * 1024 * 1024;
 const INERT_INTERACTIONS = `<script data-nudge-artifact-guard>
 document.addEventListener("submit", event => event.preventDefault(), true);
 document.addEventListener("click", event => {
@@ -83,7 +83,7 @@ async function body(request: IncomingMessage): Promise<Record<string, unknown> |
   for await (const chunk of request) {
     const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += data.byteLength;
-    if (size > MAX_BYTES) throw new Error("HTML artifact exceeds 12 MB");
+    if (size > MAX_BYTES) throw new Error("This page is too large to unlink (over 40 MB)");
     chunks.push(data);
   }
   const text = Buffer.concat(chunks).toString("utf8");

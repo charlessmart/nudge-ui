@@ -11,6 +11,16 @@ export interface HtmlCaptureOptions {
   readonly still?: boolean;
 }
 
+/** Past this, the assets that take most room are linked instead of embedded. */
+const EMBED_TARGET_LENGTH = 10_000_000;
+
+interface CapturedAsset {
+  readonly value: Promise<string>;
+  uses: number;
+}
+
+type CapturedAssets = Map<string, CapturedAsset>;
+
 const STILL_CSS = `*, ::before, ::after {
   animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important;
 }`;
@@ -32,7 +42,7 @@ export async function captureHtmlIteration(frame: CanvasFrame, options: HtmlCapt
   copy.removeAttribute(HTML_ARTIFACT_REVISION_ATTRIBUTE);
   const sourceElements = [original, ...original.querySelectorAll("*")];
   const copiedElements = [copy, ...copy.querySelectorAll("*")];
-  const assets = new Map<string, Promise<string>>();
+  const assets: CapturedAssets = new Map();
   // Keyed by the copied node, so a stylesheet owner copies its resolved attributes before it is replaced.
   const inlineStyles = new Map<Element, Promise<void>>();
   for (let index = 0; index < sourceElements.length; index += 1) {
@@ -96,7 +106,21 @@ export async function captureHtmlIteration(frame: CanvasFrame, options: HtmlCapt
     ...images,
     captureStylesheets(source, copy, sourceElements, copiedElements, assets, inlineStyles, inline, keepManaged),
   ]);
-  return `<!doctype html>\n${copy.outerHTML}`;
+  return linkLargestAssets(`<!doctype html>\n${copy.outerHTML}`, assets);
+}
+
+async function linkLargestAssets(html: string, assets: CapturedAssets): Promise<string> {
+  if (html.length <= EMBED_TARGET_LENGTH) return html;
+  const embedded = await Promise.all([...assets].map(async ([url, asset]) => {
+    const value = await asset.value;
+    return { url, value, saved: (value.length - url.length) * asset.uses };
+  }));
+  embedded.sort((left, right) => right.saved - left.saved);
+  for (const { url, value, saved } of embedded) {
+    if (html.length <= EMBED_TARGET_LENGTH || saved <= 0) break;
+    html = html.replaceAll(value, () => url);
+  }
+  return html;
 }
 
 async function captureStylesheets(
@@ -104,7 +128,7 @@ async function captureStylesheets(
   copy: HTMLElement,
   sourceElements: Element[],
   copiedElements: Element[],
-  assets: Map<string, Promise<string>>,
+  assets: CapturedAssets,
   inlineStyles: ReadonlyMap<Element, Promise<void>>,
   inline: boolean,
   keepManaged: boolean,
@@ -165,21 +189,24 @@ async function captureStylesheets(
   await Promise.all([...owned, ...adopted]);
 }
 
-async function resolveCssUrls(css: string, base: string, assets: Map<string, Promise<string>>, inline: boolean): Promise<string> {
+async function resolveCssUrls(css: string, base: string, assets: CapturedAssets, inline: boolean): Promise<string> {
   const matches = [...css.matchAll(/url\(\s*(["']?)([^)"']+)\1\s*\)/g)];
   const values = await Promise.all(matches.map((match) => inlineAsset(match[2]!, base, assets, inline)));
   let index = 0;
   return css.replace(/url\(\s*(["']?)([^)"']+)\1\s*\)/g, () => `url("${values[index++]}")`);
 }
 
-async function inlineAsset(path: string, base: string, assets: Map<string, Promise<string>>, inline: boolean): Promise<string> {
+async function inlineAsset(path: string, base: string, assets: CapturedAssets, inline: boolean): Promise<string> {
   if (path.trim().startsWith("#")) return path;
   let url: string;
   try { url = new URL(path, base).href; }
   catch { return path; }
   if (!inline || !/^https?:/.test(url)) return url;
   const existing = assets.get(url);
-  if (existing) return existing;
+  if (existing) {
+    existing.uses += 1;
+    return existing.value;
+  }
   const value = (async () => {
     try {
       const response = await fetch(url);
@@ -194,6 +221,6 @@ async function inlineAsset(path: string, base: string, assets: Map<string, Promi
       return `data:${blob.type || "application/octet-stream"};base64,${btoa(binary)}`;
     } catch { return url; }
   })();
-  assets.set(url, value);
+  assets.set(url, { value, uses: 1 });
   return value;
 }

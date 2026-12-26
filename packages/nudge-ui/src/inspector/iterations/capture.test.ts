@@ -68,6 +68,30 @@ describe("HTML iteration capture", () => {
     frame.remove();
   });
 
+  it("links the assets that take most room when a page would be too large with all of them embedded", async () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const doc = frame.contentDocument!;
+    doc.open();
+    doc.write(`<html><head><base href="http://localhost/"><style>.hero { background: url(/large.png); }</style></head><body>
+      <img src="/large.png"><img src="/large.png"><img src="/large.png"><img src="/small.png"></body></html>`);
+    doc.close();
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const bytes = new Uint8Array(url.includes("large") ? 3_000_000 : 1000);
+      return { ok: true, headers: new Headers(), blob: async () => ({ size: bytes.length, type: "image/png", arrayBuffer: async () => bytes.buffer }) };
+    }));
+    try {
+      const html = await captureHtmlIteration(frame);
+      expect(html.length).toBeLessThan(10_000_000);
+      expect(html).toContain('url("http://localhost/large.png")');
+      expect(html.split('src="http://localhost/large.png"')).toHaveLength(4);
+      expect(html.split("base64,")).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+      frame.remove();
+    }
+  });
+
   it("keeps identity attributes and leaves pending edits out of a flow snapshot, so previews project onto it live", async () => {
     const frame = document.createElement("iframe");
     document.body.append(frame);
