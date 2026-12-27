@@ -1,6 +1,6 @@
 import type { ResolvedProperty, TokenEntry, TokenTable } from "../../css/model/index.ts";
 import { interpretValue } from "../../css/value-semantics/index.ts";
-import { tokenReference } from "../changes/model.ts";
+import { inCascadeOrder, tokenReference } from "../changes/model.ts";
 import { selectorForManagedChange } from "../changes/managedStyleProjection.ts";
 import { isElementChange, type ChangeRecord, type ElementChangeRecord } from "../changes/types.ts";
 import type { InteractionState } from "../shell/styleState.ts";
@@ -47,8 +47,8 @@ export function overlayDraftEdits(
   state: InteractionState,
   availableTokens: readonly TokenEntry[],
 ): readonly ResolvedProperty[] {
-  const edits = changes.filter((change): change is ElementChangeRecord =>
-    isElementChange(change) && requestedValue(change) !== "" && editsElement(change, element, state));
+  const edits = inCascadeOrder(changes.filter((change): change is ElementChangeRecord =>
+    isElementChange(change) && requestedValue(change) !== "" && editsElement(change, element, state)));
   if (edits.length === 0) return rows;
 
   const result = [...rows];

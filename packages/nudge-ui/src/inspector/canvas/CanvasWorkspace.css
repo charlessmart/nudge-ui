@@ -90,6 +90,19 @@
   background: var(--surface-raised-hover);
 }
 
+.canvas-back {
+  position: absolute;
+  z-index: 1;
+  top: var(--space-12);
+  left: var(--space-12);
+  max-width: calc(100% - 2 * var(--space-12));
+}
+
+.canvas-back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .canvas-link-popover svg {
   flex: 0 0 auto;
   color: var(--text-secondary);

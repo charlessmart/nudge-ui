@@ -1,9 +1,8 @@
-import { applicationTarget, componentsTarget, htmlTarget, pageRoute, type DraftTarget } from "../drafts/model.ts";
+import { applicationTarget, htmlTarget, pageRoute, type DraftTarget } from "../drafts/model.ts";
 import { artifactDocumentUrl } from "../iterations/client.ts";
 import { isHtmlArtifactId } from "../../transport/artifacts.ts";
 import type { FlowScenario, FlowStep } from "../../transport/flows.ts";
-import { NUDGE_UI_COMPONENTS_PATH } from "../../transport/routes.ts";
-import { SHEET_GROUP_PARAMETER, sheetHash } from "../../componentSheet/group.ts";
+import { componentSheetPath } from "../../transport/routes.ts";
 
 export interface FlowStateBinding {
   readonly flowId: string;
@@ -20,13 +19,10 @@ export interface FlowStateBinding {
 export type FrameContent =
   | { kind: "route"; url: string; navigationUrl?: string; flowState?: FlowStateBinding }
   | { kind: "iteration"; artifactId: string; sourceUrl: string }
-  | { kind: "component"; groupId: string; name: string; members: readonly string[] };
+  | { kind: "component"; componentId: string; name: string };
 
-type ComponentContent = Extract<FrameContent, { kind: "component" }>;
-
-/** The components are in the hash, which has room for a whole library and can change without a reload. */
-export function componentSheetUrl({ groupId, name, members }: ComponentContent): string {
-  return `${window.location.origin}${NUDGE_UI_COMPONENTS_PATH}?${SHEET_GROUP_PARAMETER}=${encodeURIComponent(groupId)}${sheetHash({ name, members })}`;
+export function componentSheetUrl({ componentId }: { readonly componentId: string }): string {
+  return `${window.location.origin}${componentSheetPath(componentId)}`;
 }
 
 export function contentSourceUrl(content: FrameContent | undefined): string {
@@ -49,8 +45,7 @@ export function contentDocumentUrl(content: FrameContent): string {
 }
 
 export function contentEditTarget(content: FrameContent): DraftTarget {
-  if (content.kind === "component") return componentsTarget();
-  return content.kind === "route" ? applicationTarget() : htmlTarget(content.artifactId);
+  return content.kind === "iteration" ? htmlTarget(content.artifactId) : applicationTarget();
 }
 
 export function getLinkedFrameIds(
@@ -70,9 +65,8 @@ export function isFrameContent(value: unknown, origin: string): value is FrameCo
   if (!value || typeof value !== "object") return false;
   const content = value as Record<string, unknown>;
   if (content.kind === "component") {
-    return typeof content.groupId === "string" && content.groupId.length > 0 && content.groupId.length <= 512
-      && typeof content.name === "string"
-      && Array.isArray(content.members) && content.members.every((member) => typeof member === "string");
+    return typeof content.componentId === "string" && content.componentId.length > 0 && content.componentId.length <= 1024
+      && typeof content.name === "string";
   }
   const url = content.kind === "route" ? content.url : content.sourceUrl;
   if (typeof url !== "string") return false;

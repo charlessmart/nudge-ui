@@ -27,7 +27,7 @@ import {
   getActivePage,
   getPageCards,
   openPage,
-  syncComponentCards,
+  showComponent,
   duplicateCard,
   activateIframeWorkspace,
   hydrateCanvasStore,
@@ -302,12 +302,13 @@ describe("sessionStore hydration", () => {
     expect(getDraftContentsForCard(original.id)?.changes).toMatchObject([{ rawValue: "red" }]);
   });
 
-  it("restores component sheets, the open page, and how the other pages were left", () => {
+  it("restores the component's frame, the open page, and how the other pages were left", () => {
     const app = addCanvasCard(localUrl("/first"));
     selectCard(app.id);
     setCanvasPresentation("canvas");
     setBoardCamera({ x: 7, y: 8, zoom: 0.5 });
-    syncComponentCards([{ id: "folder:src", name: "src", members: ["src/Button.tsx:Button"] }]);
+    showComponent("src/Button#Button", "Button");
+    openPage(MAIN_PAGE);
     const iteration = addCanvasIteration(app.id, "pricing-00000001")!;
     selectCard(iteration.id);
     persistSession();
@@ -319,6 +320,19 @@ describe("sessionStore hydration", () => {
     expect(getActivePage()).toBe(designPage("pricing-00000001"));
     openPage(MAIN_PAGE);
     expect(getBoardCamera()).toEqual({ x: 7, y: 8, zoom: 0.5 });
+  });
+
+  it("opens the app when a session was left on a frame with a folder of components", () => {
+    addCanvasCard(localUrl("/first"));
+    persistSession();
+    const key = storageKey(nudgeUiProjectId);
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    const folder = { id: "card-9", title: "src", x: 0, y: 0, width: 800, height: 600, content: { kind: "component", groupId: "folder:src", name: "src", members: ["src/Button#Button"] } };
+    localStorage.setItem(key, JSON.stringify({ ...saved, cards: [...saved.cards, folder], focusedCardId: "card-9" }));
+
+    expect(hydrateSession().restored).toBe(true);
+    expect(getCanvasCards().map(({ content }) => content.kind)).toEqual(["route"]);
+    expect(getActivePage()).toBe(MAIN_PAGE);
   });
 
   it("centres the camera on a page revealed from the navigator", () => {

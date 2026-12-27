@@ -7,6 +7,20 @@ export const NUDGE_UI_EDITOR_PATH = `${NUDGE_UI_ROUTE_PREFIX}editor`;
 export const NUDGE_UI_RELOAD_PATH = `${NUDGE_UI_ROUTE_PREFIX}reload`;
 export const NUDGE_UI_ARTIFACTS_PATH = `${NUDGE_UI_ROUTE_PREFIX}artifacts`;
 export const NUDGE_UI_COMPONENTS_PATH = `${NUDGE_UI_ROUTE_PREFIX}components`;
+
+/** The hash can change without the sheet loading again. */
+export function componentSheetPath(componentId: string): string {
+  return `${NUDGE_UI_COMPONENTS_PATH}#${encodeURIComponent(componentId)}`;
+}
+
+/** The component a sheet shows. A link to a sheet can also have it as a parameter. */
+export function componentOfSheet({ hash, search }: Pick<URL, "hash" | "search">): string | null {
+  if (hash.length > 1) {
+    try { return decodeURIComponent(hash.slice(1)); } catch { return null; }
+  }
+  return new URLSearchParams(search).get("component");
+}
+
 export const NUDGE_UI_LIBRARY_PATH = `${NUDGE_UI_ROUTE_PREFIX}library`;
 /** Asks the host to read the components the app has not loaded. */
 export const NUDGE_UI_READ_COMPONENTS_PATH = `${NUDGE_UI_LIBRARY_PATH}/components`;

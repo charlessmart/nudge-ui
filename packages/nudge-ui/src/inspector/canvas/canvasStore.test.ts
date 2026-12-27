@@ -30,14 +30,13 @@ import {
   canRemoveCanvasCard,
   clearMissingCard,
   isFileMissing,
-  fitComponentCard,
   getActivePage,
-  getComponentCard,
   getFlowCards,
+  getOpenComponent,
   getPageCards,
   openFlowCards,
   openPage,
-  syncComponentCards,
+  showComponent,
   syncFlowCards,
 } from "./canvasStore.ts";
 import { cardPage, COMPONENTS_PAGE, designPage, flowPage, MAIN_PAGE } from "./canvasPages.ts";
@@ -926,23 +925,22 @@ describe("pages", () => {
     expect(getFlowCards("checkout")).toHaveLength(1);
   });
 
-  it("has a sheet for each group of components, and follows the library", () => {
-    addCanvasCard("http://localhost:5173/first");
-    const buttons = { id: "folder:buttons", name: "buttons", members: ["Button", "IconButton"] };
-    const screens = { id: "folder:screens", name: "screens", members: ["Home"], onDemand: true };
-    syncComponentCards([buttons, screens]);
+  it("shows every component in one frame, by itself, and leaves the canvas as it was", () => {
+    const app = addCanvasCard("http://localhost:5173/first");
+    setCanvasPresentation("canvas");
+    setBoardCamera({ x: 7, y: 8, zoom: 0.5 });
+    const frame = showComponent("src/Button#Button", "Button");
+    expect(getActivePage()).toBe(COMPONENTS_PAGE);
+    expect(getCanvasPresentation()).toBe("focus");
+    expect(getOpenComponent()).toBe("src/Button#Button");
+    expect(showComponent("src/Card#Card", "Card").id).toBe(frame.id);
+    expect(getOpenComponent()).toBe("src/Card#Card");
     expect(getPageCards(COMPONENTS_PAGE)).toHaveLength(1);
-    const sheet = getComponentCard("IconButton")!;
-    syncComponentCards([{ ...buttons, members: ["Button"] }, screens], screens.id);
-    expect(getPageCards(COMPONENTS_PAGE).map((card) => card.title)).toEqual(["buttons", "screens"]);
-    expect(getComponentCard("Button")?.id).toBe(sheet.id);
-    expect(getComponentCard("IconButton")).toBeUndefined();
 
-    fitComponentCard(sheet.id, { width: 2000, height: 640.4 });
-    const [grown, next] = getPageCards(COMPONENTS_PAGE);
-    expect(grown).toMatchObject({ width: 2000, height: 641 });
-    expect(next!.x).toBeGreaterThanOrEqual(grown!.x + 2000);
-    syncComponentCards([]);
-    expect(getPageCards(COMPONENTS_PAGE)).toHaveLength(0);
+    openPage(MAIN_PAGE);
+    expect(getOpenComponent()).toBeNull();
+    expect(getPageCards(MAIN_PAGE).map(({ id }) => id)).toEqual([app.id]);
+    expect(getCanvasPresentation()).toBe("canvas");
+    expect(getBoardCamera()).toEqual({ x: 7, y: 8, zoom: 0.5 });
   });
 });

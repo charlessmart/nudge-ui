@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { useSyncExternalStore } from "react";
 import { isPreviewableChange, isTokenChange, type ChangeRecord } from "../changes/types.ts";
-import { changeKey } from "../changes/model.ts";
+import { changeKey, isMainComponentEdit } from "../changes/model.ts";
 import {
   getAnyPreviewDiagnostic,
   getPreviewDiagnosticRevision,
@@ -10,6 +10,7 @@ import {
 import { pageRoute } from "../drafts/model.ts";
 import { draftIdForCard, getActiveDraftChanges } from "../drafts/store.ts";
 import { getCanvasCards } from "./canvasStore.ts";
+import { contentSourceUrl } from "./frameContent.ts";
 import { getRegisteredFrames } from "./projection.ts";
 import { isVerificationPending } from "./staleChangeDetector.ts";
 
@@ -45,10 +46,12 @@ export function StaleChangeIndicator({ change }: Props): ReactElement | null {
   }
 
   if (result.reason === "target-missing") {
+    // A component does not have to be on the pages that are open.
+    if (isMainComponentEdit(change)) return null;
     const { page } = change;
     const cards = getCanvasCards().filter(({ id, content }) => page === undefined
       ? draftIdForCard(id) === getActiveDraftChanges().draftId
-      : content.kind === "route" && pageRoute(content.url) === page);
+      : content.kind !== "iteration" && pageRoute(contentSourceUrl(content)) === page);
     if (page !== undefined && cards.length === 0) {
       return (
         <span className="changes__diagnostic" data-test="stale-other-page" title={page}>

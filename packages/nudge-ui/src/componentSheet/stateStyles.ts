@@ -87,6 +87,11 @@ export interface RuleLike {
   cssRules?: ArrayLike<RuleLike>;
 }
 
+/** Whether a rule is for a state, rather than for all but some. */
+export function isStateRule({ selectorText }: RuleLike): boolean {
+  return selectorText !== undefined && selectorText.replace(/:not\([^()]*\)/g, "").search(STATE_PSEUDO) >= 0;
+}
+
 const KEYFRAMES_RULE = 7;
 const FONT_FACE_RULE = 5;
 

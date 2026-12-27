@@ -21,9 +21,21 @@ import { isPageTarget, PAGE_TARGET_CID } from "../selection/pageTarget.ts";
 import { inlineStyleSource } from "../styleEditors/inlineAuthored.ts";
 import { isWrapperElement, wrapperEvidence } from "../changes/wrapperIdentity.ts";
 import { trailEvidence } from "../runtime/componentTrail.ts";
+import { getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
+import { isComponentSheet } from "../selection/sourceSite.ts";
+import { componentOfSheet } from "../../transport/routes.ts";
 
 function elementCid(el: HTMLElement): string {
   return isPageTarget(el) ? PAGE_TARGET_CID : el.getAttribute("data-cid") ?? "";
+}
+
+/** A mark names the tag at a place in the code. In a component's own frame that can be a tag the component is made of. */
+function componentAt(el: HTMLElement, file: string): string {
+  const cid = elementCid(el);
+  if (!isComponentSheet(el.ownerDocument)) return cid;
+  const shown = componentOfSheet(new URL(el.ownerDocument.location.href));
+  const written = getNudgeUiRuntimeConfig().componentContracts.filter((contract) => contract.file === file);
+  return (written.find(({ name }) => name === cid) ?? written.find(({ componentId }) => componentId === shown))?.name ?? cid;
 }
 
 function boundedRenderedText(el: HTMLElement): string | null {
@@ -174,7 +186,7 @@ export function swapTokens(
         ...inlineSourceFields(el, change.property),
         oldToken: change.oldToken,
         newToken: change.newToken,
-        source: { file: source.file, line: source.line, component: cid },
+        source: { file: source.file, line: source.line, component: componentAt(el, source.file) },
         runtimeEvidence: source.runtimeEvidence,
         sourceEvidence: source.sourceEvidence,
         state,
@@ -274,7 +286,7 @@ function buildStyleRecord(
     newToken: null,
     rawValue: value,
     oldRawValue: (oldRawValue ?? getStateStyleValue(el, property)) || undefined,
-    source: { file: source.file, line: source.line, component: cid },
+    source: { file: source.file, line: source.line, component: componentAt(el, source.file) },
     runtimeEvidence: source.runtimeEvidence,
     sourceEvidence: source.sourceEvidence,
     state,

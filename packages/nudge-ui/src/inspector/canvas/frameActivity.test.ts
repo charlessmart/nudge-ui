@@ -166,11 +166,12 @@ describe("loading", () => {
   });
 
   it("loads a page for a component sheet, which copies the theme of the app", async () => {
-    const sheet = (name: string): FrameContent => ({ kind: "component", groupId: name, name, members: [name] });
-    openCanvas([sheet("Button"), sheet("Card"), sheet("Input"), page("/1"), page("/2")]);
+    openCanvas([page("/1"), page("/2"), page("/3")]);
+    answer(1);
+    openCanvas([{ kind: "component", componentId: "src/Button#Button", name: "Button" }, page("/1"), page("/2"), page("/3")]);
     answer(1);
     await vi.advanceTimersByTimeAsync(200);
-    expect(activity()).toBe("running running away running away");
+    expect(activity()).toBe("running running away away");
   });
 
   it("loads one page of each route that an agent was asked to change", async () => {

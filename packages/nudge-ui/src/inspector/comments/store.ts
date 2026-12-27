@@ -4,7 +4,8 @@ import { isRenderedInstanceRef, type RenderedInstanceRef } from "../changes/edit
 import { useCanvasCards, useFocusedCardId, useSelectedCardId } from "../canvas/canvasStore.ts";
 import { canWriteWorkspace } from "../canvas/workspaceLease.ts";
 import { contentEditTarget } from "../canvas/frameContent.ts";
-import { documentTarget, pageRoute, targetKey, type DraftTarget } from "../drafts/model.ts";
+import { componentOfSheet } from "../../transport/routes.ts";
+import { documentTarget, isComponentsUrl, pageRoute, targetKey, type DraftTarget } from "../drafts/model.ts";
 import { relocateRef, type SourceMoves } from "../drafts/relocate.ts";
 import { scopeRuntimeIds } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import { getNudgeUiRuntimeConfig } from "../runtime/runtimeConfig.ts";
@@ -159,6 +160,8 @@ export function useCommentToolActive(): boolean {
 
 export function commentRoute(doc: Document): string {
   const url = new URL(doc.location.href);
+  const component = isComponentsUrl(url.href) ? componentOfSheet(url) : null;
+  if (component !== null) url.searchParams.set("component", component);
   url.hash = "";
   url.searchParams.delete("nudge-ui");
   url.searchParams.sort();

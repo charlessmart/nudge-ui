@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import { IconArtboard, IconBolt, IconChevronRight, IconComponents, IconFile, IconRefresh, IconRoute, IconTrash, IconX } from "@tabler/icons-react";
-import { cardPage, COMPONENTS_PAGE, flowPage, isDesignPage, isFlowPage, MAIN_PAGE, type PageId } from "../canvas/canvasPages.ts";
+import { IconArtboard, IconBolt, IconChevronRight, IconFile, IconRefresh, IconRoute, IconTrash, IconX } from "@tabler/icons-react";
+import { cardPage, flowPage, isDesignPage, isFlowPage, MAIN_PAGE, type PageId } from "../canvas/canvasPages.ts";
 import {
   clearMissingCard,
   focusCard,
@@ -16,16 +16,13 @@ import {
   type CanvasCard,
 } from "../canvas/canvasStore.ts";
 import { flowStateOf, iterationId } from "../canvas/frameContent.ts";
-import { COMPONENTS_PAGE_TITLE, MAIN_PAGE_TITLE, pageTitle } from "../canvas/pageTitle.ts";
+import { MAIN_PAGE_TITLE, pageTitle } from "../canvas/pageTitle.ts";
 import { getCanvasPresentation } from "../canvas/viewStore.ts";
 import { FlowStates } from "../flows/FlowFrames.tsx";
 import { refreshFlowSnapshots } from "../flows/flowCapture.ts";
 import { useFlows } from "../flows/flowsStore.ts";
-import { openComponentsPage } from "../library/componentsPage.ts";
 import { isDemoRuntime } from "../runtime/runtimeConfig.ts";
-import { useNudgeUiRuntimeConfig } from "../runtime/useRuntimeConfig.ts";
 import { setSelectedElement } from "../selection/selectionStore.ts";
-import { setInspectorTab } from "../shell/inspectorTabStore.ts";
 import { IconButton } from "../ui/IconButton.tsx";
 import { showToast } from "../ui/Toast.tsx";
 import { Tooltip } from "../ui/Tooltip.tsx";
@@ -160,7 +157,6 @@ export function PagesList(): ReactElement {
   const activePage = useActivePage();
   const selectedCardId = useSelectedCardId();
   const focusedCardId = useFocusedCardId();
-  const config = useNudgeUiRuntimeConfig();
   const activeCardId = selectedCardId ?? focusedCardId;
   const onPage = (page: PageId): CanvasCard[] => cards.filter((card) => cardPage(card) === page);
 
@@ -222,20 +218,6 @@ export function PagesList(): ReactElement {
         );
       })}
       {isDemoRuntime() ? null : <FlowPages cards={cards} activePage={activePage} activeCardId={activeCardId} />}
-      {config.componentSheet === true ? (
-        <PageRow
-          page={COMPONENTS_PAGE}
-          title={COMPONENTS_PAGE_TITLE}
-          icon={<IconComponents {...ICON} />}
-          active={activePage === COMPONENTS_PAGE}
-          onOpen={() => {
-            setSelectedElement(null);
-            openComponentsPage(config.componentContracts);
-            // Its list has a panel of its own.
-            setInspectorTab("components");
-          }}
-        />
-      ) : null}
     </ul>
   );
 }

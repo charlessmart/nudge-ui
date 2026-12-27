@@ -6,7 +6,8 @@ import {
   clearRenderedInstanceOverride,
   resolveRenderedInstance,
 } from "../projection/renderedInstance.ts";
-import { sourceSiteSelector } from "./sourceSite.ts";
+import { componentSiteSelector, isComponentSheet, sourceSiteSelector } from "./sourceSite.ts";
+import { parseDataSrc } from "./resolveSelection.ts";
 import { isPageTarget, PAGE_TARGET_SELECTOR } from "./pageTarget.ts";
 import type { EditScope } from "../editScope.ts";
 import type { RenderedInstanceOverride, RenderedInstanceRef } from "../changes/editModel.ts";
@@ -160,7 +161,9 @@ export function planBatchEditScopes(
 
 export function selectorForElement(el: HTMLElement): string | null {
   if (isPageTarget(el)) return PAGE_TARGET_SELECTOR;
-  return sourceSiteSelector(el.getAttribute("data-cid") ?? "", el.getAttribute("data-src") ?? "");
+  const src = el.getAttribute("data-src") ?? "";
+  if (parseDataSrc(src) && isComponentSheet(el.ownerDocument)) return componentSiteSelector(src);
+  return sourceSiteSelector(el.getAttribute("data-cid") ?? "", src);
 }
 
 export function getInstanceEvidence(el: HTMLElement): InstanceEvidence {

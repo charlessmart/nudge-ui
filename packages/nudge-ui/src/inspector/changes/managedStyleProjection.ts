@@ -12,7 +12,7 @@ import {
   type ChangeRecord,
   type PreviewableChangeRecord,
 } from "./types.ts";
-import { tokenReference } from "./model.ts";
+import { inCascadeOrder, tokenReference } from "./model.ts";
 import { scopeSelectorToVariant } from "../componentSemantics/variantMarkers.ts";
 
 function requestedStyleValue(change: PreviewableChangeRecord): string {
@@ -48,31 +48,26 @@ export function selectorForManagedChange(change: PreviewableChangeRecord): strin
 }
 
 export function buildManagedStyleRules(changes: ChangeRecord[]): StyleRule[] {
-  const sourceRules = new Map<string, StyleRule>();
-  const instanceRules = new Map<string, StyleRule>();
-  for (const change of changes) {
+  const rules = new Map<string, StyleRule>();
+  for (const change of inCascadeOrder(changes)) {
     if (isComponentChange(change) || isTextContentChange(change)) continue;
     const value = projectedStyleValue(change);
     if (!value) continue;
     const selector = selectorForManagedChange(change);
     if (!selector) continue;
     const key = ruleKey(change);
-    const map = !isTokenChange(change) && change.scope === "rendered-instance"
-      ? instanceRules
-      : sourceRules;
-    const existing = map.get(key);
+    const existing = rules.get(key);
     if (existing) {
       existing.declarations[change.property] = value;
     } else {
-      map.set(key, {
+      rules.set(key, {
         selector,
         declarations: { [change.property]: value },
         context: isTokenChange(change) ? change.context : undefined,
       });
     }
   }
-  // Source-site rules are the default; rendered-instance rules come last so their extra marker specificity wins.
-  return [...sourceRules.values(), ...instanceRules.values()];
+  return [...rules.values()];
 }
 
 export function verifyManagedStyleProjection(

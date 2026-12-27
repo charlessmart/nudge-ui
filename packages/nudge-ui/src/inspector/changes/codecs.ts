@@ -67,6 +67,7 @@ export interface SerializableElementChange {
   state?: NonNullable<ElementChangeRecord["state"]>;
   preservedStates?: NonNullable<ElementChangeRecord["preservedStates"]>;
   variantScope?: VariantScope;
+  pushedFrom?: string;
   page?: string;
 }
 
@@ -131,7 +132,7 @@ export function isSerializableElementChangeValue(value: unknown): value is Seria
     || !hasOnlyKeys(value, [
       "kind", "cid", "file", "line", "column", "selector", "property",
       "sourceProperty", "sourceAuthoredValue", "inlineSource", "oldToken", "newToken", "rawValue",
-      "oldRawValue", "source", "runtimeEvidence", "sourceEvidence", "scope", "sourceInstanceCount", "instanceOverride", "state", "preservedStates", "variantScope", "page",
+      "oldRawValue", "source", "runtimeEvidence", "sourceEvidence", "scope", "sourceInstanceCount", "instanceOverride", "state", "preservedStates", "variantScope", "pushedFrom", "page",
     ])
     || (value.kind !== undefined && value.kind !== "element")
     || typeof value.cid !== "string"
@@ -157,6 +158,7 @@ export function isSerializableElementChangeValue(value: unknown): value is Seria
     || (value.scope === "rendered-instance" && !isRenderedInstanceOverride(value.instanceOverride))
     || (value.state !== undefined && !isElementStateValue(value.state))
     || (value.preservedStates !== undefined && !isPreservedStatesValue(value.preservedStates))
+    || (value.pushedFrom !== undefined && typeof value.pushedFrom !== "string")
     || (value.variantScope !== undefined
       && (!isVariantScopeValue(value.variantScope) || value.scope === "rendered-instance"))) {
     return false;
@@ -246,6 +248,7 @@ export function serializeElementChange(change: ElementChangeRecord): Serializabl
     state: change.state,
     ...(change.preservedStates?.length ? { preservedStates: [...change.preservedStates] } : {}),
     ...(change.variantScope && change.scope !== "rendered-instance" ? { variantScope: cloneVariantScope(change.variantScope) } : {}),
+    ...(change.pushedFrom !== undefined ? { pushedFrom: change.pushedFrom } : {}),
     ...pageField(change),
   };
 }
@@ -347,6 +350,7 @@ export function deserializeElementChange(serialized: SerializableElementChange):
     ...(serialized.preservedStates?.length ? { preservedStates: [...serialized.preservedStates] } : {}),
     ...(serialized.variantScope && serialized.scope !== "rendered-instance"
       ? { variantScope: cloneVariantScope(serialized.variantScope) } : {}),
+    ...(serialized.pushedFrom !== undefined ? { pushedFrom: serialized.pushedFrom } : {}),
     ...pageField(serialized),
   };
 }

@@ -21,7 +21,6 @@ import {
   navigateCard,
   getCardEntrance,
   getCanvasCards,
-  fitComponentCard,
   clearMissingCard,
   useFileMissing,
   type CanvasCard as CanvasCardData,
@@ -57,7 +56,6 @@ import {
 } from "./canvasResize.ts";
 import { getDraftContentsForCard } from "../drafts/store.ts";
 import { deleteDesign, removeFrame } from "../workspace/commands.ts";
-import { watchSheetSize } from "../library/componentsPage.ts";
 import { showToast } from "../ui/Toast.tsx";
 import { cardPage, isDesignPage } from "./canvasPages.ts";
 import { artifactDocumentUrl } from "../iterations/client.ts";
@@ -347,8 +345,7 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
     if (!sheetUrl || !page) return;
     // Only the hash differs, which the sheet follows without loading again.
     if (page.location.href !== sheetUrl) page.location.replace(sheetUrl);
-    return watchSheetSize(page.document, (size) => fitComponentCard(card.id, size));
-  }, [card.id, loadState, sheetUrl]);
+  }, [loadState, sheetUrl]);
 
   // Timed in visible time from frame creation and again from load, so hidden or queued frames are not treated as failures.
   useEffect(() => {

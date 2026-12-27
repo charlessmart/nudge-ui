@@ -2,12 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { IconChevronRight, IconComponents, IconDots, IconSearch } from "@tabler/icons-react";
-import { COMPONENTS_PAGE } from "../canvas/canvasPages.ts";
-import { useActivePage } from "../canvas/canvasStore.ts";
-import { setCanvasPresentation } from "../canvas/viewStore.ts";
+import { useOpenComponent } from "../canvas/canvasStore.ts";
 import { NUDGE_UI_READ_COMPONENTS_PATH } from "../../transport/routes.ts";
 import { useNudgeUiRuntimeConfig } from "../runtime/useRuntimeConfig.ts";
-import { setSelectedElement } from "../selection/selectionStore.ts";
 import { IconButton } from "../ui/IconButton.tsx";
 import { InspectorStyle } from "../ui/InspectorStyle.tsx";
 import { portalContainer } from "../ui/portalContainer.ts";
@@ -21,8 +18,8 @@ import {
   type LibraryComponent,
   type LibraryFolder,
 } from "./componentLibrary.ts";
-import { refreshComponentsPage, rememberVisibility, revealComponent, useRevealedComponent } from "./componentsPage.ts";
 import { useLibraryVisibility } from "./libraryVisibilityClient.ts";
+import { openComponent } from "./openComponent.ts";
 import libraryStyles from "./ComponentLibraryPanel.css?inline";
 
 const AUTO_EXPAND_LIMIT = 40;
@@ -32,8 +29,7 @@ const HIDDEN_FOLDER_ID = "hidden:";
 
 export function ComponentLibraryPanel(): ReactElement {
   const config = useNudgeUiRuntimeConfig();
-  const revealed = useRevealedComponent();
-  const activeComponentId = useActivePage() === COMPONENTS_PAGE ? revealed : null;
+  const activeComponentId = useOpenComponent();
   const [query, setQuery] = useState("");
   const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
   const searching = query.trim() !== "";
@@ -60,11 +56,6 @@ export function ComponentLibraryPanel(): ReactElement {
   }, [readsOnRequest]);
   const reading = config.componentCatalog === "partial" && !readError;
 
-  useEffect(() => {
-    rememberVisibility(visibility);
-    refreshComponentsPage(config.componentContracts);
-  }, [config.componentContracts, visibility]);
-
   const matches = searching ? searchResults(groups, query) : [];
   const isExpanded = (folder: LibraryFolder, depth: number): boolean =>
     (!/^(?:package|page|hidden):/.test(folder.id) && folder.count <= (depth === 0 ? TOP_LEVEL_EXPAND_LIMIT : AUTO_EXPAND_LIMIT))
@@ -76,15 +67,6 @@ export function ComponentLibraryPanel(): ReactElement {
   });
 
   function renderItem(component: LibraryComponent, depth: number, isPart = false): ReactElement {
-    const open = (): void => {
-      // The sheet activates the shared components draft, so an application element must not stay selected.
-      setSelectedElement(null);
-      revealComponent(component.componentId, config.componentContracts);
-    };
-    const viewInFocus = (): void => {
-      open();
-      setCanvasPresentation("focus");
-    };
     const partsId = `parts:${component.componentId}`;
     // A component listed only because a part matched has nothing to fold away.
     const listedForParts = searching && !matchesName(component, query);
@@ -114,7 +96,7 @@ export function ComponentLibraryPanel(): ReactElement {
             data-part={isPart ? "true" : undefined}
             data-active={component.componentId === activeComponentId ? "true" : undefined}
             title={component.source}
-            onClick={open}
+            onClick={() => openComponent(component)}
           >
             <IconComponents className="component-library__item-icon" size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
             <span className="component-library__item-name">{component.name}</span>
@@ -135,13 +117,9 @@ export function ComponentLibraryPanel(): ReactElement {
             </Menu.Trigger>
             <Menu.Portal container={portalContainer()}>
               <Menu.Positioner className="inspector-popover__positioner" side="bottom" align="end" sideOffset={4}>
-                <Menu.Popup className="inspector-popover__popup component-library__menu" data-test="component-library-menu">
-                  <Menu.Item className="component-library__menu-item" data-test="component-library-view-in-focus" onClick={viewInFocus}>
-                    View in focus
-                  </Menu.Item>
-                  <Menu.Separator className="component-library__menu-separator" />
+                <Menu.Popup className="inspector-popover__popup inspector-popover__menu" data-test="component-library-menu">
                   <Menu.Item
-                    className="component-library__menu-item"
+                    className="inspector-popover__menu-item"
                     data-test="component-library-visibility"
                     onClick={() => setVisibility(component.componentId, component.hidden ? "shown" : "hidden")}
                   >

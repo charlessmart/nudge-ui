@@ -2,7 +2,7 @@ import { inspectorStorage } from "../runtime/inspectorStorage.ts";
 import { isFrameContent, type FrameContent } from "./frameContent.ts";
 import { clearComments, removeComments, restoreComments } from "../comments/store.ts";
 import { documentTarget, targetFromKey } from "../drafts/model.ts";
-import { cardPage, designPage, type PageId } from "./canvasPages.ts";
+import { cardPage, designPage, MAIN_PAGE, type PageId } from "./canvasPages.ts";
 import {
   CARD_GAP,
   getActivePage,
@@ -244,10 +244,15 @@ export function hydrateSession(): HydrationResult {
   }
 
   const serializableCards: SerializableCard[] = [];
+  const droppedIds = new Set<string>();
   for (const card of cards) {
     const candidate = card as Record<string, unknown>;
-    // The sheets are made from the library, which has them in other groups now.
-    if (oneCanvas && (candidate?.content as Partial<FrameContent> | undefined)?.kind === "component") continue;
+    // Components had frames among those of the app, and later one for each folder. Now there is one for all of them.
+    if ((candidate?.content as Partial<FrameContent> | undefined)?.kind === "component"
+      && (oneCanvas || !isFrameContent(candidate.content, window.location.origin))) {
+      if (typeof candidate.id === "string") droppedIds.add(candidate.id);
+      continue;
+    }
     if (
       !card || typeof card !== "object" ||
       typeof candidate.id !== "string" ||
@@ -309,7 +314,8 @@ export function hydrateSession(): HydrationResult {
     y: (cameraRaw as Record<string, unknown>).y as number,
     zoom: (cameraRaw as Record<string, unknown>).zoom as number,
   };
-  const focusedCardId = s.focusedCardId === undefined || s.focusedCardId === null
+  const focusWasDropped = typeof s.focusedCardId === "string" && droppedIds.has(s.focusedCardId);
+  const focusedCardId = s.focusedCardId === undefined || s.focusedCardId === null || focusWasDropped
     || (oneCanvas && !(typeof s.focusedCardId === "string" && cardsById.has(s.focusedCardId)))
     ? null
     : typeof s.focusedCardId === "string" && cardsById.has(s.focusedCardId)
@@ -320,12 +326,14 @@ export function hydrateSession(): HydrationResult {
     return { restored: false };
   }
 
+  const pageViews = readPageViews(s.pageViews);
+  const appView = focusWasDropped && !oneCanvas ? pageViews.get(MAIN_PAGE) : undefined;
   hydrateCanvasStore(
     oneCanvas ? splitIntoPages(serializableCards) : serializableCards,
-    camera,
-    focusedCardId,
-    presentation,
-    readPageViews(s.pageViews),
+    appView?.camera ?? camera,
+    appView?.cardId ?? focusedCardId,
+    appView?.presentation ?? presentation,
+    pageViews,
   );
   // The board had all of the pages on it, so its camera may look at a place where there is nothing now.
   if (oneCanvas && presentation === "canvas") resetFitAllFlag();

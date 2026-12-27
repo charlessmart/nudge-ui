@@ -12,17 +12,18 @@ test("dev: a component sheet renders inside the root layout (ADR-0050)", async (
   expect(errors).toEqual([]);
 });
 
-test("dev: the page of components goes to a component on the sheet of its folder", async ({ page }) => {
+test("dev: components open in one frame, by themselves, and lead back to the app", async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto("/?nudge-ui=on");
   await page.locator('[data-test="panel-view-components"]').click();
-  await page.locator('[data-test="component-library-item"][data-component-id="app/ClientBadge#ClientBadge"]').click({ timeout: 45_000 });
-  const block = page.frameLocator('iframe[src*="/__nudge_ui__/components?group=folder%3Aapp#"]').locator('[data-nudge-ui-sheet-block="app/ClientBadge#ClientBadge"]');
-  await expect(block.locator('[data-testid="client-badge"]').first()).toBeInViewport({ timeout: 45_000 });
+  const items = page.locator('[data-test="component-library-item"]');
+  await items.and(page.locator('[data-component-id="app/ClientBadge#ClientBadge"]')).click({ timeout: 45_000 });
+  const frame = page.locator('iframe[src*="/__nudge_ui__/components#"]');
+  await expect(frame.contentFrame().locator('[data-testid="client-badge"]').first()).toBeInViewport({ timeout: 45_000 });
 
+  await page.locator('[data-test="component-back"]').click();
+  await expect(frame).not.toBeInViewport();
   await page.locator('[data-test="panel-view-pages"]').click();
-  await expect(page.locator('[data-page="components"] [data-test="navigator-page-open"]')).toHaveAttribute("aria-current", "page");
-  await page.locator('[data-page="app"] [data-test="navigator-page-open"]').click();
   await expect(page.locator('[data-page="app"] [data-test="navigator-page-open"]')).toHaveAttribute("aria-current", "page");
 });
 

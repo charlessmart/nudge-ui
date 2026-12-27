@@ -10,7 +10,7 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import type { ComponentContract } from "../inspector/componentSemantics/types.ts";
 import {
   VARIANT_ATTRIBUTE,
@@ -23,6 +23,7 @@ import {
   type DocumentPseudos,
 } from "./model.ts";
 import { buildSheetSetupPrompt } from "./setupPrompt.ts";
+import { componentOfSheet } from "../transport/routes.ts";
 import { isPackageComponent } from "../inspector/library/componentLibrary.ts";
 import { headingRule } from "../inspector/ui/headingStyle.ts";
 import { NATIVE_INTERACTION_ATTRIBUTE } from "../inspector/overlay/clickPolicy.ts";
@@ -46,10 +47,10 @@ import sliderStyles from "../inspector/ui/Slider.css?inline";
 import rollingTextStyles from "../inspector/ui/RollingText.css?inline";
 import tooltipStyles from "../inspector/ui/Tooltip.css?inline";
 import colorPickerPanelStyles from "../inspector/ui/ColorPickerPanel.css?inline";
-import { readSheetHash, SHEET_BLOCK_ATTRIBUTE, SHEET_DRAW_EVENT, SHEET_GROUP_PARAMETER } from "./group.ts";
 import {
   buildStateStyles,
   emptyStateSelectors,
+  isStateRule,
   statesUsedWithin,
   type RuleLike,
   type StateSelectors,
@@ -108,27 +109,24 @@ ${headingRule(".nudge-sheet-title")}
 .nudge-sheet-setup button { padding: 4px 10px; border: 0; border-radius: 6px; background: var(--sheet-set); color: #ffffff; font: 500 12px/1.2 inherit; font-family: inherit; cursor: pointer; }
 .nudge-sheet-message { max-width: 520px; padding: 24px 0; font-size: 14px; color: var(--sheet-muted); }
 .nudge-sheet-message a { color: var(--sheet-text); }
-.nudge-sheet--group { width: 100%; min-height: 0; padding: 48px; }
-.nudge-sheet-group-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 32px; user-select: none; }
-.nudge-sheet-group-header .nudge-sheet-background { align-self: center; margin: 0 0 0 auto; }
-.nudge-sheet-blocks { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 32px; }
-.nudge-sheet-block { min-width: 320px; max-width: 100%; border-radius: 12px; box-shadow: 0 0 0 1px rgb(127 127 127 / 25%); overflow: clip; }
-.nudge-sheet-block > .nudge-sheet { min-height: 0; padding: 32px 40px 40px; }
-.nudge-sheet-block .nudge-sheet-header { margin-bottom: 28px; }
-.nudge-sheet-block .nudge-sheet-title { font-size: 18px; }
-/* What fills the window would fill the sheet, and grow it without end. What is fixed stays in its cell. */
-.nudge-sheet-block .nudge-sheet-cell { max-width: 1200px; max-height: 640px; overflow: clip; overflow-clip-margin: 24px; contain: layout; }
-.nudge-sheet-pending { display: grid; align-content: center; justify-items: center; min-width: 320px; min-height: 200px; padding: 24px; color: var(--sheet-muted, #8a8a8a); }
 .nudge-sheet-list { margin: 12px 0 0; padding: 0; list-style: none; }
 .nudge-sheet-list li { margin: 4px 0; }
 `;
 
+const mountedSheets = new WeakMap<Element, { readonly root: Root; version: number }>();
+
+/** Mounting again where a sheet already is replaces that sheet. */
 export function mountComponentSheet(options: MountComponentSheetOptions): () => void {
   installChrome();
   const container = options.container ?? document.getElementById("root") ?? document.body;
-  const root = createRoot(container);
-  root.render(createElement(ComponentSheetPage, options));
-  return () => root.unmount();
+  const sheet = mountedSheets.get(container) ?? { root: createRoot(container), version: 0 };
+  mountedSheets.set(container, sheet);
+  sheet.version += 1;
+  sheet.root.render(createElement(ComponentSheetPage, { ...options, key: sheet.version }));
+  return () => {
+    mountedSheets.delete(container);
+    sheet.root.unmount();
+  };
 }
 
 function installChrome(): void {
@@ -151,6 +149,10 @@ function isOwnSheet(sheet: CSSStyleSheet): boolean {
   );
 }
 
+function isManagedSheet({ ownerNode }: CSSStyleSheet): boolean {
+  return ownerNode instanceof Element && ownerNode.getAttribute("data-nudge-ui") === "managed";
+}
+
 function readableRules(sheet: CSSStyleSheet): ArrayLike<RuleLike> | null {
   try {
     return sheet.cssRules as unknown as ArrayLike<RuleLike>;
@@ -164,7 +166,9 @@ function documentRuleLists(): Array<ArrayLike<RuleLike>> {
   for (const sheet of [...document.styleSheets, ...document.adoptedStyleSheets]) {
     if (isOwnSheet(sheet)) continue;
     const rules = readableRules(sheet);
-    if (rules) lists.push(rules);
+    if (!rules) continue;
+    // A copy of any other edit would outlast it on the page, and make it look like it is in the code.
+    lists.push(isManagedSheet(sheet) ? Array.from(rules).filter(isStateRule) : rules);
   }
   return lists;
 }
@@ -514,20 +518,20 @@ function BackgroundPicker({ background, color, onChange }: {
   );
 }
 
-function colorLuminance(color: string): number | null {
-  const rgba = parseCssColor(color);
-  return rgba ? luminance(`rgb(${rgba.r}, ${rgba.g}, ${rgba.b})`) : null;
-}
+const luminances = new Map<string, number | null>();
 
+/** Null for a color that does not show. */
 function luminance(color: string): number | null {
-  const channels = color.match(/[\d.]+/g)?.map(Number);
-  if (!channels || channels.length < 3) return null;
-  if (channels.length > 3 && channels[3] === 0) return null;
-  const [red, green, blue] = channels.map((channel) => {
+  const known = luminances.get(color);
+  if (known !== undefined) return known;
+  const rgba = parseCssColor(color);
+  const [red, green, blue] = [rgba?.r ?? 0, rgba?.g ?? 0, rgba?.b ?? 0].map((channel) => {
     const value = channel / 255;
     return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  const result = rgba && rgba.a > 0 ? 0.2126 * red + 0.7152 * green + 0.0722 * blue : null;
+  luminances.set(color, result);
+  return result;
 }
 
 function paintsSurface(element: Element): boolean {
@@ -581,135 +585,28 @@ function message(text: ReactNode, extra?: ReactNode) {
   );
 }
 
-/** What the components on one page have in common. */
-interface SheetPage {
-  readonly stateSelectors: StateSelectors;
-  readonly wrapper: WrapperState;
-  readonly background: SheetBackground;
-  readonly setBackground: (background: SheetBackground) => void;
-  /** Goes up when what is around the components changes. */
-  readonly rootRevision: number;
-}
-
-function useSheetPage(options: MountComponentSheetOptions): SheetPage {
-  const stateSelectors = useStateSelectors();
-  const wrapper = useSheetWrapper(options.sheetWrapper);
-  const [background, setBackground] = useSheetBackground();
-  // The editor copies the application's root theme attributes in after mount, which repaints every cell.
-  const [rootRevision, setRootRevision] = useState(0);
-  useEffect(() => {
-    const observer = new MutationObserver(() => setRootRevision((revision) => revision + 1));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "data-mode", "data-color-scheme"] });
-    observer.observe(document.body, { attributes: true, attributeFilter: ["class", "data-theme", "data-mode", "data-color-scheme"] });
-    // A frame that is hidden or unsized has no layout, so container-query styles only apply once it gets a width.
-    let width = -1;
-    const resize = new ResizeObserver(() => {
-      if (document.documentElement.clientWidth === width) return;
-      width = document.documentElement.clientWidth;
-      setRootRevision((revision) => revision + 1);
-    });
-    resize.observe(document.documentElement);
-    return () => {
-      observer.disconnect();
-      resize.disconnect();
-    };
-  }, []);
-  return { stateSelectors, wrapper, background, setBackground, rootRevision };
-}
-
+/** Shows another component when the hash changes, so the editor can use one frame for all of them. */
 function ComponentSheetPage(options: MountComponentSheetOptions): ReactNode {
-  const page = useSheetPage(options);
-  if (new URLSearchParams(window.location.search).has(SHEET_GROUP_PARAMETER)) return createElement(GroupSheet, { options, page });
-  return createElement(ComponentSheet, { options, page, componentId: options.componentId });
-}
-
-/** How many components are drawn before the page gets to answer again. */
-const DRAWN_AT_ONCE = 2;
-
-/** All the components of a group on one page. Each is drawn once it comes into view, and a few at a time. */
-function GroupSheet({ options, page }: { options: MountComponentSheetOptions; page: SheetPage }): ReactNode {
-  const [group, setGroup] = useState(() => readSheetHash(window.location.hash));
-  const [drawn, setDrawn] = useState<ReadonlySet<string>>(() => new Set());
-  const queue = useRef(new Set<string>());
-  const known = new Set(options.contracts.map((contract) => contract.componentId));
-  const members = group.members.filter((member) => known.has(member));
-
+  const [asked, setAsked] = useState(() => componentOfSheet(window.location));
   useEffect(() => {
-    const follow = (): void => setGroup(readSheetHash(window.location.hash));
+    const follow = (): void => {
+      setAsked(componentOfSheet(window.location));
+      window.scrollTo(0, 0);
+    };
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const draw = (): void => {
-      timer = null;
-      const next = [...queue.current].slice(0, DRAWN_AT_ONCE);
-      next.forEach((id) => queue.current.delete(id));
-      if (next.length > 0) setDrawn((current) => new Set([...current, ...next]));
-      if (queue.current.size > 0) timer = setTimeout(draw, 30);
-    };
-    const request = (id: string | null, first = false): void => {
-      if (!id) return;
-      queue.current = new Set(first ? [id, ...queue.current] : [...queue.current, id]);
-      timer ??= setTimeout(draw, 0);
-    };
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        observer.unobserve(entry.target);
-        request(entry.target.getAttribute(SHEET_BLOCK_ATTRIBUTE));
-      }
-    });
-    for (const block of document.querySelectorAll(`[${SHEET_BLOCK_ATTRIBUTE}]`)) observer.observe(block);
-    const asked = (event: Event): void => request((event as CustomEvent<string>).detail, true);
-    document.addEventListener(SHEET_DRAW_EVENT, asked);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener(SHEET_DRAW_EVENT, asked);
-      if (timer !== null) clearTimeout(timer);
-    };
-  }, [group]);
-
-  return createElement(
-    "main",
-    { className: "nudge-sheet nudge-sheet--group", "data-nudge-ui-component-sheet": "" },
-    chrome("header", "nudge-sheet-group-header", [
-      chrome("div", "nudge-sheet-title", group.name, { key: "name", role: "heading", "aria-level": 1 }),
-      chrome("p", "nudge-sheet-meta", members.length === 1 ? "1 component" : `${members.length} components`, { key: "count" }),
-      createElement(BackgroundPicker, {
-        key: "background",
-        background: page.background,
-        color: page.background === "auto" ? "#f5f5f5" : page.background,
-        onChange: page.setBackground,
-      }),
-    ]),
-    createElement(
-      "div",
-      { className: "nudge-sheet-blocks" },
-      members.map((id) => createElement(
-        "section",
-        { key: id, className: "nudge-sheet-block", [SHEET_BLOCK_ATTRIBUTE]: id },
-        drawn.has(id)
-          ? createElement(ComponentSheet, { options, page, componentId: id, inGroup: true })
-          : chrome("div", "nudge-sheet-pending", options.contracts.find((contract) => contract.componentId === id)?.name),
-      )),
-    ),
-  );
+  const componentId = asked ?? options.componentId;
+  return createElement(ComponentSheet, { ...options, componentId, key: componentId });
 }
 
-function ComponentSheet({ options, page, componentId, inGroup = false }: {
-  options: MountComponentSheetOptions;
-  page: SheetPage;
-  componentId: string | null;
-  /** The group has the controls that go for all of its components. */
-  inGroup?: boolean;
-}): ReactNode {
-  const { contracts, loaders } = options;
-  const { stateSelectors, wrapper, background, setBackground, rootRevision } = page;
+function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
+  const { contracts, loaders, componentId } = options;
   const contract = contracts.find((candidate) => candidate.componentId === componentId);
+  const stateSelectors = useStateSelectors();
   const [pseudos, setPseudos] = useState<DocumentPseudos>(NO_PSEUDOS);
   const loaded = useLoadedComponent(contract ? loaders[contract.componentId] : undefined);
+  const wrapper = useSheetWrapper(options.sheetWrapper);
   const [failures, setFailures] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [copied, setCopied] = useState(false);
   const reportFailure = useCallback((cellKey: string, failure: string) => {
@@ -723,6 +620,7 @@ function ComponentSheet({ options, page, componentId, inGroup = false }: {
     setFailures(new Map());
     setCopied(false);
   }
+  const [background, setBackground] = useSheetBackground();
   const [autoDark, setAutoDark] = useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
   // State, not only a ref, so the sprite scan restarts on the grid that replaces a loading message.
@@ -732,6 +630,20 @@ function ComponentSheet({ options, page, componentId, inGroup = false }: {
     setGridElement(element);
   }, []);
   const missingSymbols = useMissingSpriteSymbols(gridElement);
+  // The editor copies the application's root theme attributes in after mount, which repaints every cell.
+  const [rootRevision, setRootRevision] = useState(0);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setRootRevision((revision) => revision + 1));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "data-mode", "data-color-scheme"] });
+    observer.observe(document.body, { attributes: true, attributeFilter: ["class", "data-theme", "data-mode", "data-color-scheme"] });
+    // A frame that is hidden or unsized has no layout, so container-query styles only apply once it gets a size.
+    const resize = new ResizeObserver(() => setRootRevision((revision) => revision + 1));
+    resize.observe(document.documentElement);
+    return () => {
+      observer.disconnect();
+      resize.disconnect();
+    };
+  }, []);
   const [appBackdrop, setAppBackdrop] = useState<string | null>(null);
   useLayoutEffect(() => {
     const page = [document.body, document.documentElement]
@@ -745,7 +657,7 @@ function ComponentSheet({ options, page, componentId, inGroup = false }: {
     setAutoDark(nextDark);
     setAppBackdrop(page && pageIsDark === nextDark ? page : null);
   }, [background, loaded.status, contract?.componentId, rootRevision, stateSelectors]);
-  const dark = background === "auto" ? autoDark : (colorLuminance(background) ?? 1) < 0.4;
+  const dark = background === "auto" ? autoDark : (luminance(background) ?? 1) < 0.4;
   const backdrop = background === "auto" ? appBackdrop : background;
   const swatchColor = background === "auto" ? appBackdrop ?? (autoDark ? "#1e1e1e" : "#f5f5f5") : background;
   useLayoutEffect(() => {
@@ -781,7 +693,7 @@ function ComponentSheet({ options, page, componentId, inGroup = false }: {
   const header = createElement(
     "header",
     { className: "nudge-sheet-header", "data-nudge-ui-sheet-chrome": "" },
-    inGroup ? null : createElement(BackgroundPicker, { background, color: swatchColor, onChange: setBackground }),
+    createElement(BackgroundPicker, { background, color: swatchColor, onChange: setBackground }),
     chrome("div", "nudge-sheet-title", contract.name, { role: "heading", "aria-level": 1 }),
     chrome("p", "nudge-sheet-meta", contract.file),
     fromPackage
@@ -897,7 +809,7 @@ function ComponentSheet({ options, page, componentId, inGroup = false }: {
     : null;
 
   return createElement(
-    "div",
+    "main",
     {
       className: "nudge-sheet",
       "data-theme": dark ? "dark" : "light",

@@ -437,9 +437,16 @@
   border-bottom: 0;
 }
 
-.component-props__open-sheet {
+.main-component-action {
   align-self: stretch;
   width: 100%;
+}
+
+.main-component-action > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .component-props__hint {

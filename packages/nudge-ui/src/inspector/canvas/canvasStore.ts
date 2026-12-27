@@ -120,10 +120,6 @@ export function getPageCards(page: PageId = activePage, from: readonly CanvasCar
   return from.filter((card) => cardPage(card) === page);
 }
 
-export function isOnOpenPage(cardId: string): boolean {
-  return getPageCards().some((card) => card.id === cardId);
-}
-
 /** The views of the other pages; the open one is the canvas view itself. */
 export function getPageViews(): ReadonlyMap<PageId, PageView> {
   return pageViews;
@@ -137,7 +133,7 @@ function moveTo(cardId: string | null): void {
   const card = cards.find((candidate) => candidate.id === cardId);
   const page = card ? cardPage(card) : MAIN_PAGE;
   if (page === activePage) return;
-  if (getPageCards().length > 0) pageViews.set(activePage, { camera: getBoardCamera(), presentation: getCanvasPresentation(), cardId: left });
+  if (getPageCards().length > 0 && activePage !== COMPONENTS_PAGE) pageViews.set(activePage, { camera: getBoardCamera(), presentation: getCanvasPresentation(), cardId: left });
   else pageViews.delete(activePage);
   activePage = page;
   const view = pageViews.get(page);
@@ -148,7 +144,7 @@ function moveTo(cardId: string | null): void {
   const viewport = visibleViewport();
   const bounds = boundsOf(getPageCards());
   restoreCanvasView({
-    presentation: page === MAIN_PAGE ? "focus" : "canvas",
+    presentation: page === MAIN_PAGE || page === COMPONENTS_PAGE ? "focus" : "canvas",
     camera: (isFlowPage(page) ? fitFlowCamera(bounds, viewport) : fitCamera(bounds, viewport, FIT_ALL_PADDING)) ?? DEFAULT_CAMERA,
   });
 }
@@ -432,78 +428,33 @@ export function getVisibleBoardViewport(): { width: number; height: number } {
   return visibleViewport();
 }
 
-export interface ComponentGroup {
-  readonly id: string;
-  readonly name: string;
-  /** The components on its sheet, in order. */
-  readonly members: readonly string[];
-  /** Made only once somebody asks for one of its components. */
-  readonly onDemand?: boolean;
-}
-
-const COMPONENT_GROUP_GAP = 160;
-const COMPONENT_SHEET_WIDTH = { min: 1000, perColumn: 640, max: 4800 } as const;
-const COMPONENT_SHEET_HEIGHT = 800;
-
-/** A sheet grows about as wide as it is tall. */
-function componentSheetWidth(members: number): number {
-  const { min, perColumn, max } = COMPONENT_SHEET_WIDTH;
-  return Math.min(max, Math.max(min, Math.ceil(Math.sqrt(members)) * perColumn));
-}
-
-/** Brings the component page in line with the library: one sheet for each group, side by side. */
-export function syncComponentCards(groups: readonly ComponentGroup[], wantedGroupId?: string): void {
-  const groupOf = (card: CanvasCard) => card.content.kind === "component" ? card.content.groupId : null;
-  const wanted = groups.filter((group) => group.members.length > 0
-    && (!group.onDemand || group.id === wantedGroupId || cards.some((card) => groupOf(card) === group.id)));
-  const ids = new Set(wanted.map((group) => group.id));
-  const gone = new Set(getPageCards(COMPONENTS_PAGE).filter((card) => !ids.has(groupOf(card)!)).map((card) => card.id));
-  let changed = gone.size > 0;
-  let next = changed ? cards.filter((card) => !gone.has(card.id)) : cards;
-  for (const { id, name, members } of wanted) {
-    const existing = next.find((card) => groupOf(card) === id);
-    const content: FrameContent = { kind: "component", groupId: id, name, members };
-    if (existing) {
-      if (JSON.stringify(existing.content) === JSON.stringify(content)) continue;
-      next = next.map((card) => card === existing ? { ...card, title: name, content } : card);
-    } else {
-      const { x, y } = nextCardPosition(getPageCards(COMPONENTS_PAGE, next), COMPONENT_GROUP_GAP);
-      next = [...next, { id: `card-${++cardIdCounter}`, content, title: name, x, y, width: componentSheetWidth(members.length), height: COMPONENT_SHEET_HEIGHT }];
-    }
-    changed = true;
-  }
-  if (!changed) return;
-  cards = next;
-  selectFallbackAfterRemoval(gone);
+/** Shows a component in the one frame that all of them use. */
+export function showComponent(componentId: string, name: string): CanvasCard {
+  const shown = getPageCards(COMPONENTS_PAGE)[0];
+  const { width, height } = visibleViewport();
+  const card: CanvasCard = {
+    id: shown?.id ?? `card-${++cardIdCounter}`,
+    content: { kind: "component", componentId, name },
+    title: name,
+    x: 0,
+    y: 0,
+    width: Math.max(200, width),
+    height: Math.max(150, height),
+  };
+  cards = shown ? cards.map((candidate) => candidate === shown ? card : candidate) : [...cards, card];
+  moveTo(card.id);
   notify();
+  return card;
 }
 
-export function getComponentCard(componentId: string): CanvasCard | undefined {
-  return cards.find((card) => card.content.kind === "component" && card.content.members.includes(componentId));
+/** The component that is open, if one is. */
+export function getOpenComponent(): string | null {
+  const content = getPageCards(COMPONENTS_PAGE)[0]?.content;
+  return activePage === COMPONENTS_PAGE && content?.kind === "component" ? content.componentId : null;
 }
 
-/** A sheet is as large as what it holds, which it only knows once that is drawn. */
-export function fitComponentCard(id: string, size: { width: number; height: number }): void {
-  const card = cards.find((candidate) => candidate.id === id);
-  if (card?.content.kind !== "component") return;
-  const width = Math.max(card.width, Math.ceil(size.width));
-  const height = Math.max(120, Math.ceil(size.height));
-  if (width === card.width && height === card.height) return;
-  cards = cards.map((candidate) => candidate.id === id ? { ...card, width, height } : candidate);
-  if (width !== card.width) {
-    const moved = new Map(pushOverlappingCards(getPageCards(COMPONENTS_PAGE), new Set([id]), COMPONENT_GROUP_GAP).map((item) => [item.id, item]));
-    cards = cards.map((candidate) => moved.get(candidate.id) ?? candidate);
-  }
-  notify();
-}
-
-/** Shows part of a card, such as one component on its sheet. */
-export function revealCardArea(id: string, area: FrameGeometry): void {
-  const card = cards.find((candidate) => candidate.id === id);
-  if (!card) return;
-  const bounds = { minX: card.x + area.x, minY: card.y + area.y, maxX: card.x + area.x + area.width, maxY: card.y + area.y + area.height };
-  const camera = fitCamera(bounds, visibleViewport(), FIT_ALL_PADDING);
-  if (camera) placeBoardCamera(camera.zoom > 1 ? centerCamera(bounds, 1, visibleViewport()) : camera);
+export function useOpenComponent(): string | null {
+  return useSyncExternalStore(subscribe, getOpenComponent, getOpenComponent);
 }
 
 export function updateCardTitle(id: string, title: string): void {

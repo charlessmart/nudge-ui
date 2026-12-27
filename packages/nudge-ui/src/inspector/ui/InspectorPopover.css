@@ -24,3 +24,29 @@
   padding: 0;
   overflow: visible;
 }
+
+.inspector-popover__popup.inspector-popover__menu {
+  width: max-content;
+}
+
+.inspector-popover__menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--control-height-small);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-4);
+  color: var(--text-primary);
+  font-size: var(--font-size-base);
+  cursor: pointer;
+  outline: 0;
+}
+
+.inspector-popover__menu-item[data-highlighted] {
+  background: var(--surface-control);
+}
+
+.inspector-popover__menu-item[data-disabled] {
+  color: var(--text-muted-subtle);
+  cursor: default;
+}

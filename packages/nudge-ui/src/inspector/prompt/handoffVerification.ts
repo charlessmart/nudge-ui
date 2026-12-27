@@ -1,5 +1,6 @@
 import { draftIdForCard, getActiveDraftChanges, getDraftChanges, reconcileDraftChanges } from "../drafts/store.ts";
 import { getCanvasCards } from "../canvas/canvasStore.ts";
+import { contentSourceUrl } from "../canvas/frameContent.ts";
 import { isPagePaused } from "../canvas/frameActivity.ts";
 import { isPageSurface } from "../canvas/pageSurface.ts";
 import { getRegisteredFrames, getCanvasCardIdForDocument } from "../canvas/projection.ts";
@@ -153,10 +154,15 @@ function verifyStyle(change: PreviewableChangeRecord, doc: Document): boolean {
   if (!isTokenChange(change) && (change.state ?? "base") !== "base") return false;
   const targets = styleTargets(change, doc);
   const requested = requestedStyleValue(change);
-  return requested.length > 0
-    && targets.length > 0
-    && targets.every((target) => verifyPreview(target, change.property, requested).status === "applied"
-      && authoredTokenAgrees(change, target));
+  if (requested.length === 0 || targets.length === 0) return false;
+  const shows = (target: HTMLElement): boolean => verifyPreview(target, change.property, requested).status === "applied"
+    && authoredTokenAgrees(change, target);
+  const pushedFrom = isTokenChange(change) || !change.pushedFrom ? []
+    : targets.filter((target) => target.getAttribute("data-src") === change.pushedFrom);
+  // Other uses of the component may have a value of their own, which the source keeps.
+  return pushedFrom.length > 0
+    ? pushedFrom.every(shows) && targets.filter(shows).length > targets.length / 2
+    : targets.every(shows);
 }
 
 function verifyText(change: Extract<ChangeRecord, { kind: "text-content" }>, doc: Document): boolean {
@@ -443,8 +449,8 @@ export function documentBelongsToHandoff(doc: Document, owner: HandoffOwner): bo
   if (!id || draftIdForCard(id) !== owner.draftId) return false;
   if (owner.target.kind !== "application") return true;
   const content = getCanvasCards().find((card) => card.id === id)?.content;
-  return content?.kind === "route"
-    && pageRoute(doc.location.href) === pageRoute(content.url);
+  return content !== undefined && content.kind !== "iteration"
+    && pageRoute(doc.location.href) === pageRoute(contentSourceUrl(content));
 }
 
 function handoffDocument(owner: HandoffOwner): Document | null {

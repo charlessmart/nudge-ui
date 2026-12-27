@@ -16,6 +16,7 @@ import {
 } from "../projection/structuralProjection.ts";
 import { isDeletePreview } from "../projection/deletePreview.ts";
 import { changeKey } from "../changes/model.ts";
+import { componentSiteSelector } from "../selection/sourceSite.ts";
 import {
   captureHandoffOwner,
   findImplementedEdits,
@@ -114,6 +115,30 @@ describe("handoff verification", () => {
 
     await expect(verifyAndReconcileHandoff(handoff)).resolves.toBe(1);
     expect(getChangesList()).toMatchObject([{ property: "margin-left", rawValue: "12px" }]);
+  });
+
+  it("goes by the use a component edit was pushed from, as other uses can have their own value", () => {
+    const DEFINITION = "src/ui/button.tsx:57:6";
+    const uses = [4, 5, 6].map((line) => {
+      const use = document.createElement("button");
+      use.dataset.cid = "Button";
+      use.dataset.src = `src/App.tsx:${line}:7`;
+      use.dataset.nudgeDef = DEFINITION;
+      document.body.append(use);
+      return use;
+    });
+    const pushed: ElementChangeRecord = {
+      ...styleChange("color", "rgb(255, 0, 0)"), cid: "Button", file: "src/ui/button.tsx", line: 57, column: 6,
+      selector: componentSiteSelector(DEFINITION), pushedFrom: "src/App.tsx:4:7",
+    };
+    const implemented = (...colors: string[]) => {
+      uses.forEach((use, index) => { use.style.color = colors[index]!; });
+      return verifiedChangeKeys([pushed]).size === 1;
+    };
+
+    expect(implemented("red", "red", "blue")).toBe(true);
+    expect(implemented("black", "red", "red")).toBe(false);
+    expect(implemented("red", "black", "black")).toBe(false);
   });
 
   it("looks underneath its own edits when it runs in the page", () => {

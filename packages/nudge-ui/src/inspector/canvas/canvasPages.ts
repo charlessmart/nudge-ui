@@ -1,8 +1,9 @@
 import { flowStateOf, type FrameContent } from "./frameContent.ts";
 
 /**
- * Every card is on one page, and every page has its own canvas. The app's own page always exists. A flow and the
- * component library each have one, which follows from what a card shows. A design has the page it was made on.
+ * Every card is on one page, and every page has its own canvas. The app's own page always exists. A flow has one, which
+ * follows from what a card shows. A design has the page it was made on. Components take turns on a page that has one
+ * frame, is always in focus and is not in the list of pages.
  */
 export type PageId = string;
 
@@ -32,7 +33,7 @@ export function cardPage(card: PagedCard): PageId {
   return flow ? flowPage(flow.flowId) : MAIN_PAGE;
 }
 
-/** Flow states and component sheets follow the project's files, so they cannot be taken off their page. */
+/** Flow states follow the project's files, and the frame for components is used again, so they stay on their page. */
 export function canRemoveCard(card: PagedCard, cards: readonly PagedCard[]): boolean {
   const page = cardPage(card);
   if (isDesignPage(page)) return true;

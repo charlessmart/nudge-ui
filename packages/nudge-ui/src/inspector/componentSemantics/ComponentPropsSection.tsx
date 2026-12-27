@@ -1,9 +1,5 @@
 import type { ReactElement } from "react";
-import { IconComponents } from "@tabler/icons-react";
-import { revealComponent } from "../library/componentsPage.ts";
-import { useNudgeUiRuntimeConfig } from "../runtime/useRuntimeConfig.ts";
-import { Button } from "../ui/Button.tsx";
-import { setSelectedElement, type SelectedElement } from "../selection/selectionStore.ts";
+import type { SelectedElement } from "../selection/selectionStore.ts";
 import { isComponentChange } from "../changes/types.ts";
 import { useChanges } from "../drafts/store.ts";
 import { FieldRow } from "../ui/FieldRow.tsx";
@@ -106,36 +102,5 @@ export function ComponentPropsSection({ selected }: { selected: SelectedElement 
         );
       })}
     </section>
-  );
-}
-
-export function ComponentSheetAction({ selected, onOpenSheet }: {
-  readonly selected: SelectedElement;
-  readonly onOpenSheet?: () => void;
-}): ReactElement | null {
-  const view = useComponentProps(selected);
-  const { componentSheet, componentContracts } = useNudgeUiRuntimeConfig();
-  const sheetsAvailable = componentSheet === true;
-  const inSheet = selected.domElement.ownerDocument.querySelector("[data-nudge-ui-component-sheet]") !== null;
-  if (!view || !sheetsAvailable || inSheet) return null;
-  const { target } = view;
-  return (
-    <Button
-      variant="raised"
-      className="component-props__open-sheet"
-      data-test="component-props-open-sheet"
-      onClick={() => {
-        if (onOpenSheet) {
-          onOpenSheet();
-          return;
-        }
-        // The sheet activates the shared components draft, so an application element must not stay selected.
-        setSelectedElement(null);
-        revealComponent(target.contract.componentId, componentContracts);
-      }}
-    >
-      <IconComponents size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
-      Edit main component
-    </Button>
   );
 }

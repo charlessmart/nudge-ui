@@ -1,7 +1,7 @@
 import type { CanvasFrame } from "./canvasFrame.ts";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { isElementClickMessage, isInlineTextIntentMessage } from "./frameProtocol.ts";
-import { isOnOpenPage, useCanvasCards } from "./canvasStore.ts";
+import { useCanvasCards } from "./canvasStore.ts";
 import {
   useBoardCamera,
   useCanvasPresentation,
@@ -464,35 +464,6 @@ function isLinkedElement(element: HTMLElement | null): boolean {
   return element !== null && getEditScope(element) === "source-site" && findLinkedPeers(element, null).length > 0;
 }
 
-function findComponentInstancesInOtherFrames(
-  element: HTMLElement,
-  scope: VariantScope | null,
-  selectedFrame: CanvasFrame,
-): Array<{ peer: HTMLElement; rect: Rect }> {
-  if (!element.ownerDocument.querySelector("[data-nudge-ui-component-sheet]")) return [];
-  const src = element.getAttribute("data-src");
-  if (!src) return [];
-  const value = JSON.stringify(src);
-  const selector = `:is([data-src=${value}], [data-nudge-def=${value}])${scope ? variantScopeSelector(scope) : ""}`;
-  const found: Array<{ peer: HTMLElement; rect: Rect }> = [];
-  for (const [cardId, frame] of getRegisteredFrames()) {
-    const doc = frame.contentDocument;
-    if (frame === selectedFrame || !isOnOpenPage(cardId) || !doc || doc.querySelector("[data-nudge-ui-component-sheet]")) continue;
-    const viewport = measureFrameViewport(frame);
-    let peers: HTMLElement[];
-    try {
-      peers = [...doc.querySelectorAll<HTMLElement>(selector)].slice(0, LINKED_PEER_LIMIT);
-    } catch {
-      continue;
-    }
-    for (const peer of peers) {
-      const rect = clipRect(toViewportRect(viewport, toRect(peer.getBoundingClientRect())), viewport);
-      if (rect) found.push({ peer, rect });
-    }
-  }
-  return found;
-}
-
 function findLinkedPeers(element: HTMLElement, scope: VariantScope | null): HTMLElement[] {
   const site = sourceSiteSelector(element.getAttribute("data-cid") ?? "", element.getAttribute("data-src") ?? "");
   if (!site) return [];
@@ -583,10 +554,6 @@ export function CanvasElementOverlay(): ReactElement | null {
       return rect ? [{ peer, rect }] : [];
     })
     : [];
-  const remoteComponentPeers = selectedFrame && selectedElements.length === 1 && selected && getEditScope(selected.domElement) === "source-site"
-    ? findComponentInstancesInOtherFrames(selected.domElement, activeVariantScope, selectedFrame)
-    : [];
-  projectedLinkedPeers.push(...remoteComponentPeers);
   const selectionIsLinked = componentProps !== null || linkedPeers.length > 0;
 
   useLayoutEffect(() => {
