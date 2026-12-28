@@ -1,4 +1,12 @@
-import { bootstrapNudgeUi, configureNudgeUiRuntime } from "./index.ts";
+import { bootstrapNudgeUi, configureNudgeUiRuntime, unmountInspector } from "./index.ts";
+import { enablePageSurface } from "./canvas/pageSurface.ts";
+import { releaseLease } from "./canvas/workspaceLease.ts";
+import { flushAutoSave } from "./canvas/sessionStore.ts";
+import { createCanvasLayer } from "./livePage/canvasLayer.ts";
+import { getCanvasEditorHost, keepFocusOutOfHiddenLayer } from "./livePage/canvasEditor.ts";
+import { clearSessionUndoHistory } from "./workspace/timeline.ts";
+import { getLivePage, setLivePage } from "./livePage/livePage.ts";
+import { describeSelectionAgain } from "./selection/selectionStore.ts";
 import {
   parseNudgeUiClientManifest,
   type NudgeUiClientManifest,
@@ -10,11 +18,13 @@ import { installSourceMarks } from "./runtime/sourceMarks.ts";
 import { installLazyRuntimeIdentity, installStaticHtmlRuntimeIdentity } from "./runtime/staticHtmlRuntimeIdentity.ts";
 import { reconcileRuntimeWithDocumentStylesheets } from "./runtime/documentStylesheetOrder.ts";
 import { pageRoute } from "./drafts/model.ts";
-import { mountClosedNudge } from "./shell/closedNudge.tsx";
+import { keepInPage, mountClosedNudge, unmountClosedNudge } from "./shell/closedNudge.tsx";
 import { isCanvasRenderer } from "./canvas/roleDetection.ts";
 import {
   hasNudgeUiDirectTabIntent,
   hasNudgeUiForcedTabIntent,
+  hasNudgeUiPageTabIntent,
+  openNudgeUi,
   isCapturedDocumentPath,
   readNudgeUiQuerySwitch,
   rememberNudgeUiTabSwitch,
@@ -34,10 +44,12 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
   );
   const editorDocument = document.documentElement.hasAttribute("data-nudge-ui-editor");
   const canvasRenderer = isCanvasRenderer();
-  if (canvasRenderer) captureReactRenderers();
+  const inLayer = editorDocument && getCanvasEditorHost() !== null;
+  keepFocusOutOfHiddenLayer();
+  if (!editorDocument) captureReactRenderers();
   const urlSwitch = readNudgeUiQuerySwitch(window.location.href);
   // Only the editor document proves the host honored `?nudge-ui=on`; a plain document must not remember it.
-  if (urlSwitch === "off" || (urlSwitch === "on" && editorDocument)) rememberNudgeUiTabSwitch(urlSwitch);
+  if (urlSwitch === "off" || (urlSwitch === "on" && editorDocument && !inLayer)) rememberNudgeUiTabSwitch(urlSwitch);
   const entry = resolveNudgeUiClientEntry(window.location.href, {
     editorDocument,
     canvasRenderer,
@@ -48,7 +60,14 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
   const manifestUrl = script?.dataset.nudgeUiManifest ?? DEFAULT_MANIFEST_PATH;
   if (entry.kind === "direct") {
     // A direct page keeps one Nudge button. Artifact captures render inside a Canvas frame and must stay untouched.
-    if (!isCapturedDocumentPath(window.location.pathname)) mountClosedNudge();
+    if (isCapturedDocumentPath(window.location.pathname)) return;
+    offerNudge(manifestUrl);
+    if (urlSwitch === null && hasNudgeUiPageTabIntent()) void afterPageLoad().then(() => openOnPage(manifestUrl));
+    return;
+  }
+  if (entry.kind === "automated" && hasNudgeUiPageTabIntent()) {
+    offerNudge(manifestUrl);
+    void afterPageLoad().then(() => openOnPage(manifestUrl));
     return;
   }
   if (entry.kind === "automated") {
@@ -57,7 +76,7 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
       return;
     }
     // Automated browsers start on the plain app too; the floating button and ?nudge-ui=on still open the editor.
-    if (!isCapturedDocumentPath(window.location.pathname)) mountClosedNudge();
+    if (!isCapturedDocumentPath(window.location.pathname)) offerNudge(manifestUrl);
     console.info(
       "[nudge-ui] Automated browser detected; the inspector is off. "
         + "Use the Nudge button, add ?nudge-ui=on to the URL, or start the dev server with NUDGE_UI=1.",
@@ -69,7 +88,7 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
     return;
   }
   const payload = await fetchManifest(manifestUrl);
-  if (editorDocument && !canvasRenderer) {
+  if (editorDocument && !canvasRenderer && !inLayer) {
     console.info(
       "[nudge-ui] Editor active. For the plain app, add ?nudge-ui=off to the URL "
         + "or start the dev server with NUDGE_UI=0.",
@@ -84,6 +103,72 @@ export async function bootstrapNudgeUiClient(): Promise<void> {
   configureNudgeUiRuntime(prepareRuntime(payload, runtimeDocument()));
   bootstrapNudgeUi(createMountElement());
   subscribeToManifestReloads(payload, manifestUrl, runtimeDocument);
+}
+
+function offerNudge(manifestUrl: string): void {
+  mountClosedNudge(() => void openOnPage(manifestUrl));
+}
+
+/** Server-rendered pages throw away what they do not know while they start. */
+async function afterPageLoad(): Promise<void> {
+  if (document.readyState !== "complete") await new Promise((resolve) => window.addEventListener("load", resolve, { once: true }));
+  await new Promise((resolve) => window.setTimeout(resolve, 0));
+}
+
+let opening = false;
+let followsManifest = false;
+
+/** Opens Nudge on the page as it runs. Its canvas needs the app in a frame, which loads above it out of sight. */
+async function openOnPage(manifestUrl: string): Promise<void> {
+  if (opening || getLivePage()) return;
+  opening = true;
+  try {
+    const payload = await fetchManifest(manifestUrl);
+    const stopIdentity: (() => void)[] = [];
+    if (payload.document?.runtimeIdentity !== "static-html") {
+      stopIdentity.push(installLazyRuntimeIdentity(document));
+      const marks = installSourceMarks(document, { reader: createPackageOriginReader(), onMarked: describeSelectionAgain });
+      stopIdentity.push(() => marks.dispose());
+    }
+    enablePageSurface();
+    configureNudgeUiRuntime(prepareRuntime(payload, document));
+    // The host can have put one in the page.
+    const mount = createMountElement();
+    let removeMount: (() => void) | null = keepInPage(mount);
+    const leavePage = (): void => {
+      if (!removeMount) return;
+      flushAutoSave();
+      unmountInspector();
+      releaseLease();
+      clearSessionUndoHistory();
+      for (const stop of stopIdentity) stop();
+      removeMount();
+      removeMount = null;
+    };
+    const close = (url = window.location.href): void => {
+      leavePage();
+      canvas.dispose();
+      setLivePage(null);
+      rememberNudgeUiTabSwitch("off");
+      const page = new URL(window.location.href);
+      const wanted = new URL(url, page);
+      // The canvas can have gone to another page of the app.
+      if (wanted.pathname + wanted.search !== page.pathname + page.search) window.location.assign(wanted.href);
+      else offerNudge(manifestUrl);
+    };
+    const canvas = createCanvasLayer({ leavePage, onClose: close });
+    setLivePage({ openCanvas: (request) => canvas.open(request), close: () => close() });
+    unmountClosedNudge();
+    rememberNudgeUiTabSwitch("page");
+    bootstrapNudgeUi(mount);
+    if (!followsManifest) subscribeToManifestReloads(payload, manifestUrl);
+    followsManifest = true;
+  } catch (error) {
+    console.warn("[nudge-ui] Nudge could not open on this page, so the page loads again in the editor.", error);
+    openNudgeUi({ rememberTab: true });
+  } finally {
+    opening = false;
+  }
 }
 
 async function fetchManifest(manifestUrl: string) {
@@ -151,7 +236,7 @@ export function subscribeToManifestReloads(
     }
     void reconcile();
   };
-  if (relay && isCanvasRenderer()) {
+  if (relay && (isCanvasRenderer() || getCanvasEditorHost())) {
     relay.addEventListener("message", handleRevision);
     return;
   }

@@ -27,6 +27,12 @@ export interface CanvasHistoryEntry {
   readonly dispose: () => void;
 }
 
+/** The edits as plain data, which another window can go on with. Changes to the canvas are bound to the window they were made in. */
+export interface EditHistory {
+  readonly undo: readonly EditHistoryEntry[];
+  readonly redo: readonly EditHistoryEntry[];
+}
+
 type HistoryEntry = EditHistoryEntry | CanvasHistoryEntry;
 type ContentsEqual = (a: DraftContents, b: DraftContents) => boolean;
 
@@ -40,6 +46,8 @@ export interface Timeline {
   discardDraftHistory(draftId: string): void;
   discardCanvasHistory(cardId: string): void;
   clear(): void;
+  editHistory(): EditHistory;
+  restoreEditHistory(history: EditHistory): void;
   releaseDetachedIterations(): void;
   createGroup(): (update: () => void) => void;
 }
@@ -120,6 +128,20 @@ export function createTimeline(): Timeline {
       undoStack = [];
       redoStack = [];
       for (const entry of discarded) if (entry.kind === "canvas") entry.dispose();
+      notify();
+    },
+    editHistory() {
+      const edits = (entries: readonly HistoryEntry[]): EditHistoryEntry[] => entries.flatMap((entry) => {
+        if (entry.kind !== "edit") return [];
+        const { kind, draftId, before, after, focus } = entry;
+        return [{ kind, draftId, before, after, ...(focus ? { focus } : {}) }];
+      });
+      return { undo: edits(undoStack), redo: edits(redoStack) };
+    },
+    restoreEditHistory(history) {
+      this.clear();
+      undoStack = [...history.undo];
+      redoStack = [...history.redo];
       notify();
     },
     releaseDetachedIterations() {

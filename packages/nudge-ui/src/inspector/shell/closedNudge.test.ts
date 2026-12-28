@@ -9,7 +9,7 @@ const button = (): Element | null | undefined =>
   document.getElementById("nudge-ui-closed-root")?.shadowRoot?.querySelector('[data-test="open-nudge"]');
 
 describe("the button on a page without the editor", () => {
-  beforeAll(() => act(() => mountClosedNudge()));
+  beforeAll(() => act(() => mountClosedNudge(() => undefined)));
 
   afterEach(() => {
     expect(document.querySelectorAll("#nudge-ui-closed-root")).toHaveLength(1);

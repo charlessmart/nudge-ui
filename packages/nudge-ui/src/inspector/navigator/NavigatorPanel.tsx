@@ -2,6 +2,7 @@ import { useId, useSyncExternalStore, type ReactElement, type ReactNode } from "
 import { IconChevronDown } from "@tabler/icons-react";
 import { getActiveCanvasDocument } from "../canvas/activeCanvasDocument.ts";
 import { isPageSurface } from "../canvas/pageSurface.ts";
+import { getLivePage } from "../livePage/livePage.ts";
 import { getFrameRegistryVersion, subscribeFrameRegistry } from "../canvas/projection.ts";
 import { AddFlowIntro, FlowFramesStyle, FlowProblems, FlowsIntro } from "../flows/FlowFrames.tsx";
 import { LayerTree } from "../layers/LayerTree.tsx";
@@ -49,11 +50,12 @@ function CollapsibleSection({ id, title, className, actions, children }: Collaps
 export function FramesView(): ReactElement {
   useSyncExternalStore(subscribeFrameRegistry, getFrameRegistryVersion);
   const flowsEnabled = !isDemoRuntime();
+  const hasCanvas = !isPageSurface() || getLivePage() !== null;
 
   return (
     <div className="navigator__frames-view">
-      {!isPageSurface() && flowsEnabled ? <FlowsIntro /> : null}
-      {!isPageSurface() ? (
+      {hasCanvas && flowsEnabled ? <FlowsIntro /> : null}
+      {hasCanvas ? (
         <CollapsibleSection
           id="pages"
           title="Pages"

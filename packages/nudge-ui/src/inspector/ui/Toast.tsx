@@ -37,6 +37,10 @@ export function showToast({ title, description, tone = "success", timeout, image
   return id;
 }
 
+export function dismissToast(id: string): void {
+  toastManager.close(id);
+}
+
 function ToastThumbnail({ image }: { readonly image: Blob }): ReactElement | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {

@@ -17,6 +17,7 @@ import {
 const TARGET_QUERY_PARAM = "url";
 const DIRECT_TAB_SESSION_KEY = "nudge-ui:direct-tab";
 const FORCED_TAB_SESSION_KEY = "nudge-ui:forced-tab";
+const PAGE_TAB_SESSION_KEY = "nudge-ui:page-tab";
 
 export function createNudgeUiEditorUrl(applicationHref: string): string {
   const applicationUrl = new URL(applicationHref);
@@ -111,10 +112,15 @@ export function isNudgeUiDirectUrl(href: string): boolean {
   return readNudgeUiQuerySwitch(href) === "off";
 }
 
-export function rememberNudgeUiTabSwitch(value: "off" | "on"): void {
+const TAB_SESSION_KEYS = { off: DIRECT_TAB_SESSION_KEY, on: FORCED_TAB_SESSION_KEY, page: PAGE_TAB_SESSION_KEY } as const;
+
+/** `on`: this tab opens in the editor. `page`: Nudge opens on the page itself. */
+export function rememberNudgeUiTabSwitch(value: "off" | "on" | "page"): void {
   try {
-    sessionStorage.setItem(value === "off" ? DIRECT_TAB_SESSION_KEY : FORCED_TAB_SESSION_KEY, "1");
-    sessionStorage.removeItem(value === "off" ? FORCED_TAB_SESSION_KEY : DIRECT_TAB_SESSION_KEY);
+    sessionStorage.setItem(TAB_SESSION_KEYS[value], "1");
+    for (const key of Object.values(TAB_SESSION_KEYS)) {
+      if (key !== TAB_SESSION_KEYS[value]) sessionStorage.removeItem(key);
+    }
   } catch {
   }
 }
@@ -130,6 +136,10 @@ export function hasNudgeUiDirectTabIntent(): boolean {
 
 export function hasNudgeUiForcedTabIntent(): boolean {
   return readTabFlag(FORCED_TAB_SESSION_KEY);
+}
+
+export function hasNudgeUiPageTabIntent(): boolean {
+  return readTabFlag(PAGE_TAB_SESSION_KEY);
 }
 
 function readTabFlag(key: string): boolean {
