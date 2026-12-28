@@ -24,6 +24,8 @@ export function componentOfSheet({ hash, search }: Pick<URL, "hash" | "search">)
 export const NUDGE_UI_LIBRARY_PATH = `${NUDGE_UI_ROUTE_PREFIX}library`;
 /** Asks the host to read the components the app has not loaded. */
 export const NUDGE_UI_READ_COMPONENTS_PATH = `${NUDGE_UI_LIBRARY_PATH}/components`;
+/** Lists the T3 Code chats of this project, and sends to one. */
+export const NUDGE_UI_T3_PATH = `${NUDGE_UI_ROUTE_PREFIX}t3`;
 export const NUDGE_UI_FLOWS_PATH = `${NUDGE_UI_ROUTE_PREFIX}flows`;
 export const NUDGE_UI_FLOW_SNAPSHOTS_PATH = `${NUDGE_UI_FLOWS_PATH}/snapshots`;
 export const NUDGE_UI_MOUNT_ID = "nudge-ui-root";

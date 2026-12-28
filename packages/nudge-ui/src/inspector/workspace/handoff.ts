@@ -83,6 +83,11 @@ export async function prepareIterationImplementationPrompt(request: HandoffReque
 
 export async function copyHandoff(handoff: PreparedHandoff): Promise<void> {
   await copyToClipboard(handoff.prompt);
+  recordHandoff(handoff);
+}
+
+/** The agent has these edits: watch for them to appear in the app. */
+export function recordHandoff(handoff: PreparedHandoff): void {
   markCommentsHandedOff(handoff.comments);
   const { owner, changes, structuralChanges } = handoff;
   if (owner.target.kind === "application" && changes.length + structuralChanges.length > 0) {

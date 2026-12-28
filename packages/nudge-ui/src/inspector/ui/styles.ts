@@ -41,6 +41,7 @@ import tokenChipStyles from "../tokens/TokenChip.css?inline";
 import tokenFieldStyles from "../tokens/TokenField.css?inline";
 import tokensPanelStyles from "../tokens/TokensPanel.css?inline";
 import changesLogStyles from "../shell/ChangesLog.css?inline";
+import agentComposerStyles from "../agentChat/AgentComposer.css?inline";
 import promptSettingsStyles from "../prompt/PromptSettingsDialog.css?inline";
 import settingsStyles from "../settings/SettingsDialog.css?inline";
 import sketchStyles from "../sketch/Sketch.css?inline";
@@ -89,6 +90,7 @@ export const UI_STYLES = [
   tokenFieldStyles,
   tokensPanelStyles,
   changesLogStyles,
+  agentComposerStyles,
   promptSettingsStyles,
   settingsStyles,
   sketchStyles,

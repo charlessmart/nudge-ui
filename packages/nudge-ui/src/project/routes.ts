@@ -12,6 +12,7 @@ import {
 import { handleHtmlArtifactRequest } from "./artifacts.ts";
 import { handleFlowsRequest } from "./flows.ts";
 import { isSameOriginRequest } from "./sameOrigin.ts";
+import { handleT3Request } from "./t3Code.ts";
 import { handleLibraryVisibilityRequest } from "./libraryVisibility.ts";
 
 const packageRequire = createRequire(import.meta.url);
@@ -98,6 +99,8 @@ export function createReservedRoutes(
       ...(transformHtml ? { transformHtml: (html: string) => transformHtml(requestUrl, html) } : {}),
     })) return true;
     if (options.library?.() && await handleLibraryVisibilityRequest(request, response, root)) return true;
+
+    if (await handleT3Request(request, response, root)) return true;
 
     const pathname = new URL(requestUrl, "http://nudge-ui.local").pathname;
     if (options.readComponents && pathname === NUDGE_UI_READ_COMPONENTS_PATH) {

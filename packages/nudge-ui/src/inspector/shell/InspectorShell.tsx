@@ -34,6 +34,7 @@ import { countSourceSiteMatches, getEditScope, relinkElement, sourceSiteSelector
 import { sourceSiteSelector as sourceSiteSelectorFor } from "../selection/sourceSite.ts";
 import { variantScopeSelector, type VariantScope } from "../componentSemantics/variantMarkers.ts";
 import { canEditStyles } from "../tokens/editActions.ts";
+import { AgentComposer } from "../agentChat/AgentComposer.tsx";
 import { CopyPromptButton } from "./CopyPromptButton.tsx";
 import { PeekOriginalButton } from "./PeekOriginalButton.tsx";
 import { StatusCallout } from "../ui/StatusCallout.tsx";
@@ -352,11 +353,14 @@ export function InspectorShell(): ReactElement {
           showSelectedLabel
           tooltips
         />}
-        prompt={<CopyPromptButton
-          settingsOpen={settingsOpen}
-          onSettingsOpenChange={setSettingsOpen}
-          onClearChanges={clearInspectorSession}
-        />}
+        prompt={<>
+          <AgentComposer />
+          <CopyPromptButton
+            settingsOpen={settingsOpen}
+            onSettingsOpenChange={setSettingsOpen}
+            onClearChanges={clearInspectorSession}
+          />
+        </>}
       >
         {tab === "pages" ? (
           <div className="panel__navigator-view"><FramesView /></div>

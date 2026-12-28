@@ -30,6 +30,7 @@ import { getEditableCardId, useDrafts } from "../drafts/store.ts";
 import { getFocusedCardId, getSelectedCardId, useCanvasCards, useFocusedCardId, useSelectedCardId } from "../canvas/canvasStore.ts";
 import { copyHandoff, prepareHandoff, prepareIterationImplementationPrompt, type PreparedHandoff } from "../workspace/handoff.ts";
 import { copyToClipboard } from "../prompt/copyToClipboard.ts";
+import { useT3Status } from "../agentChat/t3Client.ts";
 import { useFrameComments } from "../comments/store.ts";
 import { claimShortcutKey } from "../canvas/keyboardShortcuts.ts";
 
@@ -44,6 +45,7 @@ export function CopyPromptButton({
   onSettingsOpenChange,
   onClearChanges,
 }: CopyPromptButtonProps = {}): ReactElement {
+  const canSend = useT3Status().available;
   const changes = useChanges();
   const comments = useFrameComments();
   useDrafts();
@@ -210,6 +212,8 @@ export function CopyPromptButton({
 
   const promptButton = (
     <PromptActionButton
+      // Send is the main action when a chat can take the edits.
+      {...(canSend ? { variant: "secondary" as const } : {})}
       disabled={disabled}
       copied={copied}
       busy={preparing}
