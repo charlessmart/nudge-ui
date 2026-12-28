@@ -9,8 +9,8 @@ import type { CanvasRequest } from "./livePage.ts";
 import { copyScroll, findInCopy } from "./pageState.ts";
 
 const LAYER_ID = "nudge-ui-canvas-layer";
-/** The first moments with Nudge are for the live page. */
-const PREPARE_AFTER_MS = 1_200;
+/** Only so long that the panel is on the screen first. */
+const PREPARE_AFTER_MS = 100;
 const FOLLOW_PAGE_AFTER_MS = 600;
 /** For the copy to finish what it does after loading, before it stands still until it is needed. */
 const REST_AFTER_MS = 3_000;
@@ -203,7 +203,7 @@ export function createCanvasLayer({ leavePage, onClose }: CanvasLayerOptions): C
 
   const stopFollowing = subscribeCanvasCards(followPage);
   const prepareTimer = window.setTimeout(() => {
-    if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(prepare, { timeout: 2_000 });
+    if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(prepare, { timeout: 300 });
     else prepare();
   }, PREPARE_AFTER_MS);
 
