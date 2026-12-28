@@ -1,5 +1,6 @@
 import { expect, test, type FrameLocator, type Page } from "@playwright/test";
 import { showCanvas, waitForCanvasTransition } from "./canvasTransition.ts";
+import { openDesignSystemFolder } from "./componentLibrary.ts";
 import { openEditor } from "@nudge-ui/compatibility/playwright";
 
 const BUTTON_ID = "src/ds/Button#Button";
@@ -19,6 +20,7 @@ async function openButtonSheet(page: Page): Promise<void> {
   await openEditor(page, "/app?nudge-ui=editor");
   await showCanvas(page);
   await page.locator('[data-test="panel-view-components"]').click();
+  await openDesignSystemFolder(page);
   const item = page.locator(`[data-test="component-library-item"][data-component-id="${BUTTON_ID}"]`);
   await item.click();
   await expect(page.locator(SHEET)).toHaveCount(1);
@@ -55,6 +57,7 @@ test("library panel lists Button under src/ds, opens components in one frame, an
   await page.locator('[data-test="panel-view-components"]').click();
   const panel = page.locator('[data-test="component-library"]');
   await expect(panel).toBeVisible();
+  await openDesignSystemFolder(page);
   const item = panel.locator(`[data-test="component-library-item"][data-component-id="${BUTTON_ID}"]`);
   await expect(item).toContainText("Button");
   await expect(item).toHaveAttribute("title", /src\/ds\/Button/);

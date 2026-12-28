@@ -16,6 +16,7 @@ test("dev: components open in one frame, by themselves, and lead back to the app
   test.setTimeout(90_000);
   await page.goto("/?nudge-ui=on");
   await page.locator('[data-test="panel-view-components"]').click();
+  await page.locator('[data-test="component-library-search"]').fill("ClientBadge");
   const items = page.locator('[data-test="component-library-item"]');
   await items.and(page.locator('[data-component-id="app/ClientBadge#ClientBadge"]')).click({ timeout: 45_000 });
   const frame = page.locator('iframe[src*="/__nudge_ui__/components#"]');
