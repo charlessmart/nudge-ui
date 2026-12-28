@@ -1,5 +1,5 @@
 import { createNudgeUiEditorUrl, openNudgeUi } from "../../transport/editor.ts";
-import { subscribeCanvasCards } from "../canvas/canvasStore.ts";
+import { getCanvasCards, getFocusedCardId, getSelectedCardId, subscribeCanvasCards, updateCardUrl } from "../canvas/canvasStore.ts";
 import { flushAutoSave } from "../canvas/sessionStore.ts";
 import { getSelectedElements } from "../selection/selectionStore.ts";
 import { sessionTimeline } from "../workspace/timeline.ts";
@@ -37,6 +37,15 @@ function pageSize(): { width: number; height: number } {
   return { width: document.documentElement.clientWidth, height: window.innerHeight };
 }
 
+/** Everything Nudge has saved, apart from who owns it. */
+function savedWorkspace(): string {
+  return Object.keys(localStorage)
+    .filter((key) => key.startsWith("nudge-ui") && !key.endsWith(":lease"))
+    .sort()
+    .map((key) => `${key}\n${localStorage.getItem(key)}`)
+    .join("\n");
+}
+
 /** Not `history.replaceState`, which routers replace to hear of navigation. */
 function replaceAddress(url: string): void {
   if (window.location.href !== url) History.prototype.replaceState.call(window.history, window.history.state, "", url);
@@ -56,6 +65,7 @@ export function createCanvasLayer({ leavePage, onClose }: CanvasLayerOptions): C
   let isOpen = false;
   let disposed = false;
   let copySize = { count: 0, since: 0 };
+  let htmlOverflow = { value: "", priority: "" };
   let followTimer: number | undefined;
   let restTimer: number | undefined;
   /** Where the live page is while the address bar follows the canvas. */
@@ -111,6 +121,21 @@ export function createCanvasLayer({ leavePage, onClose }: CanvasLayerOptions): C
     return !disposed;
   }
 
+  /** Hands what is saved now to the copy. */
+  function sync(coverPage: boolean): string {
+    if (coverPage) {
+      // The card hears of a navigation a little later than the address bar.
+      const card = getCanvasCards().find(({ id }) => id === (getSelectedCardId() ?? getFocusedCardId()));
+      if (card?.content.kind === "route" && !card.content.flowState && card.content.url !== window.location.href) updateCardUrl(card.id, window.location.href);
+    }
+    flushAutoSave();
+    const saved = savedWorkspace();
+    copySize = { count: 0, since: performance.now() };
+    editor?.sync();
+    if (coverPage) editor?.cover(pageSize());
+    return saved;
+  }
+
   /** Chrome then neither draws the copy nor gives it animation frames. */
   function rest(): void {
     window.clearTimeout(restTimer);
@@ -129,14 +154,17 @@ export function createCanvasLayer({ leavePage, onClose }: CanvasLayerOptions): C
       noticeId = showToast({ tone: "info", title: "Opening the canvas…", timeout: GIVE_UP_AFTER_MS });
     }, NOTICE_AFTER_MS);
     let noticeId: string | null = null;
+    const until = performance.now() + GIVE_UP_AFTER_MS;
     prepare();
     wake();
     let ready = await whenReady();
-    if (ready) {
+    // The live page can still be used while the copy catches up, so this goes on until nothing was missed.
+    for (let handed: string | null = null; ready; ready = await whenReady()) {
       flushAutoSave();
-      editor?.sync();
-      if (waiting?.kind !== "show") editor?.cover(pageSize());
-      ready = await whenReady();
+      const isCurrent = handed === savedWorkspace() && (waiting?.kind === "show" || editor?.page()?.location.href === window.location.href);
+      if (isCurrent) break;
+      if (performance.now() > until) ready = false;
+      else handed = sync(waiting?.kind !== "show");
     }
     window.clearTimeout(notice);
     if (noticeId) dismissToast(noticeId);
@@ -164,7 +192,9 @@ export function createCanvasLayer({ leavePage, onClose }: CanvasLayerOptions): C
     layer.inert = false;
     layer.style.opacity = "1";
     layer.style.pointerEvents = "auto";
-    document.documentElement.style.setProperty("overflow", "hidden");
+    const { style } = document.documentElement;
+    htmlOverflow = { value: style.getPropertyValue("overflow"), priority: style.getPropertyPriority("overflow") };
+    style.setProperty("overflow", "hidden");
     replaceAddress(createNudgeUiEditorUrl(copy.location.href));
     window.addEventListener("focusin", keepFromPage, true);
     window.addEventListener("focusout", keepFromPage, true);
@@ -194,9 +224,7 @@ export function createCanvasLayer({ leavePage, onClose }: CanvasLayerOptions): C
     followTimer = window.setTimeout(() => {
       if (isOpen || waiting || !editor) return;
       wake();
-      flushAutoSave();
-      editor.sync();
-      editor.cover(pageSize());
+      sync(true);
       void whenReady().then(rest);
     }, FOLLOW_PAGE_AFTER_MS);
   }
@@ -229,7 +257,7 @@ export function createCanvasLayer({ leavePage, onClose }: CanvasLayerOptions): C
         window.removeEventListener("focusout", keepFromPage, true);
         window.removeEventListener("wheel", forwardWheel, true);
         editor?.release();
-        document.documentElement.style.removeProperty("overflow");
+        document.documentElement.style.setProperty("overflow", htmlOverflow.value, htmlOverflow.priority);
         replaceAddress(liveUrl);
       }
       layer?.remove();

@@ -192,6 +192,9 @@ function prepareCanvasEditor(inspectorHost: HTMLElement, livePage: CanvasEditorH
     cover: (size) => getCanvasEditorBoard()?.cover(size),
     page() {
       const page = getActiveCanvasFrame()?.contentDocument;
+      const card = getCanvasCards().find(({ id }) => id === findCanvasCardIdByDocument(page));
+      // It is still on the page before, or on its way.
+      if (page && card?.content.kind === "route" && !card.content.flowState && card.content.url !== page.location.href) return null;
       const status = page ? getCanvasProjectionStatus(page) : null;
       return status && status.sentRevision === status.appliedRevision ? page ?? null : null;
     },

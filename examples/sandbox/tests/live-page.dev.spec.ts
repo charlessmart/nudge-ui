@@ -102,3 +102,35 @@ test("a component opens from the live page", async ({ page }) => {
   await expect(page.locator(LAYER)).toHaveCSS("opacity", "1", { timeout: 20_000 });
   await expect(canvas(page).locator('[data-test="component-back"]')).toBeVisible();
 });
+
+test("an edit made while the canvas is still loading goes with it", async ({ page }) => {
+  // Holds the copy of the app back.
+  await page.route("**/app", async (route) => {
+    if (route.request().frame().parentFrame()) await new Promise((resolve) => setTimeout(resolve, 3_000));
+    await route.continue();
+  });
+  await openOnPage(page);
+  await page.locator('[data-test="canvas-zoom-menu"]').click();
+  await page.locator('[data-test="canvas-zoom-out"]').click();
+  await fadeHeading(page);
+  await expect(page.locator(LAYER)).toHaveCSS("opacity", "1", { timeout: 20_000 });
+  await expect(copy(page).locator("h1").first()).toHaveCSS("opacity", "0.4");
+  await page.waitForTimeout(1_000);
+  await expect(canvas(page).locator(".panel").first()).toContainText("1 change");
+});
+
+test("zooming right after the app changed its address shows the new page, and closing gives the page back its styles", async ({ page }) => {
+  await openOnPage(page);
+  await expect(copy(page).locator("h1").first()).toBeAttached({ timeout: 20_000 });
+  await page.waitForTimeout(1_500);
+  await page.evaluate(() => { document.documentElement.style.overflow = "clip"; });
+  await page.locator('[data-test="canvas-zoom-menu"]').click();
+  await page.evaluate(() => history.pushState(null, "", "/app?tab=two"));
+  await page.locator('[data-test="canvas-zoom-out"]').click();
+  await expect(page.locator(LAYER)).toHaveCSS("opacity", "1", { timeout: 20_000 });
+  expect(await copy(page).locator("body").evaluate(() => location.search)).toBe("?tab=two");
+  await canvas(page).locator('[data-test="settings-button"]').click();
+  await canvas(page).locator('[data-test="settings-close-nudge"]').click();
+  await expect(page).toHaveURL(/tab=two$/);
+  expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe("clip");
+});

@@ -36,7 +36,8 @@ export { resolveNudgeUiClientEntry } from "../transport/editor.ts";
 
 const DEFAULT_MANIFEST_PATH = "/__nudge_ui__/manifest";
 const MOUNT_ID = "nudge-ui-root";
-const identityPreparedDocuments = new WeakSet<Document>();
+/** What stops the marking of new elements in each document. */
+const identityPreparedDocuments = new WeakMap<Document, () => void>();
 
 export async function bootstrapNudgeUiClient(): Promise<void> {
   const script = document.querySelector<HTMLScriptElement>(
@@ -116,7 +117,6 @@ async function afterPageLoad(): Promise<void> {
 }
 
 let opening = false;
-let followsManifest = false;
 
 /** Opens Nudge on the page as it runs. Its canvas needs the app in a frame, which loads above it out of sight. */
 async function openOnPage(manifestUrl: string): Promise<void> {
@@ -145,9 +145,14 @@ async function openOnPage(manifestUrl: string): Promise<void> {
       removeMount();
       removeMount = null;
     };
+    let stopFollowingManifest = (): void => undefined;
     const close = (url = window.location.href): void => {
       leavePage();
       canvas.dispose();
+      stopFollowingManifest();
+      // The marks stay: saved edits find their elements by them.
+      identityPreparedDocuments.get(document)?.();
+      identityPreparedDocuments.delete(document);
       setLivePage(null);
       rememberNudgeUiTabSwitch("off");
       const page = new URL(window.location.href);
@@ -161,8 +166,7 @@ async function openOnPage(manifestUrl: string): Promise<void> {
     unmountClosedNudge();
     rememberNudgeUiTabSwitch("page");
     bootstrapNudgeUi(mount);
-    if (!followsManifest) subscribeToManifestReloads(payload, manifestUrl);
-    followsManifest = true;
+    stopFollowingManifest = subscribeToManifestReloads(payload, manifestUrl);
   } catch (error) {
     console.warn("[nudge-ui] Nudge could not open on this page, so the page loads again in the editor.", error);
     openNudgeUi({ rememberTab: true });
@@ -191,8 +195,8 @@ export function subscribeToManifestReloads(
   manifest: NudgeUiClientManifest,
   manifestUrl: string,
   runtimeDocument: () => Document | null = () => document,
-): void {
-  if (!manifest.reload || typeof EventSource === "undefined") return;
+): () => void {
+  if (!manifest.reload || typeof EventSource === "undefined") return () => undefined;
   const { endpoint, strategy } = manifest.reload;
   // HTTP/1.1 allows six connections per origin, shared by every tab. So only a top document that is on screen holds
   // the stream, and it relays revisions to its frames. A new stream starts with the current revision.
@@ -238,7 +242,7 @@ export function subscribeToManifestReloads(
   };
   if (relay && (isCanvasRenderer() || getCanvasEditorHost())) {
     relay.addEventListener("message", handleRevision);
-    return;
+    return () => relay.close();
   }
   const connect = (): void => {
     source?.close();
@@ -252,6 +256,11 @@ export function subscribeToManifestReloads(
   };
   document.addEventListener("visibilitychange", connect);
   connect();
+  return () => {
+    document.removeEventListener("visibilitychange", connect);
+    source?.close();
+    relay?.close();
+  };
 }
 
 function prepareRuntime(
@@ -264,8 +273,7 @@ function prepareRuntime(
       for (const element of runtimeDocument.querySelectorAll("[data-renderer-id]")) {
         element.removeAttribute("data-renderer-id");
       }
-      installStaticHtmlRuntimeIdentity(runtimeDocument);
-      identityPreparedDocuments.add(runtimeDocument);
+      identityPreparedDocuments.set(runtimeDocument, installStaticHtmlRuntimeIdentity(runtimeDocument));
     }
     return {
       ...manifest.runtime,
@@ -277,8 +285,7 @@ function prepareRuntime(
   }
   if (runtimeDocument && manifest.document?.runtimeIdentity === "static-html"
     && !identityPreparedDocuments.has(runtimeDocument)) {
-    installStaticHtmlRuntimeIdentity(runtimeDocument, pageRoute(runtimeDocument.location.href));
-    identityPreparedDocuments.add(runtimeDocument);
+    identityPreparedDocuments.set(runtimeDocument, installStaticHtmlRuntimeIdentity(runtimeDocument, pageRoute(runtimeDocument.location.href)));
   }
   return runtimeDocument && manifest.document?.stylesheetOrder === "browser"
     ? reconcileRuntimeWithDocumentStylesheets(manifest.runtime, runtimeDocument)

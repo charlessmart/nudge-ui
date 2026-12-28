@@ -25,7 +25,7 @@ export function findInCopy(element: Element, copy: Document): Element | null {
 
 /** Scrolls a copy of the page, and everything in it that scrolls, to where the page itself is. */
 export function copyScroll(page: Document, copy: Document): void {
-  for (const element of page.querySelectorAll("body *")) {
+  for (const element of page.querySelectorAll("body, body *")) {
     if (element.scrollTop === 0 && element.scrollLeft === 0) continue;
     findInCopy(element, copy)?.scrollTo({ left: element.scrollLeft, top: element.scrollTop, behavior: "instant" });
   }
