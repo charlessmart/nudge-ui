@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openDesignSystemFolder } from "./componentLibrary.ts";
 
 const LAYER = "#nudge-ui-canvas-layer";
 
@@ -98,6 +99,7 @@ test("Nudge is still open on the page after a reload", async ({ page }) => {
 test("a component opens from the live page", async ({ page }) => {
   await openOnPage(page);
   await page.locator('[data-test="panel-view-components"]').click();
+  await openDesignSystemFolder(page);
   await page.locator('[data-test="component-library-item"][data-component-id="src/ds/Button#Button"]').click();
   await expect(page.locator(LAYER)).toHaveCSS("opacity", "1", { timeout: 20_000 });
   await expect(canvas(page).locator('[data-test="component-back"]')).toBeVisible();
