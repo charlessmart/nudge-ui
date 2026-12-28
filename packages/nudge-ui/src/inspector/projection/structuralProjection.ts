@@ -233,6 +233,10 @@ function isInspectorNode(node: Node): boolean {
   return node.nodeType === 1 && (node as Element).hasAttribute(INSPECTOR_NODE_ATTR);
 }
 
+function isInspectorMutation({ type, addedNodes, removedNodes }: MutationRecord): boolean {
+  return type === "childList" && [...addedNodes, ...removedNodes].every(isInspectorNode);
+}
+
 interface AppliedDelete {
   kind: "delete";
   status: StructuralProjectionStatus;
@@ -650,7 +654,10 @@ function installDocumentObserver(doc: Document, state: DocumentProjectionState):
     });
     if (touchedUnwrap || hasRevealedDelete(state)) scheduleValidation(doc, state);
   });
-  state.observer = new Observer(() => scheduleValidation(doc, state));
+  // The inspector adds probes when it reads styles, and a replay makes it read them again. Without this the two never stop.
+  state.observer = new Observer((records) => {
+    if (!records.every(isInspectorMutation)) scheduleValidation(doc, state);
+  });
   state.observer.observe(doc.documentElement, {
     childList: true,
     subtree: true,
