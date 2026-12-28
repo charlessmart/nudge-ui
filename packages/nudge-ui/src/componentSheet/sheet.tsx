@@ -27,6 +27,7 @@ import { componentOfSheet } from "../transport/routes.ts";
 import { isPackageComponent } from "../inspector/library/componentLibrary.ts";
 import { headingRule } from "../inspector/ui/headingStyle.ts";
 import { NATIVE_INTERACTION_ATTRIBUTE } from "../inspector/overlay/clickPolicy.ts";
+import { STATE_PREVIEW_SHEET_ID } from "../inspector/runtime/ownedStylesheets.ts";
 import { isolateTypingKeys } from "../inspector/shell/shortcuts.ts";
 import { ColorPickerPanel } from "../inspector/ui/ColorPickerPanel.tsx";
 import { InspectorPopover } from "../inspector/ui/InspectorPopover.tsx";
@@ -149,6 +150,16 @@ function isOwnSheet(sheet: CSSStyleSheet): boolean {
   );
 }
 
+function isStatePreviewNode(node: Node): boolean {
+  return node instanceof Element && node.id === STATE_PREVIEW_SHEET_ID;
+}
+
+/** The selected element's previewed state. It copies the sheet's own rules, so copying it back would double them on every selection. */
+function isStatePreviewSheet({ ownerNode }: CSSStyleSheet, rules: ArrayLike<RuleLike>): boolean {
+  // An adopted sheet has no owner to name it, but the id is in each of its selectors.
+  return ownerNode ? isStatePreviewNode(ownerNode) : rules[0]?.cssText.includes(`#${STATE_PREVIEW_SHEET_ID}`) ?? false;
+}
+
 function isManagedSheet({ ownerNode }: CSSStyleSheet): boolean {
   return ownerNode instanceof Element && ownerNode.getAttribute("data-nudge-ui") === "managed";
 }
@@ -166,7 +177,7 @@ function documentRuleLists(): Array<ArrayLike<RuleLike>> {
   for (const sheet of [...document.styleSheets, ...document.adoptedStyleSheets]) {
     if (isOwnSheet(sheet)) continue;
     const rules = readableRules(sheet);
-    if (!rules) continue;
+    if (!rules || isStatePreviewSheet(sheet, rules)) continue;
     // A copy of any other edit would outlast it on the page, and make it look like it is in the code.
     lists.push(isManagedSheet(sheet) ? Array.from(rules).filter(isStateRule) : rules);
   }
@@ -204,8 +215,9 @@ function useStateSelectors(): StateSelectors {
       const own = ownStateSheet();
       const foreign = records.some((record) => {
         if (own && (record.target === own || own.contains(record.target))) return false;
+        if (isStatePreviewNode(record.target)) return false;
         const touched = [...record.addedNodes, ...record.removedNodes];
-        return !(touched.length > 0 && touched.every((node) => node === own));
+        return !(touched.length > 0 && touched.every((node) => node === own || isStatePreviewNode(node)));
       });
       if (foreign) schedule();
     });
@@ -656,7 +668,7 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
     const nextDark = prefersDarkBackdrop([...grid.querySelectorAll('[data-nudge-ui-sheet-state="base"]')], pageIsDark);
     setAutoDark(nextDark);
     setAppBackdrop(page && pageIsDark === nextDark ? page : null);
-  }, [background, loaded.status, contract?.componentId, rootRevision, stateSelectors]);
+  }, [background, loaded.status, wrapper.status, contract?.componentId, rootRevision, stateSelectors]);
   const dark = background === "auto" ? autoDark : (luminance(background) ?? 1) < 0.4;
   const backdrop = background === "auto" ? appBackdrop : background;
   const swatchColor = background === "auto" ? appBackdrop ?? (autoDark ? "#1e1e1e" : "#f5f5f5") : background;
@@ -665,7 +677,7 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
     if (!grid) return;
     const next = statesUsedWithin([...grid.querySelectorAll('[data-nudge-ui-sheet-state="base"]')], stateSelectors);
     setPseudos((current) => (["hover", "focus", "active", "disabled"] as const).every((state) => current[state] === next[state]) ? current : next);
-  }, [stateSelectors, loaded.status, contract?.componentId]);
+  }, [stateSelectors, loaded.status, wrapper.status, contract?.componentId]);
 
   if (!contract) {
     return message(

@@ -22,8 +22,6 @@ import { useLibraryVisibility } from "./libraryVisibilityClient.ts";
 import { openComponent } from "./openComponent.ts";
 import libraryStyles from "./ComponentLibraryPanel.css?inline";
 
-const AUTO_EXPAND_LIMIT = 40;
-const TOP_LEVEL_EXPAND_LIMIT = 500;
 const SEARCH_LIMIT = 200;
 const HIDDEN_FOLDER_ID = "hidden:";
 
@@ -31,7 +29,7 @@ export function ComponentLibraryPanel(): ReactElement {
   const config = useNudgeUiRuntimeConfig();
   const activeComponentId = useOpenComponent();
   const [query, setQuery] = useState("");
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
   const searching = query.trim() !== "";
   const { file: visibility, error: visibilityError, setVisibility } = useLibraryVisibility();
   const groups = useMemo(
@@ -57,10 +55,7 @@ export function ComponentLibraryPanel(): ReactElement {
   const reading = config.componentCatalog === "partial" && !readError;
 
   const matches = searching ? searchResults(groups, query) : [];
-  const isExpanded = (folder: LibraryFolder, depth: number): boolean =>
-    (!/^(?:package|page|hidden):/.test(folder.id) && folder.count <= (depth === 0 ? TOP_LEVEL_EXPAND_LIMIT : AUTO_EXPAND_LIMIT))
-      !== toggled.has(folder.id);
-  const toggle = (id: string): void => setToggled((current) => {
+  const toggle = (id: string): void => setExpandedIds((current) => {
     const next = new Set(current);
     if (!next.delete(id)) next.add(id);
     return next;
@@ -70,7 +65,7 @@ export function ComponentLibraryPanel(): ReactElement {
     const partsId = `parts:${component.componentId}`;
     // A component listed only because a part matched has nothing to fold away.
     const listedForParts = searching && !matchesName(component, query);
-    const partsExpanded = listedForParts || toggled.has(partsId);
+    const partsExpanded = listedForParts || expandedIds.has(partsId);
     return (
       <li key={component.componentId}>
         <div className="component-library__row">
@@ -138,7 +133,7 @@ export function ComponentLibraryPanel(): ReactElement {
   }
 
   function renderFolder(folder: LibraryFolder, depth: number): ReactElement {
-    const expanded = isExpanded(folder, depth);
+    const expanded = expandedIds.has(folder.id);
     return (
       <li key={folder.id.replace(/:$/, ":root") || "project-root"}>
         <button

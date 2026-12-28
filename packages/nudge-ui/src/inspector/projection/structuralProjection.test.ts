@@ -248,6 +248,44 @@ describe("structural delete projection", () => {
     expect(isDeletePreview(missingTarget)).toBe(false);
   });
 
+  it("does not redo a move when only the inspector's own nodes change", async () => {
+    const parent = document.createElement("main");
+    parent.dataset.cid = "List";
+    parent.dataset.src = "src/List.tsx:3:1";
+    document.body.append(parent);
+    const first = add("First");
+    first.dataset.src = "src/List.tsx:4:1";
+    const second = add("Second");
+    second.dataset.src = "src/List.tsx:5:1";
+    parent.append(first, second);
+    const move = createStructuralMove(second, { parent, before: first }, "move-1")!;
+    // Two elements match this delete, so it stays open and asks for a replay on every change of the page.
+    const same = add("");
+    add("");
+    const ambiguous = createStructuralDelete(same, "delete-ambiguous")!;
+    expect(applyStructuralProjection(document, [move, ambiguous]).map(({ status }) => status)).toEqual(["applied", "ambiguous"]);
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+    await settled();
+    await settled();
+
+    let moves = 0;
+    const observer = new MutationObserver((records) => {
+      moves += records.filter(({ addedNodes }) => [...addedNodes].includes(second)).length;
+    });
+    observer.observe(parent, { childList: true });
+    const probe = document.createElement("div");
+    probe.setAttribute("data-nudge-ui", "attribution-probe");
+    parent.append(probe);
+    probe.remove();
+    await settled();
+    expect(moves).toBe(0);
+
+    add("From the app");
+    await settled();
+    expect(moves).toBeGreaterThan(0);
+    observer.disconnect();
+  });
+
   it("captures a null anchor as append-to-end placement", () => {
     const parent = document.createElement("section");
     parent.dataset.cid = "List";

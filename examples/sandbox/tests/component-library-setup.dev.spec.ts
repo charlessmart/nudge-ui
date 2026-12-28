@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { openEditor } from "@nudge-ui/compatibility/playwright";
+import { openDesignSystemFolder } from "./componentLibrary.ts";
 
 const PROVIDER_ID = "src/ds/ThemeProbe#ProbeThemeProvider";
 const PROBE_ID = "src/ds/ThemeProbe#ThemeProbe";
@@ -16,6 +17,7 @@ const item = (page: Page, id: string) => page.locator(`[data-test="component-lib
 async function openLibrary(page: Page): Promise<void> {
   await openEditor(page, "/app?nudge-ui=editor");
   await page.locator('[data-test="panel-view-components"]').click();
+  await openDesignSystemFolder(page);
   await expect(item(page, PROBE_ID)).toBeVisible();
 }
 
