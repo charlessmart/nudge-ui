@@ -24,7 +24,7 @@ test("the selection label opens a layer switcher", async ({ page }, testInfo) =>
   await expect(menu.locator('[data-current="true"]')).toContainText("h1");
   await expect(menu.locator('[data-current="true"]')).toBeFocused();
 
-  await rows.nth(1).hover();
+  await rows.nth(0).hover();
   await expect(page.locator('[data-layer-hover="true"]')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("open.png") });
 

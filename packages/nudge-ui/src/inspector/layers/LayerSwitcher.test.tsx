@@ -47,7 +47,7 @@ describe("LayerSwitcher", () => {
     await act(async () => host.querySelector<HTMLButtonElement>('[data-test="layer-switcher"]')!.click());
   };
 
-  it("lists every ancestor, the selection and its children, and opens nested layers", async () => {
+  it("lists the few ancestors there are, the selection and its children, and opens nested layers", async () => {
     await open(page.getElementById("save")!);
     expect(labels()).toEqual(["body", "main", "section", "button#save", "span"]);
     expect(rows().filter((row) => row.dataset.current).map((row) => row.textContent)).toEqual(["button#save"]);
@@ -84,22 +84,16 @@ describe("LayerSwitcher", () => {
     expect(rows()).toEqual([]);
   });
 
-  it("shows the nearest four parents of a deep selection until the rest are asked for", async () => {
-    await open(page.querySelector("em")!);
-    expect(labels()).toEqual(["body", "main", "section", "button#save", "span", "em"]);
-
-    const deepest = page.createElement("i");
-    deepest.dataset.cid = "Deepest";
-    page.querySelector("em")!.append(deepest);
-    await open(deepest);
+  it("shows the nearest two parents of a deep selection until the rest are asked for", async () => {
+    await open(page.querySelector("span")!);
     const more = document.querySelector<HTMLButtonElement>('[data-test="layer-switcher-more"]')!;
     expect(more.textContent).toBe("2 more");
-    expect(labels()).toEqual(["section", "button#save", "span", "em", "i"]);
+    expect(labels()).toEqual(["section", "button#save", "span", "em"]);
     const depths = rows().map((row) => row.dataset.depth);
-    expect(depths).toEqual(["1", "2", "3", "4", "5"]);
+    expect(depths).toEqual(["1", "2", "3", "4"]);
 
     act(() => more.click());
-    expect(labels()).toEqual(["body", "main", "section", "button#save", "span", "em", "i"]);
+    expect(labels()).toEqual(["body", "main", "section", "button#save", "span", "em"]);
     expect(rows().map((row) => row.dataset.depth)).toEqual(["0", "0", ...depths]);
     expect(document.activeElement).toBe(rows()[1]);
     expect(document.querySelector('[data-test="layer-switcher-more"]')).toBeNull();

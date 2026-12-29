@@ -11,7 +11,7 @@ import { LAYER_INDENT, LayerRow } from "./LayerRow.tsx";
 import { clearHoveredLayer, setHoveredLayer } from "./layerHoverStore.ts";
 
 /** The wrapper or container someone wants is usually this close; the rest wait behind a "more" row. */
-const NEAR_PARENTS = 4;
+const NEAR_PARENTS = 2;
 
 function centerInPopup(row: Element | null | undefined, popup: HTMLElement | null | undefined): void {
   if (!row || !popup) return;
