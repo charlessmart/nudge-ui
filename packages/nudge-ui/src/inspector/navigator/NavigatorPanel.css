@@ -151,38 +151,45 @@
 }
 
 .navigator__item-label {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.navigator__page {
+.navigator__item-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.navigator__row {
   position: relative;
   display: flex;
   align-items: center;
   border-radius: var(--radius-8);
 }
 
-/* The open page is bold; the tint is for hovering, and covers the row with its actions. */
-.navigator__page:hover,
-.navigator__page:has(:focus-visible) {
+/* The tint covers the row with its actions. */
+.navigator__row:hover,
+.navigator__row:has(:focus-visible),
+.navigator__row:has(> .navigator__item[data-active="true"]) {
   background: var(--surface-well);
 }
 
-.navigator__page > .navigator__item {
-  background: transparent;
+.navigator__row > .navigator__item {
   flex: 1;
   min-width: 0;
   padding-left: calc(var(--space-8) + 16px);
+  background: transparent;
 }
 
-.navigator__page[data-active="true"] .navigator__item-label {
-  font-weight: var(--font-weight-label);
-}
-
-.navigator__page-expander {
+.navigator__expander {
   appearance: none;
   position: absolute;
   z-index: 1;
@@ -198,33 +205,42 @@
   cursor: pointer;
 }
 
-.navigator__page-expander:hover,
-.navigator__page-expander:focus-visible {
+.navigator__item:hover > .navigator__expander,
+.navigator__expander:hover,
+.navigator__expander:focus-visible {
   color: var(--text-primary);
   outline: 0;
 }
 
-.navigator__page-expander[aria-expanded="true"] svg {
+[aria-expanded="true"] > .navigator__expander svg,
+.navigator__expander[aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
 
-.navigator__page-actions {
+.navigator__row-actions {
   display: flex;
   flex: none;
-  padding-right: var(--space-4);
 }
 
-.navigator__page:not(:hover, :focus-within, [data-active]) .navigator__page-actions {
+.navigator__row-actions > :last-child {
+  margin-right: var(--space-4);
+}
+
+.navigator__row:not(:hover, :focus-within) .icon-button:not([aria-pressed="false"]) {
   display: none;
 }
 
 @media (hover: none) {
-  .navigator__page .navigator__page-actions {
-    display: flex !important;
+  .navigator__row .icon-button {
+    display: inline-flex !important;
   }
 }
 
-.navigator__page-confirm {
+[data-hidden="true"] :is(.navigator__item-label, .navigator__item-icon, .navigator__eye, .flows-panel__label, .flows-panel__dot, .flows-panel__tag) {
+  opacity: 0.55;
+}
+
+.navigator__confirm {
   appearance: none;
   min-height: var(--control-height-small);
   padding: 0 var(--space-8);
@@ -237,7 +253,7 @@
   cursor: pointer;
 }
 
-.navigator__page-frames {
+.navigator__children {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1px;
@@ -246,12 +262,17 @@
   list-style: none;
 }
 
-.navigator__page-frames .navigator__item {
+/* What is in a folder starts where the name of the folder does. */
+.navigator__children .navigator__row > .navigator__item {
   padding-left: calc(var(--space-8) * 2 + 30px);
 }
 
-.navigator__item-meta {
-  flex: none;
+.navigator__children .navigator__expander {
+  left: calc(var(--space-4) + 22px);
+}
+
+.navigator__note {
+  padding: var(--space-4) var(--space-8) var(--space-4) calc(var(--space-8) * 2 + 30px);
   color: var(--text-secondary);
 }
 

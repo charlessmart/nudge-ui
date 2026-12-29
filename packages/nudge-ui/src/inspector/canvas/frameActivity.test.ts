@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getComments, markCommentsHandedOff, removeComment, saveComment } from "../comments/store.ts";
 import { recordFlowSnapshot, markFlowStateReplaying } from "../flows/flowsStore.ts";
-import { focusCard, getCanvasCards, hydrateCanvasStore, openPage, setBoardViewportProvider, type CanvasCard } from "./canvasStore.ts";
+import { focusCard, getCanvasCards, hydrateCanvasStore, returnToCanvas, setBoardViewportProvider, showComponent, type CanvasCard } from "./canvasStore.ts";
 import {
   getFrameActivity,
   isPagePaused,
@@ -143,25 +143,15 @@ describe("loading", () => {
     expect(activity()).toBe("running running away away away");
   });
 
-  it("pauses the app while another page is open, and keeps it for the way back", async () => {
-    openCanvas([page("/1"), ...Array.from({ length: 10 }, (_, index) => flowState(`${index}`))]);
-    for (let index = 0; index < 10; index += 1) capture(`${index}`);
-    focusCard("card-1");
+  it("pauses the app while a component is open, and keeps it for the way back", async () => {
+    openCanvas([page("/1")]);
     answer(1);
     await vi.advanceTimersByTimeAsync(5_000);
-    openPage("flow:sign-up");
-    setCanvasPresentation("canvas");
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(getFrameActivity("card-1")).toBe("paused");
-    for (let card = 2; card <= 11; card += 1) {
-      lookAt(card);
-      await vi.advanceTimersByTimeAsync(200);
-      for (const { id } of getCanvasCards()) if (getFrameActivity(id) === "running" && !pages.has(id)) answer(Number(id.slice(5)));
-    }
-    await vi.advanceTimersByTimeAsync(120_000);
-    expect(activity()).toContain("away");
-    expect(getFrameActivity("card-1")).toBe("paused");
-    openPage("app");
+    showComponent("src/Button#Button", "Button");
+    answer(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(activity()).toBe("paused running");
+    returnToCanvas();
     expect(getFrameActivity("card-1")).toBe("running");
   });
 

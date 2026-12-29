@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { IconArrowsMaximize, IconBoltFilled, IconChevronLeft, IconChevronRight, IconCopy, IconDots, IconTrash, IconUnlink, IconX } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconBoltFilled, IconChevronLeft, IconChevronRight, IconCopy, IconDots, IconEyeOff, IconTrash, IconUnlink, IconX } from "@tabler/icons-react";
 import type { CanvasCard } from "./canvasStore.ts";
 import { contentSourceUrl, flowStateOf, iterationId } from "./frameContent.ts";
 import { resolveFrameUrl } from "./appRoute.ts";
+import { fileOf } from "./places.ts";
 import { stepFrameHistory, visitFrameUrl, type FrameHistory } from "./frameHistory.ts";
 import { Button } from "../ui/Button.tsx";
 import { IconButton } from "../ui/IconButton.tsx";
@@ -21,7 +22,7 @@ export interface CanvasCardHeaderProps {
   readonly onShowFocus?: () => void;
   readonly onDuplicate?: () => void;
   readonly onCreateIteration?: () => void;
-  /** Takes the frame off the canvas; a design stays on disk. */
+  /** Takes the frame off the canvas. A file stays where it is. */
   readonly onRemove: () => void;
   /** Deletes the file of a design. */
   readonly onDelete?: () => void;
@@ -63,6 +64,7 @@ export function CanvasCardHeader({
   onPointerDown,
 }: CanvasCardHeaderProps): ReactElement {
   const iteration = iterationId(card.content) !== undefined;
+  const onDisk = fileOf(card.content) !== null;
   const duplicate = iteration ? onCreateIteration : onDuplicate;
   const duplicateDisabled = iteration && (iterationBusy || iterationDisabled);
   const currentUrl = iteration || card.content.kind === "component" || flowStateOf(card.content) ? null : contentSourceUrl(card.content);
@@ -205,7 +207,10 @@ export function CanvasCardHeader({
               />
             </>
           ) : (
-            <span className="canvas-card__title canvas-card__dimensions" data-test={`canvas-card-drag-${card.id}`} title={label}>{label}</span>
+            <>
+              <span className="canvas-card__title canvas-card__dimensions" data-test={`canvas-card-drag-${card.id}`} title={label}>{label}</span>
+              {iteration ? <span className="canvas-card__kind"><IconUnlink size={12} stroke={1.8} aria-hidden="true" />Unlinked</span> : null}
+            </>
           )}
         </div>
 
@@ -273,8 +278,10 @@ export function CanvasCardHeader({
                     disabled={!canRemove}
                     onClick={onRemove}
                   >
-                    <IconX size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />
-                    Remove from canvas
+                    {onDisk
+                      ? <IconEyeOff size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />
+                      : <IconX size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />}
+                    {!onDisk ? "Remove from canvas" : flowStateOf(card.content) ? "Hide flow" : "Hide"}
                   </Menu.Item>
                   {onDelete ? (
                     <Menu.Item

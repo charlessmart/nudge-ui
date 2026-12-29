@@ -9,7 +9,6 @@ import {
   getActivePage,
   getPageCards,
   canRemoveCanvasCard,
-  getCanvasCardLabel,
   activateIframeWorkspace,
   getSelectedCardId,
   getFocusedCardId,
@@ -101,8 +100,9 @@ import { MAX_ANIMATION_SPEED, PAUSED_ANIMATION_SPEED } from "./animationSpeed.ts
 import { rendererDesiredState, sendRendererState, sendRendererStateToAll } from "./rendererState.ts";
 import { clearFramesExploded, setFrameExploded } from "./frameViewState.ts";
 import { refreshFrameActivity, useFrameActivity } from "./frameActivity.ts";
-import { cardPage, COMPONENTS_PAGE, isDesignPage, MAIN_PAGE } from "./canvasPages.ts";
-import { PageTransitionOverlay, whileCreatingPage } from "./PageTransition.tsx";
+import { cardPage, COMPONENTS_PAGE, isAppCard, MAIN_PAGE } from "./canvasPages.ts";
+import { overlaps } from "./layout.ts";
+import { PageTransitionOverlay } from "./PageTransition.tsx";
 import { verifyFrameEdits } from "./frameVerification.ts";
 import { InspectionBar } from "./InspectionBar.tsx";
 import canvasToolbarStyles from "./CanvasToolbar.css?inline";
@@ -174,7 +174,7 @@ interface LinkPreviewState {
   readonly point: { readonly x: number; readonly y: number } | null;
 }
 
-/** The pages that are not open stay as they are while they are loaded, so that going back to one is instant. */
+/** The canvas stays as it is while a component is open, so that going back to it is instant. */
 function PagedCard({ onOpenPage, ...props }: CanvasCardProps & { readonly onOpenPage: boolean }): ReactElement | null {
   const activity = useFrameActivity(props.card.id);
   return onOpenPage || activity !== "away" ? <CanvasCard {...props} onOpenPage={onOpenPage} /> : null;
@@ -320,9 +320,8 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   const openLinkInNewFrame = useCallback((url: string) => {
     const normalized = normalizeUrl(url);
     if (!normalized || normalized.origin !== window.location.origin) return;
-    const page = getActivePage();
-    const card = getPageCards(isDesignPage(page) ? page : MAIN_PAGE).find((candidate) => {
-      const route = candidate.content.kind === "route" && normalizeUrl(contentSourceUrl(candidate.content));
+    const card = getCanvasCards().filter(isAppCard).find((candidate) => {
+      const route = normalizeUrl(contentSourceUrl(candidate.content));
       return route && normalizedUrlKey(route) === normalizedUrlKey(normalized);
     }) ?? addCanvasCard(url);
     selectCard(card.id);
@@ -842,7 +841,10 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       if (!board || !card || cardPage(card) !== MAIN_PAGE) return;
       const { left, top } = board.getBoundingClientRect();
       batchCanvasChanges(() => {
-        if (getPageCards(MAIN_PAGE).length === 1 && (card.width !== width || card.height !== height)) resizeCard(card.id, width, height);
+        // As large as the page it takes over from, as long as that covers nothing.
+        const grown = { ...card, width, height };
+        const others = getPageCards(MAIN_PAGE).filter((other) => other.id !== card.id);
+        if ((card.width !== width || card.height !== height) && !others.some((other) => overlaps(grown, other))) resizeCard(card.id, width, height);
         setBoardCamera({ x: -left - card.x, y: -top - card.y, zoom: 1 });
         setCanvasPresentation("canvas", { animate: false });
       });
@@ -907,13 +909,10 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   }, []);
 
   const createIteration = useCallback(async (cardId: string, position?: { x: number; y: number }) => {
-    const source = getCanvasCards().find((card) => card.id === cardId);
-    const joinsPage = !!source && isDesignPage(cardPage(source));
-    const create = () => createWorkspaceIteration(cardId, position);
-    const iteration = joinsPage || !source ? await create() : await whileCreatingPage(getCanvasCardLabel(source), create);
+    const iteration = await createWorkspaceIteration(cardId, position);
     setSelectedElement(null);
     const board = boardRef.current;
-    if (board && joinsPage && !position) focusCanvasCards([iteration.id], { width: board.clientWidth, height: board.clientHeight });
+    if (board && !position) focusCanvasCards([iteration.id], { width: board.clientWidth, height: board.clientHeight });
     return iteration.id;
   }, []);
 
@@ -1276,7 +1275,7 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
             } as CSSProperties}
             data-test="canvas-board-content"
           >
-            {!pageSurface && presentation === "canvas" ? <FlowBoardOverlay page={activePage} cards={pageCards} /> : null}
+            {!pageSurface && presentation === "canvas" ? <FlowBoardOverlay cards={pageCards} /> : null}
             {cards.map(renderCard)}
           </div>
         </div>

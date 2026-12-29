@@ -9,7 +9,7 @@ import {
   selectCard,
   type CanvasCard,
 } from "../canvas/canvasStore.ts";
-import { contentSourceUrl, iterationId } from "../canvas/frameContent.ts";
+import { contentSourceUrl, flowStateOf, iterationId } from "../canvas/frameContent.ts";
 import {
   getRegisteredFrames,
   projectDraftToDocument,
@@ -18,6 +18,7 @@ import {
 } from "../canvas/projection.ts";
 import { canEditDraft, draftIdForContent, forgetDraft, getDraftForCard, isDraftLocked } from "../drafts/store.ts";
 import { htmlTarget, targetKey } from "../drafts/model.ts";
+import { dropDesign, getDesignsOnDisk } from "../iterations/arrivals.ts";
 import { createHtmlArtifact, removeHtmlArtifact } from "../iterations/client.ts";
 import { captureHtmlIteration } from "../iterations/capture.ts";
 import { discardDraftHistory } from "./timeline.ts";
@@ -32,6 +33,20 @@ export function addLinkedFrame(cardId: string): CanvasCard | null {
     if (card) selectCard(card.id);
     return card;
   });
+}
+
+/** What an unlinked copy is called, on the canvas and on disk: after what it shows, with a number once that is taken. */
+function unlinkedTitle(source: CanvasCard): string {
+  const { pathname } = new URL(contentSourceUrl(source.content));
+  const name = iterationId(source.content) ? getCanvasCardLabel(source).replace(/ \d+$/, "")
+    : flowStateOf(source.content)?.label ?? (pathname === "/" ? "Home" : pathname);
+  const taken = new Set([
+    ...getDesignsOnDisk().designs.map((design) => design.title),
+    ...getCanvasCards().filter((card) => iterationId(card.content)).map((card) => card.title),
+  ]);
+  let title = name;
+  for (let number = 2; taken.has(title); number += 1) title = `${name} ${number}`;
+  return title;
 }
 
 export async function createIteration(cardId: string, position?: { x: number; y: number }): Promise<CanvasCard> {
@@ -52,13 +67,14 @@ export async function createIteration(cardId: string, position?: { x: number; y:
       || !isCanvasProjectionRevisionCurrent(document, revision) || !canWriteWorkspace()) {
       throw new Error("The source changed while capturing. Try again.");
     }
-    const artifactId = await createHtmlArtifact(frame, contentSourceUrl(source.content), getCanvasCardLabel(source), html);
+    const title = unlinkedTitle(source);
+    const artifactId = await createHtmlArtifact(frame, contentSourceUrl(source.content), title, html);
     try {
       if (!canWriteWorkspace() || getDraftForCard(cardId)?.revision !== draft.revision || frame.contentDocument !== document) {
         throw new Error("The source changed while capturing. Try again.");
       }
       return batchCanvasChanges(() => {
-        const iteration = addCanvasIteration(cardId, artifactId, position, !position);
+        const iteration = addCanvasIteration(cardId, artifactId, { title, position, animateEntrance: !position });
         if (!iteration) throw new Error("The source frame is no longer available.");
         selectCard(iteration.id);
         return iteration;
@@ -72,7 +88,7 @@ export async function createIteration(cardId: string, position?: { x: number; y:
   }
 }
 
-/** Takes a frame off the canvas. A design stays on disk with its edits, and can be opened again from the page menu. */
+/** Takes a frame off the canvas. A design or a flow stays on disk, and can be shown again from the sidebar. */
 export function removeFrame(cardId: string, { undoable = true }: { undoable?: boolean } = {}): boolean {
   const card = getCanvasCards().find((candidate) => candidate.id === cardId);
   if (!card || !canRemoveCanvasCard(cardId) || isDraftLocked() || !canWriteWorkspace()) return false;
@@ -89,6 +105,7 @@ export function removeFrame(cardId: string, { undoable = true }: { undoable?: bo
 export async function deleteDesign(artifactId: string): Promise<void> {
   if (isDraftLocked() || !canWriteWorkspace()) throw new Error("This workspace is unavailable while saving or open in another tab.");
   await removeHtmlArtifact(artifactId);
+  dropDesign(artifactId);
   batchCanvasChanges(() => {
     for (const card of getCanvasCards()) if (iterationId(card.content) === artifactId) removeCanvasCard(card.id);
     forgetDraft(targetKey(htmlTarget(artifactId)));

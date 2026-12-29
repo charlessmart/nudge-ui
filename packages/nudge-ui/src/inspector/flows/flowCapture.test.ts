@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { flowRecipeHash, type FlowDefinition, type FlowSnapshotMetadata } from "../../transport/flows.ts";
-import { getCanvasCards, openFlowCards, removeCanvasCard, selectCard } from "../canvas/canvasStore.ts";
+import { addCanvasCard, getCanvasCards, openFlowCards, removeCanvasCard, selectCard } from "../canvas/canvasStore.ts";
 import { flowStateOf, type FlowStateBinding } from "../canvas/frameContent.ts";
 import { cardScreenDistance } from "../canvas/layout.ts";
-import { placeBoardCamera } from "../canvas/viewStore.ts";
+import { placeBoardCamera, setCanvasPresentation } from "../canvas/viewStore.ts";
 import {
   SOURCE_QUIET_MS,
   captureCandidates,
@@ -109,6 +109,26 @@ describe("capture order", () => {
     expect(captureCandidates(state(snapshots))).toEqual([]);
     refreshFlowSnapshots("shop", "b");
     expect(captureCandidates(state(snapshots)).map((candidate) => [candidate.binding.stateId, candidate.reason])).toEqual([["b", "refresh"]]);
+  });
+
+  it("leaves a flow that nobody looks at until it is in view, or somebody asks", () => {
+    for (const card of getCanvasCards()) removeCanvasCard(card.id);
+    const app = addCanvasCard(`${window.location.origin}/`);
+    openFlowCards({ ...flow, id: "visit" });
+    const { cardId } = bindings().get("a")!;
+    const taken = () => captureCandidates(state([])).map((candidate) => candidate.binding.stateId).sort();
+    selectCard(app.id);
+    placeBoardCamera({ x: 0, y: 5000, zoom: 1 });
+    expect(taken()).toEqual([]);
+    placeBoardCamera({ x: 0, y: -1000, zoom: 1 });
+    expect(taken(), "Also the states beside the one that is in view").toEqual(["a", "b", "c"]);
+    setCanvasPresentation("focus");
+    expect(taken()).toEqual([]);
+    selectCard(cardId);
+    expect(taken()).toEqual(["a", "b", "c"]);
+    selectCard(app.id);
+    refreshFlowSnapshots("visit", "b");
+    expect(taken()).toEqual(["b"]);
   });
 
   it("measures how far a frame is outside the board", () => {

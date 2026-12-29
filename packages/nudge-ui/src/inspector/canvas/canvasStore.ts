@@ -3,7 +3,8 @@ import { artifactSourceUrl, type HtmlArtifactMetadata } from "../../transport/ar
 import { iterationId, contentSourceUrl, flowRouteUrl, flowStateOf, type FlowStateBinding } from "./frameContent.ts";
 import type { FlowDefinition, FlowState } from "../../transport/flows.ts";
 import { FLOW_DEFAULT_VIEWPORT, FLOW_FRAME_GAP, FLOW_ROW_GAP, flowGrid } from "../flows/flowLayout.ts";
-import { canRemoveCard, cardPage, COMPONENTS_PAGE, designPage, flowPage, isDesignPage, isFlowPage, MAIN_PAGE, type PageId } from "./canvasPages.ts";
+import { canRemoveCard, cardPage, COMPONENTS_PAGE, isAppCard, MAIN_PAGE, type PageId } from "./canvasPages.ts";
+import { designFile, designPlace, flowFile, placeOf, rememberPlace } from "./places.ts";
 import { frameLifecycle } from "./frameLifecycle.ts";
 import { recordCanvasChange, discardCanvasHistory } from "../workspace/timeline.ts";
 import { useSyncExternalStore } from "react";
@@ -23,11 +24,12 @@ import {
   boundsOf,
   centerCamera,
   fitCamera,
+  isSamePlace,
   layoutShifts,
-  nextCardPosition,
   pushOverlappingCards,
   reinsertInRecordedOrder,
   iterationPosition,
+  rowEnd,
   type Bounds,
 } from "./layout.ts";
 
@@ -44,11 +46,11 @@ export interface CanvasCard extends FrameGeometry {
   entrance?: "linked" | "iteration";
   animateEntrance?: boolean;
   title: string | null;
-  /** See `cardPage`. */
-  page?: PageId;
 }
 
 export const CARD_GAP = 40;
+/** Above what is put under everything else, with room for the title of a flow. */
+const BLOCK_GAP = 400;
 export const FIT_ALL_PADDING = 80;
 export const PRIMARY_CARD_INSET = 40;
 
@@ -62,7 +64,7 @@ function defaultViewportSize() {
 let cards: CanvasCard[] = [];
 let focusedCardId: string | null = null;
 let selectedCardId: string | null = null;
-/** The page of the focused card. Only `moveTo` and hydration change it. */
+/** Where the focused card is. Only `moveTo` and hydration change it. */
 let activePage: PageId = MAIN_PAGE;
 let cardIdCounter = 0;
 let lastUsedCardSize: { width: number; height: number } | null = null;
@@ -99,14 +101,14 @@ function notify(): void {
   listeners.forEach((l) => l());
 }
 
-/** How a page was left, so that going back to it feels like it never went away. */
-export interface PageView {
+/** How the canvas was left when a component opened, so that going back to it feels like it never went away. */
+export interface CanvasView {
   readonly camera: CanvasCamera;
   readonly presentation: CanvasPresentation;
   readonly cardId: string | null;
 }
 
-let pageViews = new Map<PageId, PageView>();
+let canvasView: CanvasView | null = null;
 
 export function getActivePage(): PageId {
   return activePage;
@@ -120,12 +122,12 @@ export function getPageCards(page: PageId = activePage, from: readonly CanvasCar
   return from.filter((card) => cardPage(card) === page);
 }
 
-/** The views of the other pages; the open one is the canvas view itself. */
-export function getPageViews(): ReadonlyMap<PageId, PageView> {
-  return pageViews;
+/** Only while a component is open. */
+export function getCanvasView(): CanvasView | null {
+  return canvasView;
 }
 
-/** Selects a card, and opens the page it is on. */
+/** Selects a card, and opens or leaves the component that this takes. */
 function moveTo(cardId: string | null): void {
   const left = focusedCardId;
   focusedCardId = cardId;
@@ -133,36 +135,47 @@ function moveTo(cardId: string | null): void {
   const card = cards.find((candidate) => candidate.id === cardId);
   const page = card ? cardPage(card) : MAIN_PAGE;
   if (page === activePage) return;
-  if (getPageCards().length > 0 && activePage !== COMPONENTS_PAGE) pageViews.set(activePage, { camera: getBoardCamera(), presentation: getCanvasPresentation(), cardId: left });
-  else pageViews.delete(activePage);
   activePage = page;
-  const view = pageViews.get(page);
-  if (view) {
-    restoreCanvasView(view);
-    return;
-  }
-  const viewport = visibleViewport();
-  const bounds = boundsOf(getPageCards());
-  restoreCanvasView({
-    presentation: page === MAIN_PAGE || page === COMPONENTS_PAGE ? "focus" : "canvas",
-    camera: (isFlowPage(page) ? fitFlowCamera(bounds, viewport) : fitCamera(bounds, viewport, FIT_ALL_PADDING)) ?? DEFAULT_CAMERA,
+  if (page === COMPONENTS_PAGE) canvasView = { camera: getBoardCamera(), presentation: getCanvasPresentation(), cardId: left };
+  const view = page === MAIN_PAGE ? canvasView : null;
+  if (page === MAIN_PAGE) canvasView = null;
+  restoreCanvasView(view ?? {
+    presentation: "focus",
+    camera: fitCamera(boundsOf(getPageCards()), visibleViewport(), FIT_ALL_PADDING) ?? DEFAULT_CAMERA,
   });
 }
 
-/** Opens a page as it was left. Returns whether there is such a page. */
-export function openPage(page: PageId): boolean {
-  if (page === activePage) return true;
-  const pageCards = getPageCards(page);
-  const card = pageCards.find((candidate) => candidate.id === pageViews.get(page)?.cardId) ?? pageCards[0];
-  if (!card) return false;
-  moveTo(card.id);
-  notify();
-  return true;
+function fallbackCard(): CanvasCard | undefined {
+  const onCanvas = getPageCards(MAIN_PAGE);
+  return onCanvas.find(isAppCard) ?? onCanvas[0];
 }
 
-/** Where a new frame of the app goes: beside the design that is open, or else with the app. */
-function routeFramePage(): PageId | undefined {
-  return isDesignPage(activePage) ? activePage : undefined;
+/** Goes back from a component to the canvas as it was left. */
+export function returnToCanvas(): void {
+  if (activePage === MAIN_PAGE) return;
+  const card = cards.find((candidate) => candidate.id === canvasView?.cardId) ?? fallbackCard();
+  if (!card) return;
+  moveTo(card.id);
+  notify();
+}
+
+/** Beside the frames of the app, in the same row. */
+function nextAppPosition(height: number): { x: number; y: number } {
+  const y = fallbackCard()?.y ?? 0;
+  return { x: rowEnd(getPageCards(MAIN_PAGE), y, height, CARD_GAP), y };
+}
+
+function underEverything(): { x: number; y: number } {
+  const onCanvas = getPageCards(MAIN_PAGE);
+  if (onCanvas.length === 0) return { x: 0, y: 0 };
+  const { minX, maxY } = boundsOf(onCanvas);
+  return { x: minX, y: maxY + BLOCK_GAP };
+}
+
+/** Whether nothing else came to where these frames were. Frames that only overlap in part were put there by hand. */
+function areFree(frames: readonly FrameGeometry[]): boolean {
+  const onCanvas = getPageCards(MAIN_PAGE);
+  return !frames.some((frame) => onCanvas.some((card) => isSamePlace(frame, card)));
 }
 
 function openingWidth(width: number): number {
@@ -173,13 +186,11 @@ export function addCanvasCard(url: string, title?: string, { undoable = true }: 
   const before = cards;
   const lastSize = lastUsedCardSize ?? defaultViewportSize();
   const size = { width: openingWidth(lastSize.width), height: lastSize.height };
-  const page = routeFramePage();
-  const pos = nextCardPosition(getPageCards(page ?? MAIN_PAGE), CARD_GAP);
+  const pos = nextAppPosition(size.height);
   const card: CanvasCard = {
     id: `card-${++cardIdCounter}`,
     content: { kind: "route", url },
     title: title ?? null,
-    ...(page ? { page } : {}),
     x: pos.x,
     y: pos.y,
     width: size.width,
@@ -218,11 +229,11 @@ function recordCreation(before: readonly CanvasCard[], created: readonly CanvasC
         const current = createdIds.has(recorded.id) && cards.find((card) => card.id === recorded.id);
         if (current) after[index] = { ...current };
       }
+      rememberPlace(after.filter((card) => createdIds.has(card.id)));
     }
     cards = applyLayoutShifts(cards.filter((card) => !createdIds.has(card.id)), shifts, redo);
     if (redo) cards = reinsertInRecordedOrder(cards, after, createdIds);
-    // The frame that a design was made from comes with it, but the design is what was made.
-    const focus = redo ? (created.find((card) => iterationId(card.content)) ?? created[0])?.id : oldFocus;
+    const focus = redo ? created[0]?.id : oldFocus;
     const target = cards.find((card) => card.id === focus) ?? cards[0];
     moveTo(target?.id ?? null);
     if (target) {
@@ -240,8 +251,7 @@ function recordCreation(before: readonly CanvasCard[], created: readonly CanvasC
 }
 
 function selectFallbackAfterRemoval(removedIds: ReadonlySet<string>): void {
-  for (const page of pageViews.keys()) if (getPageCards(page).length === 0) pageViews.delete(page);
-  const fallbackId = (getPageCards()[0] ?? getPageCards(MAIN_PAGE)[0] ?? cards[0])?.id ?? null;
+  const fallbackId = (fallbackCard() ?? cards[0])?.id ?? null;
   if (removedIds.has(focusedCardId ?? "")) moveTo(fallbackId);
   else if (removedIds.has(selectedCardId ?? "")) selectedCardId = fallbackId;
 }
@@ -258,6 +268,7 @@ function recordRemoval(before: readonly CanvasCard[], removed: CanvasCard, remov
     },
     redo: () => {
       snapshot = snapshot.map((card) => removedIds.has(card.id) ? cards.find((current) => current.id === card.id) ?? card : card);
+      rememberPlace(cards.filter((card) => removedIds.has(card.id)));
       cards = cards.filter((card) => !removedIds.has(card.id));
       selectFallbackAfterRemoval(removedIds);
       notify();
@@ -266,59 +277,28 @@ function recordRemoval(before: readonly CanvasCard[], removed: CanvasCard, remov
   });
 }
 
-/** Without its last design, the page of a design has nothing left to compare the app with. */
-function removedTogether(removed: CanvasCard): ReadonlySet<string> {
-  const page = cardPage(removed);
-  const others = getPageCards(page).filter((card) => card.id !== removed.id);
-  const goes = isDesignPage(page) && !others.some((card) => iterationId(card.content));
-  return new Set([removed.id, ...(goes ? others.map((card) => card.id) : [])]);
+/** The states of a flow are one file, so they go together. */
+function removedTogether(removed: CanvasCard): readonly CanvasCard[] {
+  const flow = flowStateOf(removed.content);
+  return flow ? getFlowCards(flow.flowId) : [removed];
 }
 
-/** Takes a card off the canvas. What it shows stays where it is, a design's file included. */
+/** Takes a card off the canvas. What it shows stays where it is, a file included, and its place is kept for when it is shown again. */
 export function removeCanvasCard(id: string, { undoable = false }: { undoable?: boolean } = {}): void {
-  if (!frameLifecycle().canEdit()) return;
   const removed = cards.find((card) => card.id === id);
-  if (!removed) return;
+  if (removed) takeOff(removedTogether(removed), { undoable });
+}
+
+function takeOff(removed: readonly CanvasCard[], { undoable = false, returns = false }: { undoable?: boolean; returns?: boolean } = {}): void {
+  if (removed.length === 0 || !frameLifecycle().canEdit()) return;
   const before = cards;
-  const removedIds = removedTogether(removed);
-  if (!undoable) removedIds.forEach((removedId) => discardCanvasHistory(removedId));
+  const removedIds = new Set(removed.map((card) => card.id));
+  if (!undoable) removedIds.forEach((id) => discardCanvasHistory(id));
+  rememberPlace(removed, returns);
   cards = cards.filter((card) => !removedIds.has(card.id));
   selectFallbackAfterRemoval(removedIds);
-  if (undoable) recordRemoval(before, removed, removedIds);
+  if (undoable) recordRemoval(before, removed[0]!, removedIds);
   notify();
-}
-
-let missingDesigns: ReadonlySet<string> = new Set();
-/** Unknown until every flow file was read once. */
-let flowFiles: ReadonlySet<string> | null = null;
-
-/** Designs on the canvas whose file is gone, deleted or on another branch. */
-export function setMissingDesigns(ids: ReadonlySet<string>): void {
-  if (ids.size === missingDesigns.size && [...ids].every((id) => missingDesigns.has(id))) return;
-  missingDesigns = ids;
-  notify();
-}
-
-/** Whether the file behind a card is gone. The card keeps its place, since the file may come back. */
-export function isFileMissing(card: CanvasCard): boolean {
-  const artifactId = iterationId(card.content);
-  if (artifactId) return missingDesigns.has(artifactId);
-  const flow = flowStateOf(card.content);
-  return !!flow && flowFiles !== null && !flowFiles.has(flow.flowId);
-}
-
-export function useFileMissing(card: CanvasCard): boolean {
-  const read = (): boolean => isFileMissing(card);
-  return useSyncExternalStore(subscribe, read, read);
-}
-
-/** Takes away a card whose file is gone. The states of a flow are one file, so they go together. */
-export function clearMissingCard(id: string): void {
-  const card = cards.find((candidate) => candidate.id === id);
-  if (!card || !isFileMissing(card)) return;
-  const page = cardPage(card);
-  const cleared = isFlowPage(page) ? getPageCards(page) : [card];
-  batchCanvasChanges(() => cleared.forEach((candidate) => removeCanvasCard(candidate.id)));
 }
 
 export function canRemoveCanvasCard(id: string): boolean {
@@ -345,15 +325,14 @@ export function activateIframeWorkspace(
     const route = normalizeUrl(contentSourceUrl(card.content));
     return !!route && normalizedUrlKey(route) === normalizedUrlKey(normalized);
   };
-  // The address follows the open page where it can, so an address that is not new is a reload.
-  if (options.preserveIterationFocus && active
-    && (active.content.kind === "iteration" || cardPage(active) !== MAIN_PAGE)
-    && (shows(active) || (cardPage(active) !== MAIN_PAGE && getPageCards(MAIN_PAGE).some(shows)))) {
+  // The address follows the open frame where it can, so an address that is not new is a reload.
+  if (options.preserveIterationFocus && active && !isAppCard(active)
+    && (shows(active) || (active.content.kind === "component" && getPageCards(MAIN_PAGE).some(shows)))) {
     moveTo(active.id);
     notify();
     return active;
   }
-  if (options.replaceActiveCard && active?.content.kind === "route" && cardPage(active) === MAIN_PAGE) {
+  if (options.replaceActiveCard && active && isAppCard(active)) {
     const oldRoute = normalizeUrl(contentSourceUrl(active.content));
     const changedRoute = !oldRoute || normalizedUrlKey(oldRoute) !== normalizedUrlKey(normalized);
     const next = {
@@ -370,12 +349,13 @@ export function activateIframeWorkspace(
     notify();
     return next;
   }
-  const focused = getPageCards(MAIN_PAGE).find((card) => card.id === focusedCardId);
+  const appCards = cards.filter(isAppCard);
+  const focused = appCards.find((card) => card.id === focusedCardId);
   const focusedUrl = focused?.content.kind === "route" ? normalizeUrl(focused.content.url) : null;
   const existing = focused && focusedUrl
     && normalizedUrlKey(focusedUrl) === normalizedUrlKey(normalized)
     ? focused
-    : getPageCards(MAIN_PAGE).find((card) => card.content.kind === "route" && card.content.url === targetHref) ?? findCardByNormalizedUrl(normalized);
+    : appCards.find((card) => contentSourceUrl(card.content) === targetHref) ?? findCardByNormalizedUrl(normalized);
   if (existing) {
     let activated = existing;
     if (contentSourceUrl(existing.content) !== targetHref) {
@@ -407,7 +387,7 @@ export function activateIframeWorkspace(
     return card;
   }
 
-  if (activePage !== MAIN_PAGE) openPage(MAIN_PAGE);
+  returnToCanvas();
   const card = addCanvasCard(targetHref, undefined, { undoable: options.undoable });
   moveTo(card.id);
   focusCanvasCards([card.id], viewport);
@@ -486,13 +466,12 @@ export function duplicateCard(sourceId: string): CanvasCard | null {
   const size = { width: openingWidth(lastSize.width), height: lastSize.height };
   // A copy of a flow state is a plain page of the app, so it goes with the app.
   const beside = !source.content.flowState;
-  const position = beside ? { x: source.x + source.width + CARD_GAP, y: source.y } : nextCardPosition(getPageCards(MAIN_PAGE), CARD_GAP);
+  const position = beside ? { x: source.x + source.width + CARD_GAP, y: source.y } : nextAppPosition(size.height);
   const card: CanvasCard = {
     id: `card-${++cardIdCounter}`,
     content: { kind: "route", url: source.content.url },
     entrance: "linked",
     title: source.title,
-    ...(beside && source.page ? { page: source.page } : {}),
     ...position,
     width: size.width,
     height: size.height,
@@ -500,7 +479,7 @@ export function duplicateCard(sourceId: string): CanvasCard | null {
   const index = cards.indexOf(source);
   cards = [...cards.slice(0, index + 1), card, ...cards.slice(index + 1)];
   if (beside) {
-    const pushed = new Map(pushOverlappingCards(getPageCards(cardPage(card)), new Set([source.id, card.id]), CARD_GAP).map((item) => [item.id, item]));
+    const pushed = new Map(pushOverlappingCards(getPageCards(MAIN_PAGE), new Set([source.id, card.id]), CARD_GAP).map((item) => [item.id, item]));
     cards = cards.map((candidate) => pushed.get(candidate.id) ?? candidate);
   }
   lastUsedCardSize = { width: size.width, height: size.height };
@@ -513,104 +492,66 @@ export function findCardByArtifactId(artifactId: string): CanvasCard | undefined
   return cards.find((card) => card.content.kind === "iteration" && card.content.artifactId === artifactId);
 }
 
-function artifactCard(artifact: HtmlArtifactMetadata, page: PageId, position: { x: number; y: number }): CanvasCard {
-  return {
-    id: `card-${++cardIdCounter}`,
-    content: { kind: "iteration", artifactId: artifact.id, sourceUrl: artifactSourceUrl(artifact.sourceUrl, window.location.origin) },
-    title: artifact.title || null,
-    page,
-    x: position.x,
-    y: position.y,
-    width: Math.max(320, Math.round(artifact.viewport.width)),
-    height: Math.max(240, Math.round(artifact.viewport.height)),
-    entrance: "iteration",
-    animateEntrance: false,
-  };
+const DESIGN_ROW_MS = 120_000;
+let designRow: { readonly cardId: string; readonly at: number } | null = null;
+
+/** Designs that are put on the canvas one after another make a row under everything else. */
+function nextDesignPosition(height: number): { x: number; y: number } {
+  const last = designRow && Date.now() - designRow.at < DESIGN_ROW_MS && cards.find((card) => card.id === designRow!.cardId);
+  return last ? { x: rowEnd(getPageCards(MAIN_PAGE), last.y, height, CARD_GAP), y: last.y } : underEverything();
 }
 
-/** The page of the app that a design is for, placed to its left. The root is also what a design for no page says. */
-function sourceCard(design: CanvasCard): CanvasCard | null {
-  const url = contentSourceUrl(design.content);
-  if (new URL(url).pathname === "/") return null;
-  return {
-    id: `card-${++cardIdCounter}`,
-    content: { kind: "route", url },
-    title: null,
-    page: design.page,
-    x: design.x - CARD_GAP - design.width,
-    y: design.y,
-    width: design.width,
-    height: design.height,
-  };
-}
-
-/** Opens a design that is on disk but not on the canvas, on a page of its own. */
-export function addCanvasArtifact(artifact: HtmlArtifactMetadata): CanvasCard {
-  const existing = findCardByArtifactId(artifact.id);
-  if (existing) return existing;
+/** Puts designs on the canvas where they were before, or else in a row. */
+export function placeDesigns(artifacts: readonly HtmlArtifactMetadata[], { undoable = true }: { undoable?: boolean } = {}): CanvasCard[] {
   const before = cards;
-  const card = artifactCard(artifact, designPage(artifact.id), { x: 0, y: 0 });
-  const source = sourceCard(card);
-  const created = source ? [source, card] : [card];
-  cards = [...cards, ...created];
-  recordCreation(before, created);
-  notify();
-  return card;
-}
-
-const ARRIVAL_ROW_MS = 120_000;
-let arrivalRow: { readonly cardId: string; readonly at: number } | null = null;
-
-/** Designs for the same page of the app that arrive together share a page, so that they can be compared. */
-export function placeArrivedArtifacts(artifacts: readonly HtmlArtifactMetadata[]): CanvasCard[] {
-  const placing = artifacts.filter((artifact) => !findCardByArtifactId(artifact.id));
-  if (placing.length === 0) return [];
-  const before = cards;
-  const now = Date.now();
-  const rows = new Map<string, CanvasCard>();
-  const recent = arrivalRow && now - arrivalRow.at < ARRIVAL_ROW_MS && cards.find((card) => card.id === arrivalRow!.cardId);
-  if (recent) rows.set(contentSourceUrl(recent.content), recent);
   const placed: CanvasCard[] = [];
-  for (const artifact of placing) {
-    const source = artifactSourceUrl(artifact.sourceUrl, window.location.origin);
-    const previous = rows.get(source);
-    const page = previous ? cardPage(previous) : designPage(artifact.id);
-    const y = previous?.y ?? 0;
-    const row = getPageCards(page).filter((card) => card.y === y);
-    const card = artifactCard(artifact, page, { x: row.length ? Math.max(...row.map((other) => other.x + other.width)) + CARD_GAP : 0, y });
-    const companion = previous ? null : sourceCard(card);
-    cards = [...cards, ...(companion ? [companion] : []), card];
-    rows.set(source, card);
+  for (const artifact of artifacts) {
+    if (findCardByArtifactId(artifact.id)) continue;
+    const size = { width: Math.max(320, Math.round(artifact.viewport.width)), height: Math.max(240, Math.round(artifact.viewport.height)) };
+    const kept = designPlace(artifact.id);
+    const place = kept && areFree([kept]) ? kept : null;
+    const card: CanvasCard = {
+      id: `card-${++cardIdCounter}`,
+      content: { kind: "iteration", artifactId: artifact.id, sourceUrl: artifactSourceUrl(artifact.sourceUrl, window.location.origin) },
+      title: artifact.title || null,
+      ...(place ?? { ...nextDesignPosition(size.height), ...size }),
+      entrance: "iteration",
+      animateEntrance: false,
+    };
+    if (!place) designRow = { cardId: card.id, at: Date.now() };
+    cards = [...cards, card];
     placed.push(card);
   }
-  arrivalRow = { cardId: placed.at(-1)!.id, at: now };
-  recordCreation(before, cards.slice(before.length));
+  if (placed.length === 0) return placed;
+  if (undoable) recordCreation(before, placed);
   notify();
   return placed;
 }
 
-/**
- * Places an unlinked copy of a card. One made from the app gets a page of its own, and the frame it was made from comes
- * along; one made on the page of a design joins that page.
- */
-export function addCanvasIteration(sourceId: string, artifactId: string, position?: { x: number; y: number }, animateEntrance = true): CanvasCard | null {
+/** Brings the canvas in line with the designs on disk: one whose file is gone goes with it, and comes back with it too. */
+export function syncDesigns(artifacts: readonly HtmlArtifactMetadata[], gone: ReadonlySet<string>): void {
+  batchCanvasChanges(() => {
+    for (const card of cards) if (gone.has(iterationId(card.content) ?? "")) takeOff([card], { returns: true });
+    placeDesigns(artifacts.filter((artifact) => placeOf(designFile(artifact.id))?.returns), { undoable: false });
+  });
+}
+
+/** Places an unlinked copy of a card, under it unless there is a position. */
+export function addCanvasIteration(
+  sourceId: string,
+  artifactId: string,
+  { title, position, animateEntrance = true }: { readonly title?: string; readonly position?: { x: number; y: number } | undefined; readonly animateEntrance?: boolean } = {},
+): CanvasCard | null {
   const before = cards;
   const source = cards.find((card) => card.id === sourceId);
   if (!source || source.content.kind === "component") return null;
-  const joins = isDesignPage(cardPage(source));
-  const page = joins ? cardPage(source) : designPage(artifactId);
   const { width, height } = source;
-  // As the file is called.
-  const title = getCanvasCardLabel(source);
-  const place = joins ? position ?? iterationPosition(getPageCards(page), source, CARD_GAP) : { x: width + CARD_GAP, y: 0 };
   const iteration: CanvasCard = {
-    id: `card-${++cardIdCounter}`, content: { kind: "iteration", sourceUrl: contentSourceUrl(source.content), artifactId }, title, page,
-    width, height, ...place, entrance: "iteration", animateEntrance: joins && animateEntrance,
+    id: `card-${++cardIdCounter}`, content: { kind: "iteration", sourceUrl: contentSourceUrl(source.content), artifactId }, title: title ?? getCanvasCardLabel(source),
+    width, height, ...(position ?? iterationPosition(getPageCards(MAIN_PAGE), source, CARD_GAP)), entrance: "iteration", animateEntrance,
   };
-  const companion: CanvasCard | null = joins ? null : { id: `card-${++cardIdCounter}`, content: source.content, title: source.title, page, x: 0, y: 0, width, height };
-  const created = companion ? [companion, iteration] : [iteration];
-  cards = [...cards, ...created];
-  recordCreation(before, created, () => frameLifecycle().release(iteration.content, cards.map((card) => card.content)));
+  cards = [...cards, iteration];
+  recordCreation(before, [iteration], () => frameLifecycle().release(iteration.content, cards.map((card) => card.content)));
   notify();
   return iteration;
 }
@@ -657,9 +598,8 @@ function windowViewport(): { width: number; height: number } {
 export function findCardByNormalizedUrl(
   normalized: NormalizedUrl,
 ): CanvasCard | undefined {
-  return getPageCards(MAIN_PAGE).find((c) => {
-    if (c.content.kind !== "route") return false;
-    const n = normalizeUrl(c.content.url);
+  return cards.filter(isAppCard).find((c) => {
+    const n = normalizeUrl(contentSourceUrl(c.content));
     if (!n) return false;
     return normalizedUrlKey(n) === normalizedUrlKey(normalized);
   });
@@ -734,16 +674,16 @@ export function hydrateCanvasStore(
   newCamera: CanvasCamera,
   restoredFocusedCardId: string | null = null,
   restoredPresentation: CanvasPresentation = "focus",
-  restoredPageViews: ReadonlyMap<PageId, PageView> = new Map(),
+  restoredCanvasView: CanvasView | null = null,
 ): void {
   cards = newCards;
-  pageViews = new Map(restoredPageViews);
-  arrivalRow = null;
+  designRow = null;
   focusedCardId = newCards.some((card) => card.id === restoredFocusedCardId)
     ? restoredFocusedCardId
     : null;
   const focused = newCards.find((card) => card.id === focusedCardId);
   activePage = focused ? cardPage(focused) : MAIN_PAGE;
+  canvasView = activePage === COMPONENTS_PAGE ? restoredCanvasView : null;
   selectedCardId = null;
   const lastCard = newCards.at(-1);
   lastUsedCardSize = lastCard
@@ -779,6 +719,8 @@ export function useCanvasCardLabel(card: CanvasCard): string {
   return useSyncExternalStore(subscribe, label, label);
 }
 
+export const UNTITLED_DESIGN = "Untitled";
+
 function frameRoute(card: CanvasCard): { key: string; label: string } {
   const sourceUrl = contentSourceUrl(card.content);
   const normalized = normalizeUrl(sourceUrl);
@@ -789,18 +731,16 @@ function frameRoute(card: CanvasCard): { key: string; label: string } {
   };
 }
 
-export function getCanvasCardLabel(card: CanvasCard, frameCards: readonly CanvasCard[] = getPageCards(cardPage(card))): string {
-  const route = frameRoute(card);
-  const candidates = frameCards.some((candidate) => candidate.id === card.id) ? frameCards : [...frameCards, card];
-  const matchingFrames = candidates.filter((candidate) => frameRoute(candidate).key === route.key);
-  const matchingKind = matchingFrames.filter((candidate) => candidate.content.kind === card.content.kind);
-  const number = matchingKind.findIndex((candidate) => candidate.id === card.id) + 1;
-
+export function getCanvasCardLabel(card: CanvasCard): string {
   if (card.content.kind === "component") return card.content.name;
+  // As its file is called.
+  if (card.content.kind === "iteration") return card.title || UNTITLED_DESIGN;
   const flowState = flowStateOf(card.content);
   if (flowState) return flowState.tag ? `${flowState.label} · ${flowState.tag}` : flowState.label;
-  if (card.content.kind === "iteration") return `${route.label} · Unlinked frame ${number}`;
-  return number === 1 ? route.label : `${route.label} · Copy ${number}`;
+  const route = frameRoute(card);
+  const copies = cards.filter((candidate) => isAppCard(candidate) && frameRoute(candidate).key === route.key);
+  const number = copies.findIndex((candidate) => candidate.id === card.id) + 1;
+  return number > 1 ? `${route.label} · Copy ${number}` : route.label;
 }
 
 export function flowStateBinding(flow: FlowDefinition, state: FlowState): FlowStateBinding {
@@ -824,18 +764,19 @@ export function flowStateBinding(flow: FlowDefinition, state: FlowState): FlowSt
 }
 
 export function getFlowCards(flowId: string): readonly CanvasCard[] {
-  return getPageCards(flowPage(flowId));
+  return cards.filter((card) => flowStateOf(card.content)?.flowId === flowId);
 }
 
-function flowStateCard(flow: FlowDefinition, state: FlowState, x: number, y: number, size: { width: number; height: number }): CanvasCard {
+function flowStateCard(flow: FlowDefinition, state: FlowState, place: FrameGeometry): CanvasCard {
+  const flowState = flowStateBinding(flow, state);
   return {
     id: `card-${++cardIdCounter}`,
-    content: { kind: "route", url: flowRouteUrl(flowStateBinding(flow, state)), flowState: flowStateBinding(flow, state) },
+    content: { kind: "route", url: flowRouteUrl(flowState), flowState },
     title: state.label,
-    x,
-    y,
-    width: size.width,
-    height: size.height,
+    x: place.x,
+    y: place.y,
+    width: place.width,
+    height: place.height,
   };
 }
 
@@ -850,35 +791,48 @@ export function getCardEntrance(cardId: string): number | undefined {
   return undefined;
 }
 
-/** Opens the page of a flow, as it was left or at one of its states. */
-export function openFlowCards(flow: FlowDefinition, focusStateId?: string): void {
-  if (getFlowCards(flow.id).length === 0) {
-    const size = flow.viewport ?? FLOW_DEFAULT_VIEWPORT;
-    const grid = flowGrid(flow);
-    const until = Date.now() + FLOW_ENTRANCE_MS;
-    cards = [...cards, ...flow.states.map((state) => {
-      const place = grid.get(state.id) ?? { column: 0, row: 0 };
-      const card = flowStateCard(
-        flow,
-        state,
-        place.column * (size.width + FLOW_FRAME_GAP),
-        place.row * (size.height + FLOW_ROW_GAP),
-        size,
-      );
-      enteringCards.set(card.id, { column: place.column, until });
-      return card;
-    })];
-  }
-  const state = focusStateId && getFlowCards(flow.id).find((card) => flowStateOf(card.content)?.stateId === focusStateId);
-  if (!state) {
-    openPage(flowPage(flow.id));
-    return notify();
-  }
-  moveTo(state.id);
-  setCanvasPresentation("canvas");
+/** Puts the states of a flow on the canvas where they were before, or else under everything. */
+function placeFlow(flow: FlowDefinition, { undoable = true }: { undoable?: boolean } = {}): void {
+  const before = cards;
+  const size = flow.viewport ?? FLOW_DEFAULT_VIEWPORT;
+  const grid = flowGrid(flow);
+  const from = (left: number, top: number): FrameGeometry[] => flow.states.map((state) => {
+    const { column, row } = grid.get(state.id) ?? { column: 0, row: 0 };
+    return { x: left + column * (size.width + FLOW_FRAME_GAP), y: top + row * (size.height + FLOW_ROW_GAP), width: size.width, height: size.height };
+  });
+  const kept = placeOf(flowFile(flow.id))?.frames ?? {};
+  const asLeft = flow.states.flatMap((state) => kept[state.id] ?? []);
+  const under = underEverything();
+  // One that has other states now starts over, in the same corner.
+  const places = [
+    ...(asLeft.length === flow.states.length ? [asLeft] : []),
+    ...(asLeft.length > 0 ? [from(Math.min(...asLeft.map((frame) => frame.x)), Math.min(...asLeft.map((frame) => frame.y)))] : []),
+  ].find(areFree) ?? from(under.x, under.y);
+  const until = Date.now() + FLOW_ENTRANCE_MS;
+  const created = flow.states.map((state, index) => {
+    const card = flowStateCard(flow, state, places[index]!);
+    enteringCards.set(card.id, { column: grid.get(state.id)?.column ?? 0, until });
+    return card;
+  });
+  cards = [...cards, ...created];
+  if (undoable) recordCreation(before, created);
   notify();
-  const bounds = selectedBounds([state.id]);
-  if (bounds) placeBoardCamera(fitCamera(bounds, visibleViewport(), FIT_ALL_PADDING) ?? getBoardCamera());
+}
+
+/** Shows a flow on the canvas and goes to it, or to one of its states. */
+export function openFlowCards(flow: FlowDefinition, focusStateId?: string): void {
+  batchCanvasChanges(() => {
+    if (getFlowCards(flow.id).length === 0) placeFlow(flow);
+    const shown = getFlowCards(flow.id);
+    const state = shown.find((card) => flowStateOf(card.content)?.stateId === focusStateId);
+    const target = state ?? shown[0];
+    if (!target) return;
+    moveTo(target.id);
+    setCanvasPresentation("canvas");
+    notify();
+    const bounds = boundsOf(state ? [state] : shown);
+    placeBoardCamera((state ? fitCamera(bounds, visibleViewport(), FIT_ALL_PADDING) : fitFlowCamera(bounds, visibleViewport())) ?? getBoardCamera());
+  });
 }
 
 const FLOW_TITLE_ROOM = 104;
@@ -897,29 +851,33 @@ function fitFlowCamera(bounds: Bounds, viewport: { width: number; height: number
 }
 
 /**
- * Brings the cards of flows in line with the project's flow files. `complete` says that every file was read, so that a
- * flow that is not listed has no file, such as after changing branch.
+ * Brings the canvas in line with the project's flow files. `complete` says that every file was read, so that a flow that
+ * is not listed has no file, such as after changing branch. It goes, and comes back with its file.
  */
 export function syncFlowCards(flows: readonly FlowDefinition[], { complete = true }: { complete?: boolean } = {}): void {
   batchCanvasChanges(() => {
-    const ids = flows.map((flow) => flow.id);
-    if (complete) flowFiles = new Set(ids);
-    else if (flowFiles) flowFiles = new Set([...flowFiles, ...ids]);
-    notify();
-    // Before the ones that are gone go, so that a flow whose states were all renamed keeps its page open.
+    if (complete) {
+      const gone = cards.filter((card) => {
+        const flow = flowStateOf(card.content);
+        return !!flow && !flows.some((candidate) => candidate.id === flow.flowId);
+      });
+      takeOff(gone, { returns: true });
+    }
+    // Before the states that are gone go, so that a flow whose states were all renamed stays where it is.
     for (const flow of flows) {
-      const opened = getFlowCards(flow.id);
-      if (opened.length === 0) continue;
-      const seen = new Set(opened.map((card) => flowStateOf(card.content)?.stateId));
-      const added = flow.states.filter((state) => !seen.has(state.id));
-      if (added.length === 0) continue;
-      const size = opened[0]!;
-      let x = Math.max(...opened.map((card) => card.x + card.width)) + FLOW_FRAME_GAP;
-      for (const state of added) {
-        cards = [...cards, flowStateCard(flow, state, x, size.y, size)];
-        x += size.width + FLOW_FRAME_GAP;
+      const shown = getFlowCards(flow.id);
+      if (shown.length === 0) {
+        if (placeOf(flowFile(flow.id))?.returns) placeFlow(flow, { undoable: false });
+        continue;
       }
-      notify();
+      const seen = new Set(shown.map((card) => flowStateOf(card.content)?.stateId));
+      const { y, width, height } = shown[0]!;
+      let x = Math.max(...shown.map((card) => card.x + card.width)) + FLOW_FRAME_GAP;
+      for (const state of flow.states.filter((candidate) => !seen.has(candidate.id))) {
+        cards = [...cards, flowStateCard(flow, state, { x, y, width, height })];
+        x += width + FLOW_FRAME_GAP;
+        notify();
+      }
     }
     for (const card of cards) {
       const current = flowStateOf(card.content);
@@ -928,7 +886,7 @@ export function syncFlowCards(flows: readonly FlowDefinition[], { complete = tru
       const state = flow?.states.find((candidate) => candidate.id === current.stateId);
       if (!flow) continue;
       if (!state) {
-        removeCanvasCard(card.id);
+        takeOff([card]);
         continue;
       }
       const next = flowStateBinding(flow, state);

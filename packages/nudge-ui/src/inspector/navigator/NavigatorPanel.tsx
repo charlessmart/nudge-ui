@@ -4,22 +4,19 @@ import { getActiveCanvasDocument } from "../canvas/activeCanvasDocument.ts";
 import { isPageSurface } from "../canvas/pageSurface.ts";
 import { getLivePage } from "../livePage/livePage.ts";
 import { getFrameRegistryVersion, subscribeFrameRegistry } from "../canvas/projection.ts";
-import { AddFlowIntro, FlowFramesStyle, FlowProblems, FlowsIntro } from "../flows/FlowFrames.tsx";
+import { FlowFramesStyle } from "../flows/FlowFrames.tsx";
 import { LayerTree } from "../layers/LayerTree.tsx";
-import { isDemoRuntime } from "../runtime/runtimeConfig.ts";
-import { AddPageMenu } from "./AddPageMenu.tsx";
-import { PagesList } from "./PagesSection.tsx";
+import { FramesList } from "./FramesSection.tsx";
 import { toggleCollapsed, useCollapsed } from "./collapseStore.ts";
 
 interface CollapsibleSectionProps {
-  readonly id: "pages" | "layers";
+  readonly id: "frames" | "layers";
   readonly title: string;
   readonly className: string;
-  readonly actions?: ReactNode;
   readonly children: ReactNode;
 }
 
-function CollapsibleSection({ id, title, className, actions, children }: CollapsibleSectionProps): ReactElement {
+function CollapsibleSection({ id, title, className, children }: CollapsibleSectionProps): ReactElement {
   const collapsed = useCollapsed(`section:${id}`);
   const bodyId = useId();
   return (
@@ -38,7 +35,6 @@ function CollapsibleSection({ id, title, className, actions, children }: Collaps
             {title}
           </button>
         </h3>
-        {actions}
       </header>
       <div id={bodyId} className="navigator__section-body" hidden={collapsed}>
         {children}
@@ -49,22 +45,14 @@ function CollapsibleSection({ id, title, className, actions, children }: Collaps
 
 export function FramesView(): ReactElement {
   useSyncExternalStore(subscribeFrameRegistry, getFrameRegistryVersion);
-  const flowsEnabled = !isDemoRuntime();
   const hasCanvas = !isPageSurface() || getLivePage() !== null;
 
   return (
     <div className="navigator__frames-view">
-      {hasCanvas && flowsEnabled ? <FlowsIntro /> : null}
       {hasCanvas ? (
-        <CollapsibleSection
-          id="pages"
-          title="Pages"
-          className="navigator__section--pages"
-          actions={<AddPageMenu>{flowsEnabled ? (close) => <AddFlowIntro onCopied={close} /> : undefined}</AddPageMenu>}
-        >
+        <CollapsibleSection id="frames" title="Frames" className="navigator__section--frames">
           <FlowFramesStyle />
-          <PagesList />
-          {flowsEnabled ? <FlowProblems /> : null}
+          <FramesList />
         </CollapsibleSection>
       ) : null}
       <CollapsibleSection id="layers" title="Layers" className="navigator__section--layers">

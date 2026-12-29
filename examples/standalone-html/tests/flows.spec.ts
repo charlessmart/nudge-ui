@@ -22,14 +22,14 @@ async function screens(page: Page): Promise<string[]> {
 
 async function openFlowsView(page: Page): Promise<void> {
   await page.locator('[data-test="panel-view-pages"]').click();
-  await expect(page.locator('[data-test="navigator-pages"]')).toBeVisible();
+  await expect(page.locator('[data-test="navigator-frames"]')).toBeVisible();
 }
 
 async function openFlow(page: Page): Promise<void> {
   await page.goto("/");
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible({ timeout: 30_000 });
   await openFlowsView(page);
-  await page.locator('[data-page="flow:checkout"] [data-test="navigator-page-open"]').click();
+  await page.locator('[data-file="nudge/flows/checkout.json"] [data-test="navigator-file-open"]').click();
 }
 
 test("a flow shows every state of one URL side by side without touching the app or its data", async ({ page }) => {
@@ -58,17 +58,15 @@ test("a flow shows every state of one URL side by side without touching the app 
     expect(d).toMatch(/^M [\d. -]+( L [\d. -]+)+$/);
   }
 
-  const panel = page.locator('[data-page="flow:checkout"]');
+  const panel = page.locator('[data-file="nudge/flows/checkout.json"]');
   await expect(panel.getByRole("alert")).toContainText('Couldn\'t find a button named "Not on this page"');
   await expect(panel.getByRole("alert")).toContainText("The flow may be out of date.");
   await expect(panel.locator('[data-test="flows-blocked"]')).toHaveText("Blocked 1 write");
   await expect(panel.locator('[data-test="flows-unused"]')).toHaveText("1 mock matched no request");
   await expect(page.locator('[data-test="flow-frame-error"]')).toHaveCount(1);
 
-  await page.locator('[data-test="navigator-add-page"]').click();
-  await expect(page.locator('[data-test="navigator-add-page-menu"]')).toContainText("Ask your agent to map screen states as flows.");
-  await expect(page.locator('[data-test="navigator-add-page-menu"] [data-test="flows-copy-prompt"]')).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-test="navigator-folder-flows"]')).toContainText("nudge/flows");
+  await expect(page.locator('[data-test="navigator-folder-flows"] [data-test="flows-copy-prompt"]')).toHaveCount(1);
 
   await expect.poll(() => {
     try { return (JSON.parse(readFileSync(STATUS_FILE, "utf8")) as unknown[]).length; } catch { return 0; }

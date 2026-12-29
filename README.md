@@ -55,7 +55,7 @@ The canvas allows you to open multiple pages of you app to compare flows, respon
 
 **Unlink** (the unlink button beside a frame's URL) captures an unlinked frame: an independent HTML design with its own edits, which makes larger front-end design changes easier. Unlinked frames are stored under `.nudge/artifacts/`.
 
-The **Pages** list has the live app, every unlinked design and every flow, each on a canvas of its own. **Remove from canvas** takes a design off the canvas and keeps its file; **Delete** removes the file. When the file of a design or flow is gone, such as after changing branch, its frame says so until you clear it or the file is back.
+The **Frames** section of the sidebar lists the live frames, and under them what is on disk: **Unlinked** is `.nudge/artifacts/`, and **Flows** is `nudge/flows/`. The eye beside each shows it on the canvas or hides it, and its file stays where it is. When a file is deleted, or is not on the branch you change to, its frames leave the canvas; if it comes back, so do they, in the same place.
 
 The **Components** tab opens any component by itself, in all its variants and states. What you change there changes every place that uses it. In the app, an edit to a component that passes its props on is for that one use; **Push changes to** makes it an edit to the component, and **Edit main component** opens it.
 

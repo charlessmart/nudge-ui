@@ -3,6 +3,9 @@ export interface HtmlArtifactRevision {
   readonly preview: string;
 }
 
+/** Where unlinked frames are in a project, each in a folder of its own. */
+export const NUDGE_ARTIFACTS_DIRECTORY = ".nudge/artifacts";
+
 export interface HtmlArtifactMetadata {
   readonly id: string;
   readonly sourceUrl: string;

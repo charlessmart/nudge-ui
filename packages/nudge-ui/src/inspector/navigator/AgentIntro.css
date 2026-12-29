@@ -1,0 +1,58 @@
+.agent-intro {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  color: var(--text-primary);
+  font-size: var(--font-size-base);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.agent-intro p {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.agent-intro code {
+  font-size: inherit;
+}
+
+.agent-avatars {
+  --avatar-size: 28px;
+  --avatar-overlap: 8px;
+  --avatar-gap: 2px;
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--space-4);
+}
+
+.agent-avatars__avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  border-radius: 50%;
+  background: var(--surface-control-hover);
+  color: var(--text-primary);
+}
+
+.agent-avatars__avatar + .agent-avatars__avatar {
+  margin-left: calc(var(--avatar-overlap) * -1);
+}
+
+.agent-avatars__avatar:not(:last-child) {
+  --cut-x: calc(var(--avatar-size) * 1.5 - var(--avatar-overlap));
+  --cut-radius: calc(var(--avatar-size) / 2 + var(--avatar-gap));
+  mask-image: radial-gradient(
+    circle at var(--cut-x) 50%,
+    transparent calc(var(--cut-radius) - 0.5px),
+    #000 var(--cut-radius)
+  );
+}
+
+.agent-avatars__avatar svg {
+  width: 16px;
+  height: 16px;
+}

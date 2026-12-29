@@ -29,7 +29,7 @@ import emptyStateStyles from "../shell/EmptyState.css?inline";
 import layerRowStyles from "../layers/LayerRow.css?inline";
 import layerSwitcherStyles from "../layers/LayerSwitcher.css?inline";
 import navigatorStyles from "../navigator/NavigatorPanel.css?inline";
-import addPageMenuStyles from "../navigator/AddPageMenu.css?inline";
+import agentIntroStyles from "../navigator/AgentIntro.css?inline";
 import styleEditorStyles from "../styleEditors/StyleEditor.css?inline";
 import backgroundEditorStyles from "../styleEditors/BackgroundEditor.css?inline";
 import borderEditorStyles from "../styleEditors/BorderEditor.css?inline";
@@ -77,7 +77,7 @@ export const UI_STYLES = [
   layerRowStyles,
   layerSwitcherStyles,
   navigatorStyles,
-  addPageMenuStyles,
+  agentIntroStyles,
   styleEditorStyles,
   backgroundEditorStyles,
   borderEditorStyles,

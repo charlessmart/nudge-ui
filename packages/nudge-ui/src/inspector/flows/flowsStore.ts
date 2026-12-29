@@ -26,6 +26,8 @@ let snapshot: Snapshot = {
   load: "loading", flows: [], errors: [], status: [], replaying: new Set(), snapshots: [], sourceChangedAt: 0, liveCardId: null, snapshotsSupported: false,
 };
 let lastBody = "";
+/** Cards cannot change while a prompt is copied, so what was read then waits for the next poll. */
+let unsynced = false;
 let pollUsers = 0;
 let pollTimer: number | null = null;
 const listeners = new Set<() => void>();
@@ -48,8 +50,9 @@ async function poll(): Promise<void> {
       return;
     }
     const body = await response.text();
-    if (body === lastBody && snapshot.load === "ready") return;
+    if (body === lastBody && snapshot.load === "ready") return syncCards();
     lastBody = body;
+    unsynced = true;
     const parsed = JSON.parse(body) as FlowsResponse;
     const sourceChanged = snapshot.sourceRevision !== undefined && parsed.sourceRevision !== snapshot.sourceRevision;
     publish({
@@ -62,9 +65,15 @@ async function poll(): Promise<void> {
       sourceRevision: parsed.sourceRevision,
       ...(sourceChanged ? { sourceChangedAt: Date.now() } : {}),
     });
-    if (frameLifecycle().canEdit()) syncFlowCards(parsed.flows, { complete: parsed.errors.length === 0 });
+    syncCards();
   } catch {
   }
+}
+
+function syncCards(): void {
+  if (!unsynced || !frameLifecycle().canEdit()) return;
+  unsynced = false;
+  syncFlowCards(snapshot.flows, { complete: snapshot.errors.length === 0 });
 }
 
 function schedule(): void {

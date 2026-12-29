@@ -113,6 +113,7 @@ export function isEligibleElement(element: Element): boolean {
   const svgRoot = element.namespaceURI === SVG_NAMESPACE && element.localName === "svg";
   if (!svgRoot && element.namespaceURI !== HTML_NAMESPACE) return false;
   if (DOCUMENT_STRUCTURE_TAGS.has(element.tagName) || EXCLUDED_SUBTREE_TAGS.has(element.tagName)) return false;
+  if (element.id === "nudge-ui-root") return false;
   let current: Element | null = element.parentElement;
   while (current) {
     if (current.namespaceURI !== HTML_NAMESPACE) return false;

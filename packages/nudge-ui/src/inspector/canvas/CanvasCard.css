@@ -200,6 +200,19 @@
   cursor: grabbing;
 }
 
+/* A copy has the name of the page it was made from, so it says that it is one. */
+.canvas-card__kind {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .canvas-card__actions {
   display: flex;
   flex: 0 0 auto;
@@ -324,10 +337,6 @@
 }
 
 /* As readable as the bar above the frame, however far the canvas is zoomed out. */
-.canvas-card:not(.is-focus-presentation) .canvas-card__missing {
-  transform: scale(var(--canvas-toolbar-scale, 1));
-}
-
 .canvas-card__error-actions {
   display: flex;
   gap: var(--space-8);

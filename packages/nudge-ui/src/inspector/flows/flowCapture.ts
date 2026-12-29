@@ -1,11 +1,12 @@
 import { useEffect } from "react";
 import { flowRecipeHash, flowScenarioName, parseFlowSnapshotMetadata, type FlowSnapshotMetadata } from "../../transport/flows.ts";
 import { NUDGE_UI_FLOW_SNAPSHOTS_PATH } from "../../transport/routes.ts";
-import { getCanvasCards, getPageCards, getSelectedCardId, getVisibleBoardViewport, isFileMissing, subscribeCanvasCards } from "../canvas/canvasStore.ts";
+import { getActivePage, getCanvasCards, getFocusedCardId, getSelectedCardId, getVisibleBoardViewport, subscribeCanvasCards } from "../canvas/canvasStore.ts";
+import { MAIN_PAGE } from "../canvas/canvasPages.ts";
 import { flowRouteUrl, flowStateOf, type FlowStateBinding } from "../canvas/frameContent.ts";
 import { cardScreenDistance } from "../canvas/layout.ts";
 import { CANVAS_RENDERER_ATTR } from "../canvas/roleDetection.ts";
-import { getBoardCamera, subscribeCanvasView } from "../canvas/viewStore.ts";
+import { getBoardCamera, getCanvasPresentation, subscribeCanvasView } from "../canvas/viewStore.ts";
 import { canWriteWorkspace } from "../canvas/workspaceLease.ts";
 import { captureHtmlIteration } from "../iterations/capture.ts";
 import {
@@ -176,18 +177,31 @@ export function refreshFlowSnapshots(flowId: string, stateId?: string): void {
   scheduler?.runner.kick();
 }
 
+/** Every capture loads the app, so the flows that nobody looks at wait. All states of one that is in view are taken. */
+function flowsInView(): ReadonlySet<string> {
+  const active = getSelectedCardId() ?? getFocusedCardId();
+  const camera = getBoardCamera();
+  const viewport = getVisibleBoardViewport();
+  const onBoard = getCanvasPresentation() === "canvas" && getActivePage() === MAIN_PAGE;
+  return new Set(getCanvasCards()
+    .filter((card) => card.id === active || (onBoard && cardScreenDistance(card, camera, viewport) === 0))
+    .flatMap((card) => flowStateOf(card.content)?.flowId ?? []));
+}
+
 export function captureCandidates(flows: FlowsState = getFlowsSnapshot(), now = Date.now()): CaptureCandidate[] {
   const selected = getSelectedCardId();
   const camera = getBoardCamera();
   const viewport = getVisibleBoardViewport();
   const quiet = now - flows.sourceChangedAt >= SOURCE_QUIET_MS;
   const candidates = new Map<string, CaptureCandidate>();
-  for (const card of getPageCards()) {
+  const inView = flowsInView();
+  for (const card of getCanvasCards()) {
     const binding = flowStateOf(card.content);
-    if (!binding || isFileMissing(card)) continue;
+    if (!binding) continue;
     const key = statusKey(binding.flowId, binding.stateId);
     const stored = flows.snapshots.find((item) => item.flowId === binding.flowId && item.stateId === binding.stateId);
     const refresh = refreshRequests.has(key);
+    if (!refresh && !inView.has(binding.flowId)) continue;
     const staleness = snapshotStaleness(binding, stored, flows.sourceRevision);
     if (!refresh && staleness === null) continue;
     if (!refresh && staleness === "source" && !quiet) continue;

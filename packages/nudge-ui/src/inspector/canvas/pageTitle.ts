@@ -1,14 +1,12 @@
-import { COMPONENTS_PAGE, isDesignPage, MAIN_PAGE, type PageId } from "./canvasPages.ts";
-import { getCanvasCardLabel, getPageCards } from "./canvasStore.ts";
-import { flowStateOf, iterationId } from "./frameContent.ts";
+import { COMPONENTS_PAGE, type PageId } from "./canvasPages.ts";
+import { getCanvasCardLabel, getCanvasCards, getCanvasView, getFocusedCardId, getPageCards } from "./canvasStore.ts";
+import { flowStateOf } from "./frameContent.ts";
 
-export const MAIN_PAGE_TITLE = "Live app";
-
+/** What somebody would call what is open, or the frame that a component was opened from. */
 export function pageTitle(page: PageId): string {
-  if (page === MAIN_PAGE) return MAIN_PAGE_TITLE;
-  const cards = getPageCards(page);
-  if (page === COMPONENTS_PAGE) return cards[0]?.title ?? "Component";
-  if (!isDesignPage(page)) return flowStateOf(cards[0]?.content)?.flowTitle ?? "Flow";
-  const design = cards.find((card) => iterationId(card.content));
-  return design ? design.title || getCanvasCardLabel(design) : "Design";
+  if (page === COMPONENTS_PAGE) return getPageCards(COMPONENTS_PAGE)[0]?.title ?? "Component";
+  const cardId = getCanvasView()?.cardId ?? getFocusedCardId();
+  const card = getCanvasCards().find((candidate) => candidate.id === cardId);
+  if (card?.content.kind === "iteration") return getCanvasCardLabel(card);
+  return flowStateOf(card?.content)?.flowTitle ?? "Live app";
 }

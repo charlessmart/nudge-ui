@@ -16,6 +16,7 @@ export async function showCanvas(page: Page): Promise<void> {
 
 export async function clickFrameAction(page: Page, action: Locator): Promise<void> {
   await waitForCanvasTransition(page);
+  await expect(action).toBeEnabled();
   const cardId = await action.evaluate((element) => element.closest(".canvas-card")?.getAttribute("data-card-id"));
   if (!cardId) throw new Error("Frame action has no owning frame");
   await page.locator(`[data-card-id="${cardId}"]`).hover();

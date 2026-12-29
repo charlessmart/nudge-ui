@@ -62,6 +62,8 @@ export interface FlowEdge {
 }
 
 export interface FlowDefinition {
+  /** Where it was read from. */
+  readonly file?: string;
   readonly version: 1;
   readonly id: string;
   readonly title: string;

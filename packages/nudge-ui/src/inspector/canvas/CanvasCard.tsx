@@ -21,8 +21,6 @@ import {
   navigateCard,
   getCardEntrance,
   getCanvasCards,
-  clearMissingCard,
-  useFileMissing,
   type CanvasCard as CanvasCardData,
 } from "./canvasStore.ts";
 import { getBoardCamera, type CanvasPresentation } from "./viewStore.ts";
@@ -57,14 +55,14 @@ import {
 import { getDraftContentsForCard } from "../drafts/store.ts";
 import { deleteDesign, removeFrame } from "../workspace/commands.ts";
 import { showToast } from "../ui/Toast.tsx";
-import { cardPage, isDesignPage } from "./canvasPages.ts";
 import { artifactDocumentUrl } from "../iterations/client.ts";
 import { CanvasCardHeader } from "./CanvasCardHeader.tsx";
 import { PagePicture } from "./PagePicture.tsx";
+import { fileOf } from "./places.ts";
 
 export interface CanvasCardProps {
   card: CanvasCardData;
-  /** Whether its page is the one that is open. */
+  /** False for the canvas while a component is open, and the other way around. */
   onOpenPage?: boolean;
   presentation?: CanvasPresentation;
   presentationCard?: boolean;
@@ -118,8 +116,7 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
   const flows = useFlowsState();
   const flowSource = flowState ? flowFrameSource(flows, card.id, flowState) : null;
   const flowMode = flowSource?.mode ?? null;
-  const missing = useFileMissing(card);
-  const hasFrame = !missing && (activity === "running" || activity === "paused") && flowMode !== "pending";
+  const hasFrame = (activity === "running" || activity === "paused") && flowMode !== "pending";
   // A new document element per recipe and per mode, so a frame never carries a scenario or a renderer across them.
   const frameKey = !hasFrame ? "none"
     : iterationId(card.content) ?? (flowState ? `${flowStateRevision(flowState) ?? ""}:${flowMode ?? ""}` : "live");
@@ -135,7 +132,8 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
   const [creatingIteration, setCreatingIteration] = useState(false);
   const [iterationError, setIterationError] = useState<string | null>(null);
   const runtimeConfig = useNudgeUiRuntimeConfig();
-  const canRemove = useCanRemoveCanvasCard(card.id) && !missing;
+  const canRemove = useCanRemoveCanvasCard(card.id);
+  const onDisk = fileOf(card.content) !== null;
   const routeLabel = useCanvasCardLabel(card);
   const frameLabel = runtimeConfig.demo === true && runtimeConfig.demoCardLabels?.length && card.title
     ? card.title
@@ -241,7 +239,7 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
     if (!artifactId) return;
     if (getSelectedCardId() === card.id) setSelectedElement(null);
     try { await deleteDesign(artifactId); }
-    catch (error) { showToast({ tone: "error", title: "Could not delete the design", description: error instanceof Error ? error.message : undefined }); }
+    catch (error) { showToast({ tone: "error", title: "Could not delete the file", description: error instanceof Error ? error.message : undefined }); }
   }
 
   async function handleIteration(position?: { x: number; y: number }): Promise<string | undefined> {
@@ -408,8 +406,7 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
 
     e.stopPropagation();
     e.preventDefault();
-    const joinsPage = isDesignPage(cardPage(card));
-    const iterationDrag = e.altKey && joinsPage && !!onCreateIteration && loadState === "ready" && !creatingIteration;
+    const iterationDrag = e.altKey && !!onCreateIteration && loadState === "ready" && !creatingIteration;
     const commitMove = iterationDrag ? null : beginCardGeometryChange(card.id);
     let moved = false;
     let iterationId: string | undefined;
@@ -620,22 +617,17 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
           iterationBusy={creatingIteration}
           iterationDisabled={loadState !== "ready"}
           iterationError={iterationError}
-          onShowFocus={onShowFocus && !missing ? () => onShowFocus(card.id) : undefined}
-          onDuplicate={onDuplicate && !missing && card.content.kind === "route" ? () => onDuplicate(card.id) : undefined}
-          onCreateIteration={onCreateIteration && !missing && card.content.kind !== "component" ? () => void handleIteration() : undefined}
+          onShowFocus={onShowFocus ? () => onShowFocus(card.id) : undefined}
+          onDuplicate={onDuplicate && card.content.kind === "route" ? () => onDuplicate(card.id) : undefined}
+          onCreateIteration={onCreateIteration && card.content.kind !== "component" ? () => void handleIteration() : undefined}
           onRemove={handleRemove}
-          onDelete={iterationId(card.content) && !missing ? () => void handleDelete() : undefined}
+          onDelete={iterationId(card.content) ? () => void handleDelete() : undefined}
           onNavigate={navigate}
           onPointerDown={handleToolbarPointerDown}
         />
       ) : null}
       <div className={`canvas-card__frame${activity === "paused" ? " is-paused" : ""}`}>
-        {missing ? (
-          <div className="canvas-card__error canvas-card__missing" data-test={`canvas-card-missing-${card.id}`}>
-            <p>File deleted</p>
-            <Button size="compact" variant="secondary" data-test={`canvas-card-clear-${card.id}`} onClick={() => clearMissingCard(card.id)}>Clear</Button>
-          </div>
-        ) : loadState === "loading" && flowMode !== "pending" && flowMode !== "snapshot" ? (
+        {loadState === "loading" && flowMode !== "pending" && flowMode !== "snapshot" ? (
           <div className="canvas-card__loading" data-test={`canvas-card-loading-${card.id}`}>
             Loading preview...
           </div>
@@ -644,7 +636,7 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
             <p>{errorMessage || "Frame could not be loaded"}</p>
             <div className="canvas-card__error-actions">
               <Button size="compact" variant="secondary" onClick={handleReload}>Retry</Button>
-              {canRemove ? <Button size="compact" variant="secondary" onClick={handleRemove}>Remove from canvas</Button> : null}
+              {canRemove ? <Button size="compact" variant="secondary" onClick={handleRemove}>{onDisk ? "Hide" : "Remove from canvas"}</Button> : null}
             </div>
           </div>
         ) : null}
@@ -662,8 +654,8 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
           data-test={`canvas-card-iframe-${card.id}`}
         />}
-        {loadState === "error" || missing ? null : <PagePicture cardId={card.id} frame={readyFrame} />}
-        {flowState && flowSource && !missing ? <FlowFrameStatus cardId={card.id} binding={flowState} source={flowSource} /> : null}
+        {loadState === "error" ? null : <PagePicture cardId={card.id} frame={readyFrame} />}
+        {flowState && flowSource ? <FlowFrameStatus cardId={card.id} binding={flowState} source={flowSource} /> : null}
         {readyFrame ? <SketchMarks cardId={card.id} host={readyFrame} placement="card" /> : null}
       </div>
       {(!onOpenPage ? [] : presentation === "canvas" ? RESIZE_HANDLES : isFocusPresentationCard ? FOCUS_RESIZE_HANDLES : []).map((handle) => (

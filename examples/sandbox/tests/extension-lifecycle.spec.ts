@@ -237,7 +237,7 @@ test("the Pages panel shows only the page layers", async ({ extension }) => {
   const tree = page.locator('[data-test="layer-tree"]');
   await expect(tree).toBeVisible();
   await expect(page.locator('[data-test="navigator-frames"]')).toHaveCount(0);
-  await expect(page.locator('[data-test="navigator-add-page"]')).toHaveCount(0);
+  await expect(page.locator('[data-test="navigator-folder-unlinked"]')).toHaveCount(0);
   await expect(page.locator('[data-test="navigator-flows"]')).toHaveCount(0);
   await expect(page.locator('[data-test="flows-panel"]')).toHaveCount(0);
   await expect(page.locator('[data-test="flows-empty"]')).toHaveCount(0);

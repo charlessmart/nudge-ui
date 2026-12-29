@@ -1,16 +1,6 @@
-.flows-panel__copy-problem {
-  margin: 0 var(--space-8) var(--space-8);
-  text-align: center;
-}
-
-.flows-panel__errors code {
+.flows-panel__problem code {
   font-size: inherit;
   word-break: break-word;
-}
-
-.flows-panel__errors {
-  display: grid;
-  gap: var(--space-4);
 }
 
 .flows-panel__state {
@@ -20,7 +10,7 @@
   gap: var(--space-8);
   width: 100%;
   min-height: var(--control-height-large);
-  padding: 0 var(--space-8) 0 calc(var(--space-8) * 2 + 30px);
+  padding: 0 var(--space-8) 0 calc(var(--space-8) * 3 + 44px);
   border: 0;
   border-radius: var(--radius-4);
   background: transparent;
@@ -73,9 +63,14 @@
   line-height: 1.4;
 }
 
-.navigator__page-frames .flows-panel__problem,
-.navigator__page-frames .flows-panel__blocked {
+.navigator__children .flows-panel__problem,
+.navigator__children .flows-panel__blocked {
   margin-left: calc(var(--space-8) * 2 + 30px);
+}
+
+.navigator__children .navigator__children .flows-panel__problem,
+.navigator__children .navigator__children .flows-panel__blocked {
+  margin-left: calc(var(--space-8) * 3 + 44px);
 }
 
 .flows-panel__problem { color: var(--danger-text); }

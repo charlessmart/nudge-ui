@@ -7,14 +7,13 @@ import {
   getCanvasCards,
   getFocusedCardId,
   getActivePage,
-  getPageViews,
+  getCanvasView,
   getSelectedCardId,
   getVisibleBoardViewport,
-  isFileMissing,
   subscribeCanvasCards,
   type CanvasCard,
 } from "./canvasStore.ts";
-import { cardPage, MAIN_PAGE } from "./canvasPages.ts";
+import { cardPage } from "./canvasPages.ts";
 import { contentSourceUrl, flowStateOf } from "./frameContent.ts";
 import { cardScreenDistance } from "./layout.ts";
 import { takePagePicture, type PagePicture } from "./pagePictures.ts";
@@ -107,9 +106,8 @@ function isLoaded(frame: Frame | undefined): boolean {
   return frame?.activity === "running" || frame?.activity === "paused";
 }
 
-/** A flow state that has not been captured yet has no page to load, and neither has a card whose file is gone. */
+/** A flow state that has not been captured yet has no page to load. */
 function hasPage(card: CanvasCard): boolean {
-  if (isFileMissing(card)) return false;
   const flow = flowStateOf(card.content);
   return !flow || flowFrameSource(getFlowsSnapshot(), card.id, flow).mode !== "pending";
 }
@@ -214,8 +212,8 @@ function notify(): void {
 function canPutAway(cardId: string): boolean {
   const frame = frames.get(cardId);
   const page = getRegisteredFrames().get(cardId)?.contentDocument;
-  // The app is what every other page comes back to.
-  if (getActivePage() !== MAIN_PAGE && getPageViews().get(MAIN_PAGE)?.cardId === cardId) return false;
+  // A component goes back to it.
+  if (getCanvasView()?.cardId === cardId) return false;
   return frame?.activity === "paused" && !frame.near && !!page && !usedPages.has(page);
 }
 

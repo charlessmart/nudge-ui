@@ -68,10 +68,9 @@ export async function prepareHandoff(request: HandoffRequest): Promise<PreparedH
 }
 
 export async function prepareIterationImplementationPrompt(request: HandoffRequest): Promise<string> {
-  const cards = getCanvasCards();
-  const card = cards.find((candidate) => candidate.id === request.cardId);
+  const card = getCanvasCards().find((candidate) => candidate.id === request.cardId);
   if (card?.content.kind !== "iteration") throw new Error("Select an unlinked frame to implement in the app.");
-  const label = getCanvasCardLabel(card, cards);
+  const label = getCanvasCardLabel(card);
   const page = pageRoute(card.content.sourceUrl);
   const { changes, structuralChanges, comments } = await prepareDraftHandoff(request);
   const instructions = request.customInstructions.trim();
