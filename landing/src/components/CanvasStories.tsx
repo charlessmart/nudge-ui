@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { IconBoltFilled, IconCopy, IconUnlink } from "@tabler/icons-react";
+import { IconBoltFilled, IconUnlink } from "@tabler/icons-react";
 import { useRevealOnce } from "./FeatureBento";
 import "./CanvasStories.css";
 
@@ -37,7 +37,6 @@ function IterationsArt(): ReactNode {
       <Frame label="Pricing" screen="columns" />
       <Frame label="Pricing 2" screen="rows" />
       <Frame label="Pricing 3" screen="feature" selected />
-      <span className="cs-copy"><IconCopy size={12} stroke={1.75} />Copy prompt for live app</span>
     </div>
   );
 }

@@ -21,8 +21,6 @@
   grid-template-columns: 252px minmax(0, 1fr);
   column-gap: 56px;
   align-items: start;
-  padding-block: 40px 56px;
-  border-top: 1px solid var(--lp-divider, rgba(0, 0, 0, 0.08));
   opacity: 0;
   filter: blur(6px);
   transform: translateY(16px);
@@ -33,8 +31,8 @@
   transition-delay: calc(var(--cs-index, 0) * 120ms);
 }
 
-.cs-story:last-child {
-  padding-bottom: 0;
+.cs-story + .cs-story {
+  margin-top: 88px;
 }
 
 .cs[data-visible="true"] .cs-story {
@@ -217,8 +215,7 @@
   margin-top: calc(var(--cs-label) + var(--cs-frame-height) / 2 - 35px);
 }
 
-.cs-unlink-button,
-.cs-copy {
+.cs-unlink-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -227,23 +224,10 @@
   font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
-}
-
-.cs-unlink-button {
   height: 24px;
   background: #fff;
   box-shadow: var(--cs-popup-shadow);
   color: var(--cs-ink);
-}
-
-.cs-copy {
-  grid-column: 1 / -1;
-  justify-self: end;
-  height: 28px;
-  margin-top: 18px;
-  padding-inline: 10px;
-  background: var(--cs-red-face);
-  color: #fff;
 }
 
 .cs-art--flows {
