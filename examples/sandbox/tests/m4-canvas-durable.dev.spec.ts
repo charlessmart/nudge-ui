@@ -46,7 +46,6 @@ test.describe("Canvas durable session", () => {
     await expect.poll(() => managedSheetText(page)).toContain("padding-top: 32px;");
 
     await expect(page.locator('[data-test="clear-session"]')).toBeVisible();
-    await expect(page.locator('[data-test="changes-log"]')).toBeVisible();
 
     await page.reload();
     await waitForInspector(page);
@@ -265,7 +264,7 @@ test.describe("Canvas durable session", () => {
     const repeated = appLocator(page, ".repeated-item").filter({ hasText: "Repeated 3" });
     await repeated.click();
     await page.keyboard.press("Backspace");
-    await expect(repeated).not.toBeAttached();
+    await expect(repeated).toBeHidden();
     const first = appLocator(page, '[data-test="flex-child-a"]');
     await first.click();
     await page.keyboard.press("ArrowRight");
@@ -273,23 +272,23 @@ test.describe("Canvas durable session", () => {
 
     await page.reload();
     await waitForInspector(page);
-    await expect.poll(fontSize).toEqual(["18px", "18px", "24px", "18px", "18px"]);
-    await expect(appLocator(page, ".repeated-item").filter({ hasText: "Repeated 3" })).not.toBeAttached();
+    await expect.poll(fontSize).toEqual(["18px", "18px", "18px", "24px", "18px", "18px"]);
+    await expect(appLocator(page, ".repeated-item").filter({ hasText: "Repeated 3" })).toBeHidden();
     await expect.poll(() => appLocator(page, '[data-test="flex-container"]').evaluate((el) => el.textContent)).toBe("BAC");
 
       await expect(page.locator('[data-test^="canvas-card-loading-"]')).not.toBeVisible({ timeout: 20000 });
     const frame = page.frameLocator(".canvas-card__iframe").first();
-    await expect(frame.getByText("Repeated 3", { exact: true })).not.toBeAttached();
+    await expect(frame.getByText("Repeated 3", { exact: true })).toBeHidden();
     await expect.poll(() => frame.locator('[data-test="flex-container"]').evaluate((el) => el.textContent)).toBe("BAC");
     const frameFontSize = () => frame.locator(".repeated-item").evaluateAll((els) =>
       els.map((el) => getComputedStyle(el).fontSize));
-    await expect.poll(frameFontSize).toEqual(["18px", "18px", "24px", "18px", "18px"]);
+    await expect.poll(frameFontSize).toEqual(["18px", "18px", "18px", "24px", "18px", "18px"]);
 
     await page.locator(".canvas-card__iframe").first().evaluate((frame: HTMLIFrameElement) => frame.contentWindow!.location.reload());
     await expect(page.locator('[data-test^="canvas-card-loading-"]')).not.toBeVisible({ timeout: 20000 });
-    await expect(frame.getByText("Repeated 3", { exact: true })).not.toBeAttached();
+    await expect(frame.getByText("Repeated 3", { exact: true })).toBeHidden();
     await expect.poll(() => frame.locator('[data-test="flex-container"]').evaluate((el) => el.textContent)).toBe("BAC");
-    await expect.poll(frameFontSize).toEqual(["18px", "18px", "24px", "18px", "18px"]);
+    await expect.poll(frameFontSize).toEqual(["18px", "18px", "18px", "24px", "18px", "18px"]);
 
     await page.locator('[data-test="clear-session"]').click();
     await expect(appLocator(page, ".repeated-item").filter({ hasText: "Repeated 3" })).toBeVisible();

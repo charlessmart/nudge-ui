@@ -7,7 +7,7 @@ test("renders real editors and resets local fixture state", async ({ page }) => 
   const fixture = page.locator(".workbench-preview");
   await expect(fixture.locator('[data-test="typography"]')).toBeVisible();
   await expect(fixture.locator('[data-test="edit-scope"]')).toContainText("Linked (3)");
-  await fixture.getByRole("button", { name: "Unlink", exact: true }).click();
+  await fixture.getByRole("button", { name: "Unlink element", exact: true }).click();
   await expect(fixture.locator('[data-test="edit-scope"]')).toContainText("Unlinked");
   await page.getByRole("button", { name: "Reset fixture" }).click();
   await expect(fixture.locator('[data-test="edit-scope"]')).toContainText("Linked (3)");
@@ -21,10 +21,10 @@ test("keeps controlled token menus inside the fixture and resets their values", 
   const token = fixture.locator('[data-test="suggestion-item"]').filter({ hasText: "--fixture-radius-large" });
   await expect(token).toBeVisible();
   await token.click();
-  await expect(fixture.locator('[data-property="border-radius"] [data-test="token-chip"]')).toContainText("--fixture-radius-large");
+  const value = fixture.locator('[data-property="border-radius"] input[aria-hidden="true"]');
+  await expect(value).toHaveValue(/--fixture-radius-large/);
   await page.getByRole("button", { name: "Reset fixture" }).click();
-  await expect(fixture.locator('[data-property="border-radius"] [data-test="token-chip"]')).toContainText("--fixture-radius");
-  await expect(fixture.locator('[data-property="border-radius"] [data-test="token-chip"]')).not.toContainText("--fixture-radius-large");
+  await expect(value).toHaveValue(/--fixture-radius(?!-large)/);
 });
 
 test("inspects the real panel source and exports the edit using Nudge", async ({ page, context }) => {

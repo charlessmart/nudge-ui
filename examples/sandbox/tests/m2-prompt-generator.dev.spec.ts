@@ -129,21 +129,17 @@ test.describe("clipboard permissions", () => {
     expect(prompt).not.toContain("existing design tokens and logical properties");
   });
 
-  test("dev: general settings navigates between prompt and token sections", async ({ page }) => {
+  test("dev: settings hold the custom instructions, and tokens have a tab of their own", async ({ page }) => {
     await openEditor(page, "/playground");
 
     await page.locator('[data-test="settings-button"]').click();
 
     await expect(page.locator('[data-test="settings-dialog"]')).toBeVisible();
-    await expect(page.locator('[data-test="settings-nav-mcp"]')).toHaveCount(0);
-
-    await expect(page.locator('[data-test="settings-nav-tokens"]')).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await page.locator('[data-test="panel-view-tokens"]').click();
-    await expect(page.locator('[data-test="tokens-panel"]')).toBeVisible();
-
     await page.locator('[data-test="settings-nav-instructions"]').click();
     await expect(page.locator('[data-test="prompt-custom-instructions"]')).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.locator('[data-test="panel-view-tokens"]').click();
+    await expect(page.locator('[data-test="document-tokens"]')).toBeVisible();
   });
 
   test("dev: copy prompt exports only the final destination after repeated moves", async ({ page }) => {
@@ -151,6 +147,7 @@ test.describe("clipboard permissions", () => {
     const item = app.locator('[data-test="flex-child-a"]');
     await item.click();
     await item.press("ArrowDown");
+    await expect.poll(() => app.locator('[data-test="flex-container"]').textContent()).toBe("BAC");
     await item.press("ArrowDown");
     await expect.poll(() => app.locator('[data-test="flex-container"]').textContent()).toBe("BCA");
 

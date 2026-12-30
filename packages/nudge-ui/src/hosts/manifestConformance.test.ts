@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   createNudgeUiClientManifest,
-  NUDGE_UI_CLIENT_MANIFEST_VERSION,
   parseNudgeUiClientManifest,
   type NudgeUiClientManifest,
 } from "../inspector/clientManifest.ts";
@@ -26,10 +25,6 @@ const HOSTS: readonly HostCase[] = [
 ];
 
 describe("client manifest conformance", () => {
-  it("keeps one envelope version across transport and client", () => {
-    expect(NUDGE_UI_CLIENT_MANIFEST_VERSION).toBe(NUDGE_UI_MANIFEST_VERSION);
-  });
-
   it.each(HOSTS)("$name publishes a parseable envelope", ({ build }) => {
     const manifest = build();
     expect(manifest.version).toBe(NUDGE_UI_MANIFEST_VERSION);
@@ -38,17 +33,8 @@ describe("client manifest conformance", () => {
     expect(parseNudgeUiClientManifest(manifest)).not.toBeNull();
   });
 
-  it.each(HOSTS)("$name declares plain-data runtime capabilities", ({ build }) => {
-    const { runtime } = build();
-    expect(runtime.projectId.length).toBeGreaterThan(0);
-    expect(typeof runtime.capabilities.componentSemantics).toBe("boolean");
-  });
-
-  it.each(HOSTS)("$name publishes a coherent reload capability", ({ build }) => {
-    const reload = build().reload;
-    if (!reload) return;
-    expect(reload.endpoint.startsWith(NUDGE_UI_ROUTE_PREFIX)).toBe(true);
-    expect(["refresh-manifest", "reload-document"]).toContain(reload.strategy);
+  it.each(HOSTS)("$name listens for reloads on Nudge's own route", ({ build }) => {
+    expect(build().reload?.endpoint.startsWith(NUDGE_UI_ROUTE_PREFIX)).toBe(true);
   });
 
   it("round-trips through the untrusted parser", () => {

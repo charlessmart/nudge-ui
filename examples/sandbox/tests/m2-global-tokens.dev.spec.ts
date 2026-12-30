@@ -10,10 +10,12 @@ async function consumerBackgrounds(page: import("@playwright/test").Page): Promi
   }));
 }
 
-test("dev: Tokens settings edits only the active theme token and updates every consumer", async ({ page }) => {
+test("dev: Tokens settings edits only the chosen theme's token and updates every consumer", async ({ page }) => {
   await openEditor(page, "/playground");
   await (await getAppFrame(page)).evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
   await openTokensSettings(page);
+  await page.locator('[data-test="token-mode"]').click();
+  await page.getByRole("option", { name: "Dark" }).click();
 
   const row = page.locator('[data-test="global-token-row"][data-token-name="--color-surface-raised"]');
   await expect(row).toBeVisible();
@@ -28,8 +30,7 @@ test("dev: Tokens settings edits only the active theme token and updates every c
   await input.fill("#123456");
   await input.press("Enter");
 
-  await expect.poll(() => managedSheetText(page)).toContain(':root[data-theme="dark"]');
-  await expect.poll(() => managedSheetText(page)).toContain("--color-surface-raised: #123456;");
+  await expect.poll(() => managedSheetText(page)).toMatch(/:root\[data-theme="dark"\]\S* \{ --color-surface-raised: #123456; \}/);
   await expect.poll(() => consumerBackgrounds(page)).toEqual(["rgb(18, 52, 86)", "rgb(18, 52, 86)"]);
 
   await (await getAppFrame(page)).evaluate(() => document.documentElement.removeAttribute("data-theme"));
@@ -48,6 +49,10 @@ test("dev: Tokens settings searches the global catalog", async ({ page }) => {
 test("dev: nested token wrappers are preserved through the catalog and managed preview", async ({ page }) => {
   await openEditor(page, "/conformance");
   await openTokensSettings(page);
+  await page.locator('[data-test="token-stylesheet"]').click();
+  await page.getByRole("option", { name: /src\/conformance\.css/ }).click();
+  await page.locator('[data-test="token-mode"]').click();
+  await page.getByRole("option", { name: "≥ 1px · ≥ 1px" }).click();
 
   const row = page.locator('[data-test="global-token-row"][data-token-name="--conformance-nested"]');
   await expect(row).toBeVisible();

@@ -57,9 +57,9 @@ test("extension multi-selection shows the shared corner radius", async ({ page }
   await expect(page.locator('[data-test="border-radius-editor"]')).toHaveAttribute("data-expanded", "false");
 });
 
-for (const { property, value, painted } of [
-  { property: "border-radius", value: "0", painted: "0px" },
-  { property: "font-size", value: "32", painted: "32px" },
+for (const { property, value, painted, shown } of [
+  { property: "border-radius", value: "0", painted: "0px", shown: /^0(px)?$/ },
+  { property: "font-size", value: "32", painted: "32px", shown: "32px" },
 ]) {
   test(`extension ${property} group edit stays current after reselection`, async ({ page }) => {
     const content = await openFixture(page);
@@ -77,7 +77,7 @@ for (const { property, value, painted } of [
     await content.locator("#other").click();
     for (const id of ["first", "second"]) {
       await content.locator(`#${id}`).click();
-      await expect(input).toHaveValue(painted);
+      await expect(input).toHaveValue(shown);
     }
   });
 }

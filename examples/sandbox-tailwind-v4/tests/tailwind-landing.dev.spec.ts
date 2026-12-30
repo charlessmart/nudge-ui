@@ -48,9 +48,7 @@ test("dev: Tailwind post-transform theme tokens reach the virtual catalog", asyn
 test("dev: Tailwind local aliases remain identifiable in the inspector", async ({ page }) => {
   const app = await openEditor(page, "/tailwind");
   await waitForInspector(page);
-  await app.locator("#notes blockquote").evaluate((element) => {
-    element.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
-  });
+  await app.locator("#notes blockquote").click();
 
   await expect.poll(async () => page.evaluate(() => {
     const root = document.getElementById("nudge-ui-root")?.shadowRoot;
@@ -63,9 +61,7 @@ test("dev: Tailwind local aliases remain identifiable in the inspector", async (
 test("dev: Tailwind inherited color resolves from an ancestor utility", async ({ page }) => {
   const app = await openEditor(page, "/tailwind");
   await waitForInspector(page);
-  await app.locator("#tailwind-title").evaluate((element) => {
-    element.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
-  });
+  await app.locator("#tailwind-title").click();
 
   await expect.poll(async () => page.evaluate(() => {
     const root = document.getElementById("nudge-ui-root")?.shadowRoot;
@@ -104,9 +100,7 @@ test("dev: Tailwind side border utilities parse into independent inspector field
   const app = await openEditor(page, "/tailwind");
   await waitForInspector(page);
   const fixture = app.locator('[data-test="tailwind-border-mixed"]');
-  await fixture.evaluate((element) => {
-    element.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
-  });
+  await fixture.click({ position: { x: 5, y: 5 } });
   await waitForEditors(page);
   await expect.poll(async () => fixture.evaluate((element) => {
     const style = getComputedStyle(element);

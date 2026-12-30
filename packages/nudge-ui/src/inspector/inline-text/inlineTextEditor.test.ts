@@ -870,7 +870,7 @@ describe("inlineTextEditor", () => {
     }
   });
 
-  it("restores the prior focus on commit but preserves a chooser control focus", () => {
+  it("restores the prior focus on commit but leaves it on a control focused meanwhile", () => {
     const control = document.createElement("button");
     document.body.append(control);
     control.focus();
@@ -884,11 +884,11 @@ describe("inlineTextEditor", () => {
     clearActiveDraft();
     const second = beginInlineTextEdit(element);
     if ("kind" in second) throw new Error(second.message);
-    const chooser = document.createElement("button");
-    document.body.append(chooser);
-    chooser.focus();
+    const focusedMeanwhile = document.createElement("button");
+    document.body.append(focusedMeanwhile);
+    focusedMeanwhile.focus();
     second.cancel();
-    expect(document.activeElement).toBe(chooser);
+    expect(document.activeElement).toBe(focusedMeanwhile);
   });
 
   it("inherits spellcheck state without adding a temporary override", () => {
@@ -980,6 +980,9 @@ describe("inlineTextEditor", () => {
     if ("kind" in second) throw new Error(second.message);
     expect(second.before).toBe("");
     expect(second.binding).toMatchObject({ kind: "rendered-text" });
+    // The double click that opened the editor arrives after its second press did.
+    expect(requestInlineEdit(marker)).toBe("stop-propagation");
+    expect(getInlineTextSession()).toBe(second);
     second.host.textContent = "Restored copy";
     const restored = second.commit();
 
@@ -994,68 +997,7 @@ describe("inlineTextEditor", () => {
     });
   });
 
-  it("requires an explicit source-site scope before broadening a repeated literal", () => {
-    componentContracts.length = 0;
-    componentContracts.push({
-      componentId: "custom/Label#Label",
-      name: "Label",
-      file: "custom/Label.tsx",
-      provenance: "package-manifest",
-      props: [{ name: "text", control: "text", options: [], optional: false }],
-    });
-    const element = document.createElement("span");
-    element.dataset.cid = "Label";
-    element.dataset.src = "src/App.tsx:12:5";
-    element.textContent = "Repeated literal";
-    const other = document.createElement("span");
-    other.dataset.cid = "Label";
-    other.dataset.src = "src/App.tsx:12:5";
-    other.textContent = "Other literal";
-    document.body.append(element, other);
-    const adapter: ComponentRuntimeAdapter = {
-      framework: "react",
-      inspect: (root) => [{
-        framework: "react",
-        meta: {
-          callsiteId: "src/App.tsx:12:5",
-          componentId: "custom/Label#Label",
-          componentName: "Label",
-          file: "src/App.tsx",
-          line: 12,
-          column: 5,
-          authoredProps: { text: "literal" },
-        },
-        props: { text: root.textContent ?? "" },
-      }],
-      replaceOverrides: () => undefined,
-      getCallsiteMultiplicity: () => 2,
-    };
-    const unregister = registerComponentRuntimeAdapter(adapter);
-    try {
-      const result = beginInlineTextEdit(element);
-      if ("kind" in result) throw new Error(result.message);
-      expect(result.scopeChoices).toEqual(["rendered-instance", "source-site"]);
-      expect(result.scope).toBe("rendered-instance");
-      result.chooseScope("source-site");
-      result.host.textContent = "All outputs";
-      const change = result.commit();
-      expect(change).toMatchObject({
-        kind: "component-prop",
-        property: "text",
-        scope: "source-site",
-        evidence: { mountedCount: 2, beforeText: "Repeated literal" },
-      });
-      expect(getChangesList().map(serializeChange)).toMatchObject([{
-        kind: "component-prop",
-        scope: "source-site",
-        evidence: { mountedCount: 2 },
-      }]);
-    } finally {
-      unregister();
-    }
-  });
-
-  it("rejects an item-only commit when repeated literal evidence is identical", () => {
+  it("changes every output of a repeated literal, which the code holds once", () => {
     componentContracts.length = 0;
     componentContracts.push({
       componentId: "custom/Label#Label",
@@ -1093,11 +1035,14 @@ describe("inlineTextEditor", () => {
       const result = beginInlineTextEdit(first);
       if ("kind" in result) throw new Error(result.message);
       result.host.textContent = "Edited item";
-      expect(result.commit()).toBeNull();
-      expect(getChangesList()).toEqual([]);
-      expect(getInlineTextSession()).toBe(result);
-      expect(result.host.isConnected).toBe(true);
-      expect(result.host.textContent).toBe("Edited item");
+      expect(result.commit()).toMatchObject({
+        kind: "component-prop",
+        property: "text",
+        scope: "source-site",
+        evidence: { mountedCount: 2, beforeText: "Identical" },
+      });
+      expect(getInlineTextSession()).toBeNull();
+      expect(getChangesList().map(serializeChange)).toMatchObject([{ kind: "component-prop", after: "Edited item" }]);
     } finally {
       unregister();
     }
@@ -1137,76 +1082,7 @@ describe("inlineTextEditor", () => {
     expect(getInlineTextSession()).toBeNull();
   });
 
-  it("keeps chooser metadata and commits the selected repeated semantic prop as one text instance", () => {
-    componentContracts.length = 0;
-    componentContracts.push({
-      componentId: "custom/Choice#Choice",
-      name: "Choice",
-      file: "custom/Choice.tsx",
-      provenance: "package-manifest",
-      props: [
-        { name: "first", control: "text", options: [], optional: false },
-        { name: "second", control: "text", options: [], optional: false },
-      ],
-    });
-    const first = document.createElement("span");
-    first.dataset.cid = "Choice";
-    first.dataset.src = "src/App.tsx:20:5";
-    first.textContent = "Choice A";
-    const second = document.createElement("span");
-    second.dataset.cid = "Choice";
-    second.dataset.src = "src/App.tsx:20:5";
-    second.textContent = "Choice B";
-    document.body.append(first, second);
-    const adapter: ComponentRuntimeAdapter = {
-      framework: "react",
-      inspect: (element) => {
-        const value = element.textContent ?? "";
-        return [{
-          framework: "react",
-          meta: {
-            callsiteId: "src/App.tsx:20:5",
-            componentId: "custom/Choice#Choice",
-            componentName: "Choice",
-            file: "src/App.tsx",
-            line: 20,
-            column: 5,
-            authoredProps: { first: "literal", second: "literal" },
-          },
-          props: { first: value, second: value },
-        }];
-      },
-      replaceOverrides: () => undefined,
-      getCallsiteMultiplicity: () => 2,
-    };
-    const unregister = registerComponentRuntimeAdapter(adapter);
-    try {
-      const result = beginInlineTextEdit(first);
-      if ("kind" in result) throw new Error(result.message);
-      expect(result.bindingChoices.map((choice) => choice.binding.property)).toEqual(["first", "second"]);
-      expect(result.bindingChoices.every((choice) => choice.renderedTarget !== null)).toBe(true);
-      result.chooseBinding(1);
-      expect(result.binding).toMatchObject({ kind: "component-prop", property: "second" });
-      result.chooseScope("rendered-instance");
-      result.host.textContent = "Second choice edited";
-
-      const change = result.commit();
-      expect(change).toMatchObject({
-        kind: "text-content",
-        scope: "rendered-instance",
-        before: "Choice A",
-        after: "Second choice edited",
-        evidence: { property: "second", mountedCount: 2 },
-        target: { sourceSite: { cid: "Choice", src: "src/App.tsx:20:5" } },
-      });
-      expect(first.textContent).toBe("Second choice edited");
-      expect(second.textContent).toBe("Choice B");
-    } finally {
-      unregister();
-    }
-  });
-
-  it("does not inherit the first candidate scope choices after choosing another binding", () => {
+  it("edits the use that writes the text out when a wrapper hands it on", () => {
     componentContracts.length = 0;
     componentContracts.push({
       componentId: "custom/Outer#Outer",
@@ -1258,29 +1134,22 @@ describe("inlineTextEditor", () => {
         },
       ],
       replaceOverrides: () => undefined,
-      getCallsiteMultiplicity: (callsiteId) => callsiteId === "outer" ? 2 : 1,
+      getCallsiteMultiplicity: () => 1,
     };
     const unregister = registerComponentRuntimeAdapter(adapter);
     try {
       const result = beginInlineTextEdit(element);
       if ("kind" in result) throw new Error(result.message);
-      expect(result.bindingChoices).toHaveLength(2);
-      expect(result.scopeChoices).toEqual(["rendered-instance", "source-site"]);
-
-      result.chooseBinding(1);
-      expect(result.binding).toMatchObject({ kind: "component-prop", property: "children" });
-      expect(result.scopeChoices).toEqual([]);
-      expect(result.scope).toBe("source-site");
-
-      result.chooseScope("rendered-instance");
-      expect(result.scope).toBe("source-site");
-      result.cancel();
+      result.host.textContent = "Changed";
+      expect(result.commit()).toMatchObject({
+        kind: "component-prop", property: "children", after: "Changed", target: { callsiteId: "outer" },
+      });
     } finally {
       unregister();
     }
   });
 
-  it("offers source-site scope when a repeated literal cannot use rendered fallback", () => {
+  it("changes every output of a repeated literal that sits inside other markup", () => {
     componentContracts.length = 0;
     componentContracts.push({
       componentId: "custom/Label#Label",
@@ -1322,7 +1191,6 @@ describe("inlineTextEditor", () => {
       if ("kind" in result) throw new Error(result.message);
       expect(result.binding).toMatchObject({ kind: "component-prop", property: "text" });
       expect(result.scope).toBe("source-site");
-      expect(result.scopeChoices).toEqual(["source-site"]);
 
       result.host.textContent = "All literal outputs";
       const change = result.commit();
@@ -1381,7 +1249,7 @@ describe("inlineTextEditor", () => {
     }
   });
 
-  it("retains an ambiguous draft and opens the pending target after a binding is chosen", async () => {
+  it("edits only the picked text when two props could hold it, and moves on to the next target", async () => {
     componentContracts.length = 0;
     componentContracts.push({
       componentId: "custom/Ambiguous#Ambiguous",
@@ -1426,11 +1294,8 @@ describe("inlineTextEditor", () => {
       ambiguousSession.host.textContent = "Chosen copy";
 
       expect(requestInlineEdit(second, 20)).toBe("suppress");
-      expect(getInlineTextSession()).toBe(ambiguousSession);
-
-      ambiguousSession.chooseBinding(0);
-      ambiguousSession.commit();
       await Promise.resolve();
+      expect(getChangesList()).toMatchObject([{ kind: "text-content", before: "Ambiguous copy", after: "Chosen copy" }]);
 
       expect(getInlineTextSession()?.before).toBe("Next copy");
       expect(second.contains(getInlineTextSession()?.host ?? null)).toBe(true);

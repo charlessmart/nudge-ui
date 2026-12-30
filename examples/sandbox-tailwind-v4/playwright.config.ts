@@ -11,9 +11,6 @@ export default defineConfig({
   testDir: "./tests",
   workers: 1,
   use: {
-    ...devices["Desktop Chrome"],
-    channel: "chrome",
-    launchOptions: { chromiumSandbox: true },
     baseURL: DEV_URL,
     trace: "on-first-retry",
   },
@@ -30,12 +27,12 @@ export default defineConfig({
     },
     {
       name: "compat-firefox",
-      use: { ...devices["Desktop Firefox"], channel: undefined, launchOptions: {}, baseURL: DEV_URL },
+      use: { ...devices["Desktop Firefox"], baseURL: DEV_URL },
       testMatch: /compatibility\.dev\.spec\.ts/,
     },
     {
       name: "compat-webkit",
-      use: { ...devices["Desktop Safari"], channel: undefined, launchOptions: {}, baseURL: DEV_URL },
+      use: { ...devices["Desktop Safari"], baseURL: DEV_URL },
       testMatch: /compatibility\.dev\.spec\.ts/,
     },
     {

@@ -172,6 +172,13 @@ describe("lazy runtime identity", () => {
     expect(document.querySelector("section")!.hasAttribute("data-cid")).toBe(false);
   });
 
+  it("leaves the stand-in for emptied text without an identity", () => {
+    document.body.innerHTML = "<p id=\"copy\"><span data-empty-text=\"text-1\"></span></p>";
+    dispose = installLazyRuntimeIdentity();
+    tagRuntimeChildren(document.getElementById("copy")!);
+    expect(document.querySelector("span")!.hasAttribute("data-cid")).toBe(false);
+  });
+
   it("stops offering on-demand identity once the installer is disposed", () => {
     document.body.innerHTML = "<main id=\"main\"></main>";
     dispose = installLazyRuntimeIdentity();

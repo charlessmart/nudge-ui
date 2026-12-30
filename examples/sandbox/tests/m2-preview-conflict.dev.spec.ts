@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { managedSheetText } from "./managedSheet.ts";
 import { openEditor } from "@nudge-ui/compatibility/playwright";
 
-test("dev: a blocked managed preview remains visible in the change log", async ({ page }) => {
+test("dev: a preview shows over the page's own !important rule", async ({ page }) => {
   const app = await openEditor(page, "/playground");
   await app.locator("head").evaluate((head) => {
     const style = document.createElement("style");
@@ -11,6 +11,7 @@ test("dev: a blocked managed preview remains visible in the change log", async (
   });
   await app.getByRole("button", { name: "Save" }).click();
 
+  await expect(page.locator('[data-test="token-field"][data-property="font-size"] [data-test="raw-input"]')).toBeVisible();
   await page.evaluate(() => {
     const root = document.getElementById("nudge-ui-root")?.shadowRoot;
     const input = root?.querySelector(
@@ -23,16 +24,10 @@ test("dev: a blocked managed preview remains visible in the change log", async (
     input.blur();
   });
 
-  await expect.poll(() => app.locator(".btn").evaluate((el) => getComputedStyle(el).fontSize)).toBe("13px");
-  await expect.poll(() => page.evaluate(() => {
-    const root = document.getElementById("nudge-ui-root")?.shadowRoot;
-    return root?.querySelector('[data-test="preview-conflict"]')?.textContent ?? "";
-  })).toContain("important");
+  await expect.poll(() => app.locator(".btn").evaluate((el) => getComputedStyle(el).fontSize)).toBe("22px");
+  await expect(page.locator('[data-test="preview-conflict"]')).toHaveCount(0);
 
   await expect
     .poll(async () => managedSheetText(page), { timeout: 5000 })
     .toContain("font-size: 22px");
-  await expect
-    .poll(async () => managedSheetText(page), { timeout: 5000 })
-    .not.toContain("!important");
 });

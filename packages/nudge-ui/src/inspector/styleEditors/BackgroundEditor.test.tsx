@@ -185,6 +185,39 @@ describe("BackgroundEditor", () => {
     expect(getChangeRecords().some((record) => record.property === "background-color")).toBe(false);
   });
 
+  function pickToken(name: string): void {
+    act(() => handle.host.querySelector<HTMLElement>('[aria-label="Background Color"] [data-test="token-chip"]')!.click());
+    const option = Array.from(document.body.querySelectorAll<HTMLElement>('[data-test="suggestion-item"]')).find((item) => item.textContent?.includes(name));
+    act(() => option!.click());
+  }
+
+  it("records the token that a new background token takes the place of", () => {
+    const { selected } = makeSelected();
+    mockComputedStyle({ "background-image": "none", "background-color": "rgb(0, 136, 204)" });
+    handle = mount(createElement(BackgroundEditor, { element: selected,
+      entries: [{ name: "--color-ocean", value: "#0088cc", source: "test.css:1" }, { name: "--color-sand", value: "#ddccaa", source: "test.css:2" }],
+      tokenRow: { property: "background-color", authored: "var(--color-ocean)", declaredValue: "var(--color-ocean)", resolvedValue: "rgb(0, 136, 204)",
+        tokenName: "--color-ocean", confidence: "exact", evidence: { reason: "test" } },
+    }));
+    pickToken("--color-sand");
+    expect(getChangeRecords()).toMatchObject([{ property: "background-color", oldToken: { name: "--color-ocean" }, rawValue: "var(--color-sand)" }]);
+  });
+
+  it("writes the CSS of a token that is not a custom property", () => {
+    const { selected } = makeSelected();
+    mockComputedStyle({ "background-image": "none", "background-color": "rgb(0, 136, 204)" });
+    handle = mount(createElement(BackgroundEditor, { element: selected,
+      entries: [
+        { name: "--color-ocean", value: "#0088cc", source: "test.css:1" },
+        { name: "theme.colors.accent", value: "#abcdef", cssValue: "#abcdef", source: "tailwind.config.js:2" },
+      ],
+      tokenRow: { property: "background-color", authored: "var(--color-ocean)", declaredValue: "var(--color-ocean)", resolvedValue: "rgb(0, 136, 204)",
+        tokenName: "--color-ocean", confidence: "exact", evidence: { reason: "test" } },
+    }));
+    pickToken("theme.colors.accent");
+    expect(getChangeRecords()).toMatchObject([{ property: "background-color", rawValue: "#abcdef" }]);
+  });
+
   it("shows the base color token authored through the background shorthand", () => {
     const { selected } = makeSelected();
     mockComputedStyle({ "background-image": "none", "background-color": "rgb(0, 136, 204)" });
@@ -205,6 +238,34 @@ describe("BackgroundEditor", () => {
         resolvedValue: "color(srgb 0 0.588235 1 / 0.06)", tokenName: "--accent-surface-subtle", confidence: "exact", evidence: { reason: "test" } },
     }));
     expect(handle.host.querySelector('[aria-label="Background Color"] [data-test="token-chip"]')?.textContent).toContain("--accent-surface-subtle");
+  });
+
+  it("shows the token and opacity of a base color whose token is written in oklch", () => {
+    const { selected } = makeSelected();
+    const authored = "color-mix(in oklab, var(--color-red-500) 10%, transparent)";
+    mockComputedStyle({ "background-image": "none", "background-color": "oklab(0.637 0.214213 0.1014 / 0.1)" });
+    handle = mount(createElement(BackgroundEditor, { element: selected,
+      entries: [{ name: "--color-red-500", value: "oklch(63.7% 0.237 25.331)", source: "test.css:1" }],
+      tokenRow: { property: "background-color", authored, declaredValue: authored, resolvedValue: "oklab(0.637 0.214213 0.1014 / 0.1)",
+        tokenName: "--color-red-500", confidence: "probable", evidence: { reason: "test" } },
+    }));
+    const field = handle.host.querySelector('[data-test="token-field"][aria-label="Background Color"]')!;
+    expect(field.querySelector('[data-test="token-chip"]')?.textContent).toContain("--color-red-500");
+    expect(field.querySelector<HTMLInputElement>('[data-test="color-opacity-input"]')?.value).toBe("10%");
+  });
+
+  it("shows a base color mixed from a token as its expression, not as the token", () => {
+    const { selected } = makeSelected();
+    const authored = "color-mix(in srgb, var(--color-ocean) 10%, white)";
+    mockComputedStyle({ "background-image": "none", "background-color": "rgb(230, 243, 250)" });
+    handle = mount(createElement(BackgroundEditor, { element: selected,
+      entries: [{ name: "--color-ocean", value: "#0088cc", source: "test.css:1" }],
+      tokenRow: { property: "background-color", authored, declaredValue: authored, resolvedValue: "#0088cc",
+        tokenName: "--color-ocean", confidence: "exact", evidence: { reason: "test" } },
+    }));
+    const field = handle.host.querySelector('[data-test="token-field"][aria-label="Background Color"]')!;
+    expect(field.querySelector('[data-test="token-chip"]')).toBeNull();
+    expect(field.querySelector<HTMLInputElement>('[data-test="raw-input"]')?.value).toBe(authored);
   });
 
   it("blocks edits when an inline background shorthand owns the cascade", () => {

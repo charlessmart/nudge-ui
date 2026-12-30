@@ -3,6 +3,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act, createElement } from "react";
 import { LayoutSection } from "./LayoutSection.tsx";
 import { resetPendingRules } from "../tokens/editActions.ts";
+import { publishInspectionSnapshot } from "../inspection/inspectionSnapshot.ts";
+import { getBrowserCssInspection } from "../inspection/browserCssInspectionRegistry.ts";
 import type { SelectedElement } from "../selection/selectionStore.ts";
 import type { StyleSelection } from "../selection/styleSelection.ts";
 import {
@@ -101,6 +103,23 @@ describe("LayoutSection", () => {
     expect(spacing?.querySelector('[data-test="layout-spacing-icon-row-gap"]')).toBeTruthy();
   });
 
+  it("shows a value again when its inspection arrives after the edit", () => {
+    const { selected, el } = makeSelected();
+    mockComputedStyle({ display: "flex", position: "static", "column-gap": "8px" });
+    const snapshot = getBrowserCssInspection(document).inspect(el);
+    const withGap = (gap: string) => ({
+      ...snapshot,
+      properties: [{ ...snapshot.properties[0], property: "column-gap", authored: gap } as (typeof snapshot.properties)[number]],
+    });
+    publishInspectionSnapshot(el, withGap("8px"));
+    handle = mount(createElement(LayoutSection, { element: selected }));
+    const input = () => handle.host.querySelector<HTMLInputElement>('[data-test="layout-combo-input-column-gap"]');
+    expect(input()?.value).toBe("8px");
+
+    act(() => publishInspectionSnapshot(el, withGap("24px")));
+    expect(input()?.value).toBe("24px");
+  });
+
   it("shows the effective start placement for the computed normal value", () => {
     const { selected } = makeSelected();
     mockComputedStyle({
@@ -112,6 +131,20 @@ describe("LayoutSection", () => {
     handle = mount(createElement(LayoutSection, { element: selected }));
 
     expect(handle.host.querySelector('[data-test="layout-align-center-flex-start"]')?.getAttribute("aria-pressed"))
+      .toBe("true");
+  });
+
+  it("shows the placement of flex values that Chrome computes as flow values", () => {
+    const { selected } = makeSelected();
+    mockComputedStyle({
+      display: "flex",
+      position: "static",
+      "justify-content": "flow-start",
+      "align-items": "flow-end",
+    });
+    handle = mount(createElement(LayoutSection, { element: selected }));
+
+    expect(handle.host.querySelector('[data-test="layout-align-flex-end-flex-start"]')?.getAttribute("aria-pressed"))
       .toBe("true");
   });
 

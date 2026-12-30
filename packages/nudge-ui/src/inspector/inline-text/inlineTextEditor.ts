@@ -1,17 +1,10 @@
-import { appendChange, canEditDraft } from "../drafts/store.ts";
+import { appendChange, canEditDraft, getChangesList } from "../drafts/store.ts";
 import { useSyncExternalStore } from "react";
 import { registerInlineTextClearHandler } from "./inlineTextLifecycle.ts";
 import { isNudgeUiDev } from "../runtime/devFlag.ts";
-import {
-  initialTextEditDecision,
-  chooseTextEditBinding,
-  getTextEditScopeChoices,
-  getTextEditBinding,
-  prepareTextEditChange,
-} from "./textEditChange.ts";
+import { prepareTextEditChange } from "./textEditChange.ts";
 import {
   resolveTextBinding,
-  type TextBindingChoice,
   type TextBindingCandidate,
   type TextEditBinding,
   type TextEditRejection,
@@ -20,10 +13,8 @@ import {
 import type { ChangeRecord } from "../changes/types.ts";
 import type { TextProjectionScope } from "../changes/editModel.ts";
 import {
-  captureTextProjectionTarget,
   EMPTY_TEXT_PROJECTION_ATTR,
   EMPTY_TEXT_PROJECTION_PATH_ATTR,
-  getTextContentChangeById,
   resolveTextProjectionTarget,
   resolveTextProjectionTextNode,
 } from "../projection/textProjection.ts";
@@ -37,14 +28,10 @@ export type { TextBindingCandidate } from "../componentSemantics/textBinding.ts"
 
 export interface InlineTextSession {
   readonly binding: TextEditBinding;
-  readonly bindingChoices: readonly TextBindingChoice[];
-  readonly selectedBindingIndex: number | null;
   readonly scope: TextProjectionScope;
-  readonly scopeChoices: readonly TextProjectionScope[];
   readonly host: HTMLElement;
+  readonly emptyProjectionMarker?: HTMLElement;
   readonly before: string;
-  chooseBinding(index: number): void;
-  chooseScope(scope: TextProjectionScope): void;
   commit(reason?: InlineTextSessionEndReason): ChangeRecord | null;
   cancel(reason?: InlineTextSessionEndReason): void;
 }
@@ -249,7 +236,9 @@ function requestInlineTextEdit(
 ): InlineTextInteractionDisposition {
   if (activeSession) {
     const hitTarget = target.ownerDocument.elementFromPoint?.(point.x, point.y);
-    if (activeSession.host.contains(target)
+    // The second press opens the editor, so the double click that follows it lands on the marker the editor took over.
+    if (activeSession.emptyProjectionMarker?.contains(target)
+      || activeSession.host.contains(target)
       || (hitTarget && activeSession.host.contains(hitTarget))) {
       return "stop-propagation";
     }
@@ -485,8 +474,8 @@ function resolveEmptyProjectionCandidate(
       message: "The empty rendered-text affordance has no canonical change.",
     };
   }
-  const change = getTextContentChangeById(changeId);
-  if (!change || change.after.length !== 0) {
+  const change = getChangesList().find((record) => record.kind === "text-content" && record.id === changeId);
+  if (change?.kind !== "text-content" || change.after.length !== 0) {
     return {
       kind: "rejected",
       reason: "no-binding",
@@ -523,7 +512,6 @@ function resolveEmptyProjectionCandidate(
     textNode,
     before: "",
     scope: change.scope ?? "rendered-instance",
-    renderedTarget: change.target,
     renderedSource: {
       file: change.source.file,
       line: change.source.line,
@@ -550,8 +538,6 @@ function makeSession(candidate: TextBindingCandidate): InlineTextSession {
     throw new Error("Inline text target lost its parent before editing began.");
   }
   const ownership: HostOwnership = { parent: originalParent, nextSibling: originalNextSibling };
-  const capturedTarget = candidate.renderedTarget
-    ?? captureTextProjectionTarget(candidate.element, candidate.before, candidate.textNode);
   const host = doc.createElement("span");
   host.setAttribute("data-inline-editor", "true");
   host.setAttribute("contenteditable", "plaintext-only");
@@ -576,7 +562,6 @@ function makeSession(candidate: TextBindingCandidate): InlineTextSession {
   const originalReplaceState = history?.replaceState;
   let patchedPushState: History["pushState"] | null = null;
   let patchedReplaceState: History["replaceState"] | null = null;
-  let editDecision = initialTextEditDecision(candidate);
 
   function restoreHostText(text: string): void {
     host.replaceChildren(doc.createTextNode(text));
@@ -955,42 +940,17 @@ function makeSession(candidate: TextBindingCandidate): InlineTextSession {
   }
 
   session = {
-    get binding(): TextEditBinding {
-      return getTextEditBinding(candidate, editDecision, capturedTarget);
-    },
-    get bindingChoices(): readonly TextBindingChoice[] {
-      return candidate.bindingChoices ?? [];
-    },
-    get selectedBindingIndex(): number | null {
-      return editDecision.bindingIndex;
-    },
-    get scope(): TextProjectionScope {
-      return editDecision.scope;
-    },
-    get scopeChoices(): readonly TextProjectionScope[] {
-      return getTextEditScopeChoices(candidate, editDecision);
-    },
+    binding: candidate.binding,
+    scope: candidate.scope,
     host,
+    emptyProjectionMarker: candidate.emptyProjectionMarker,
     before: candidate.before,
-    chooseBinding(index: number): void {
-      if (finished) return;
-      const decision = chooseTextEditBinding(candidate, index);
-      if (!decision) return;
-      editDecision = decision;
-      notify();
-    },
-    chooseScope(scope: TextProjectionScope): void {
-      if (finished || !getTextEditScopeChoices(candidate, editDecision).includes(scope)) return;
-      editDecision = { ...editDecision, scope };
-      notify();
-    },
     commit(reason: InlineTextSessionEndReason = "commit"): ChangeRecord | null {
       if (finished) return null;
       if (composing) {
         blurPending = true;
         return null;
       }
-      if ((candidate.bindingChoices?.length ?? 0) > 1 && editDecision.bindingIndex === null) return null;
       if (!hostIsOwned(candidate, host, ownership)) {
         endLifecycle(!candidate.element.isConnected ? "app-reconciled" : "host-removed");
         return null;
@@ -1002,7 +962,7 @@ function makeSession(candidate: TextBindingCandidate): InlineTextSession {
         return null;
       }
       const unchanged = after === candidate.before;
-      const change = unchanged ? null : prepareTextEditChange(candidate, editDecision, capturedTarget, after);
+      const change = unchanged ? null : prepareTextEditChange(candidate, after);
       if (!unchanged && !change) {
         endLifecycle("app-reconciled", after);
         return null;
@@ -1013,7 +973,7 @@ function makeSession(candidate: TextBindingCandidate): InlineTextSession {
         cancelForReconciliation();
         return null;
       }
-      if (change?.kind === "text-content" && editDecision.scope === "rendered-instance") {
+      if (change?.kind === "text-content" && candidate.scope === "rendered-instance") {
         // candidate.before is alternate evidence for re-entry; validate after unwrapping, when a mounted draft can make another identical root look unique.
         const resolved = resolveTextProjectionTarget(doc, change.target, candidate.before);
         if (resolved.status !== "resolved") {

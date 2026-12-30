@@ -1,5 +1,5 @@
 import { trailEvidence } from "../runtime/componentTrail.ts";
-import { boundRuntimeEvidence, isRuntimeGeneratedSource, normalizeRuntimeTag, runtimeDomPath } from "../runtime/staticHtmlRuntimeIdentity.ts";
+import { boundRuntimeEvidence, EMPTY_TEXT_PROJECTION_ATTR, isRuntimeGeneratedSource, normalizeRuntimeTag, runtimeDomPath } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import type { FrameProjection } from "../canvas/projection.ts";
 import { getActiveDraftChanges, getDraftChanges } from "../drafts/store.ts";
 import { sourceSiteSelector } from "../selection/sourceSite.ts";
@@ -45,7 +45,7 @@ export interface TextContentProjectionDiagnostic extends TextProjectionReport {
 /** Dedicated document-local marker; never part of canonical session identity. */
 export const TEXT_PROJECTION_ATTR = "data-projection-text";
 
-export const EMPTY_TEXT_PROJECTION_ATTR = "data-empty-text";
+export { EMPTY_TEXT_PROJECTION_ATTR };
 export const EMPTY_TEXT_PROJECTION_PATH_ATTR = "data-empty-text-path";
 
 const UNSAFE_TEXT_TAGS = new Set(["SCRIPT", "STYLE", "TEXTAREA", "OPTION"]);
@@ -108,6 +108,8 @@ function recordApplicationWrites(records: readonly MutationRecord[]): void {
     && [...record.addedNodes, ...record.removedNodes].some(isInlineEditorNode))) return;
   for (const record of records) {
     if (record.type !== "characterData" || !isTextNode(record.target)) continue;
+    // Typing changes the original node inside the editor, or takes it out; neither is what the application shows.
+    if (!record.target.isConnected || record.target.parentElement?.closest('[data-inline-editor="true"]')) continue;
     if (applicationText.has(record.target)) applicationText.set(record.target, record.target.nodeValue ?? "");
   }
 }
@@ -486,10 +488,6 @@ function syncEmptyTextAffordances(
     if (applied?.status !== "applied" || !applied.element?.isConnected) continue;
     emptyTextAffordanceFor(doc, state, change, applied.element);
   }
-}
-
-export function getTextContentChangeById(changeId: string): TextContentChangeRecord | null {
-  return canonicalChanges.get(changeId) ?? null;
 }
 
 function notifyDiagnostics(): void {

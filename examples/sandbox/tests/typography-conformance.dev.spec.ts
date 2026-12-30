@@ -21,8 +21,8 @@ async function setInput(page: import("@playwright/test").Page, property: string,
 test("dev: typography conformance gallery exposes CSSOM-declared values", async ({ page }) => {
   await openEditor(page, "/typography-conformance");
 
-  await expect(appLocator(page, ".typography-case")).toHaveCount(7);
-  await expect(appLocator(page, ".typography-conformance-hero__support")).toContainText("7 shared cases");
+  await expect(appLocator(page, ".typography-case")).toHaveCount(8);
+  await expect(appLocator(page, ".typography-conformance-hero__support")).toContainText("8 shared cases");
 
   await appLocator(page, '[data-test="typography-case-type-direct-literals"]').click();
   await waitForEditors(page);
@@ -40,8 +40,7 @@ test("dev: font shorthand omissions reset earlier longhands", async ({ page }) =
   await shorthand.click();
   await waitForEditors(page);
 
-  await expect(page.locator('[data-test="token-field"][data-property="font-weight"] [data-test="raw-input"]')).toHaveValue("normal");
-  await expect(page.locator('[data-test="font-style-italic"]')).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator('[data-test="token-field"][data-property="font-weight"] [data-test="raw-input"]')).toHaveValue("Regular");
   await expect(page.locator('[data-test="token-field"][data-property="line-height"] [data-test="raw-input"]'))
     .toHaveValue("normal");
   await expect(page.locator('[data-test="token-field"][data-property="font-size"] [data-test="raw-input"]'))
@@ -67,16 +66,18 @@ test("dev: typography fixture tokens render as chips with type suggestions", asy
   await expect(family.locator('[data-test="raw-input"]')).toHaveCount(0);
 });
 
-test("dev: typography raw expressions remain editable after CSSOM normalization", async ({ page }) => {
+test("dev: typography raw expressions remain known after CSSOM normalization", async ({ page }) => {
   await openEditor(page, "/typography-conformance");
 
   const functional = appLocator(page, '[data-test="typography-case-type-functional-raw"]');
   await functional.click();
   await waitForEditors(page);
-  await expect(page.locator('[data-test="token-field"][data-property="font-size"] [data-test="raw-input"]'))
-    .toHaveValue("clamp(1rem, 0.78rem + 1vw, 1.35rem)");
-  await expect(page.locator('[data-test="token-field"][data-property="line-height"] [data-test="raw-input"]'))
-    .toHaveValue("calc(1em + 0.5rem)");
+  // The field shows what an expression comes to, and keeps the expression for its tooltip.
+  for (const [property, expression] of [["font-size", "clamp(1rem, 0.78rem + 1vw, 1.35rem)"], ["line-height", "calc(1em + 0.5rem)"]] as const) {
+    const field = page.locator(`[data-test="token-field"][data-property="${property}"]`);
+    await expect(field).toHaveAttribute("data-expression", expression);
+    await expect(field.locator('[data-test="raw-input"]')).toHaveValue(/^[\d.]+(px|%)$/);
+  }
 
   const shorthand = appLocator(page, '[data-test="typography-case-type-font-shorthand"]');
   await shorthand.click();

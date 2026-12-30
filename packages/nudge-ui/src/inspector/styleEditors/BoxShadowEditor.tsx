@@ -13,6 +13,7 @@ import { detachToken, setStyle, swapToken } from "../tokens/editActions.ts";
 import type { SelectedElement } from "../selection/selectionStore.ts";
 import { ControlSurface } from "../ui/ControlSurface.tsx";
 import { getNudgeUiTokenEntries } from "../runtime/runtimeConfig.ts";
+import { tokenReference } from "../changes/model.ts";
 import type { EditTarget } from "../selection/editTarget.ts";
 import type { StyleSelection } from "../selection/styleSelection.ts";
 import { IconButton } from "../ui/IconButton.tsx";
@@ -21,6 +22,7 @@ import { Tooltip } from "../ui/Tooltip.tsx";
 import { getStateStyleValue } from "../shell/stateValue.ts";
 import { hasAuthoredProperty, isZeroCssValue } from "./stylePresence.ts";
 import { useFieldVisibility } from "./useFieldVisibility.ts";
+import { colorFieldToken } from "./fieldValue.ts";
 import { inlineBlockedBy } from "./inlineAuthored.ts";
 import { metadataFor } from "./rowLookup.ts";
 import { completeCssValue } from "./completeCssValue.ts";
@@ -292,7 +294,7 @@ export function BoxShadowEditor(props: BoxShadowEditorProps): ReactElement {
                         }}
                         onSelectToken={(token) => {
                           const lengths: ShadowLayer["lengths"] = [...layer.lengths];
-                          lengths[dimension] = `var(${token.name})`;
+                          lengths[dimension] = tokenReference(token);
                           commitLayer(index, { ...layer, lengths });
                         }}
                         onUnlink={(raw) => {
@@ -317,12 +319,12 @@ export function BoxShadowEditor(props: BoxShadowEditorProps): ReactElement {
               <Tooltip content="Color and opacity" disableFocus>
                 <ControlSurface className="box-shadow-editor__color">
                   <TokenValueField property="box-shadow" semanticSlot="color" domElement={el} isColor
-                    committedValue={variableName(layer.color) || layer.color === "currentColor" ? layer.color : colorValueToHex(layer.color) ?? layer.color} activeTokenName={color.tokenName}
+                    committedValue={variableName(layer.color) || layer.color === "currentColor" ? layer.color : colorValueToHex(layer.color) ?? layer.color} {...colorFieldToken(color)}
                     resolvedValue={preview} entries={allEntries} blockedBy={blockedBy}
                     label="Shadow Color" inputDataTest={`shadow-${index}-color`}
                     opacity={color.opacity}
                     onCommitRaw={(color) => commitColor(index, layer, color)}
-                    onSelectToken={(token) => commitColor(index, layer, `var(${token.name})`)}
+                    onSelectToken={(token) => commitColor(index, layer, tokenReference(token))}
                     onUnlink={(color) => commitLayer(index, { ...layer, color })}
                     onCommitOpacity={(opacity) => {
                       const result = applyColorOpacity(layer.color, opacity);

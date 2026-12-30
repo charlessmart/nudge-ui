@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { configureInspectorStorage } from "@inspector/runtime/inspectorStorage.ts";
 import { configureNudgeUiRuntime, getNudgeUiRuntimeConfig } from "@inspector/runtime/runtimeConfig.ts";
+import { startReactComponentRuntime } from "@inspector/componentSemantics/react/runtime.ts";
 import { componentContracts } from "virtual:nudge-ui-components";
 import { installFixtureDraftPreview } from "./fixtureDraftPreview.ts";
 import { Workbench } from "./Workbench.tsx";
@@ -19,6 +20,8 @@ configureNudgeUiRuntime({
   componentContracts,
   componentSheet: true,
 });
+// The fixtures sit in this page rather than in a frame, whose start-up would do this.
+startReactComponentRuntime();
 installFixtureDraftPreview();
 
 const root = document.getElementById("root");

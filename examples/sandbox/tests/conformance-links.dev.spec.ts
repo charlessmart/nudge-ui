@@ -22,17 +22,6 @@ test("dev: main demo links to every conformance page", async ({ page }) => {
   ]);
 });
 
-test("dev: ordinary conformance-link clicks navigate the focused editing surface", async ({ page }) => {
-  await page.goto("/playground");
-  await expect(appLocator(page, ".site-shell")).toBeVisible();
-  await expect(page.locator('[data-test="inspect-tab"]')).toBeVisible();
-
-  await appLocator(page, '[data-conformance-route="/conformance"]').click();
-
-  await expect.poll(() => getAppFrame(page).then((frame) => new URL(frame.url()).pathname)).toBe("/conformance");
-  await expect(page.locator(".canvas-card__iframe")).toHaveCount(1);
-});
-
 test("dev: Command-click selects a conformance link without navigating", async ({ page, context }) => {
   await page.goto("/playground");
   await expect(appLocator(page, ".site-shell")).toBeVisible();

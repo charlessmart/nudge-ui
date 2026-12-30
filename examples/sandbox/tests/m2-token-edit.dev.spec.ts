@@ -142,7 +142,7 @@ test("dev: selection defaults to Base and can target an authored hover state", a
   await hex.press("Enter");
 
   await expect.poll(() => managedSheetText(page), { timeout: 5000 })
-    .toContain(':hover { background-color: rgb(19, 87, 155); }');
+    .toMatch(/:hover\S* \{ background-color: rgb\(19, 87, 155\); \}/);
   await expect(previewButton).toHaveCSS("background-color", "rgb(19, 87, 155)");
 });
 
@@ -253,7 +253,7 @@ test("dev: Enter applies a typed hex colour with no matching token", async ({ pa
   await page.locator('[data-test="token-field"][data-property="color"] [data-test="delink-btn"]').click();
   const input = page.locator('[data-test="token-field"][data-property="color"] [data-test="raw-input"]');
   await expect(input).toBeVisible();
-  await expect(input).toHaveValue("rgb(32, 33, 31)");
+  await expect(input).toHaveValue("#20211f");
   await input.fill("#13579b");
   await expect(input).toHaveValue("#13579b");
   await input.press("Enter");

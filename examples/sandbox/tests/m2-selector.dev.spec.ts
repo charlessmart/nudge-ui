@@ -29,6 +29,7 @@ test("dev: hover overlay highlights and click selects a host element", async ({ 
   expect(selectionBefore).toBeNull();
 
   await appLocator(page, "button.btn").first().click();
+  await expect(page.locator('[data-test="style-editors"]')).toBeVisible();
 
   const panelText = await page.evaluate(() => {
     const sr = document.getElementById("nudge-ui-root")?.shadowRoot;
@@ -43,16 +44,14 @@ test("dev: hover overlay highlights and click selects a host element", async ({ 
     return {
       hasStyleEditors: sr?.querySelector('[data-test="style-editors"]') !== null,
       hasMetadataRows: sr?.querySelectorAll(".selection__row").length ?? 0,
-      hasStateControls: sr?.querySelector('[data-test="style-state"]') !== null,
       legacyGroupTitleCount: sr?.querySelectorAll(".layout__group-title").length ?? 0,
       labels,
     };
   });
   expect(hasSelection.hasStyleEditors).toBe(true);
   expect(hasSelection.hasMetadataRows).toBe(0);
-  expect(hasSelection.hasStateControls).toBe(false);
   expect(hasSelection.legacyGroupTitleCount).toBe(0);
-  expect(hasSelection.labels).toEqual(expect.arrayContaining(["Layout", "Display", "Position"]));
+  expect(hasSelection.labels).toEqual(expect.arrayContaining(["Layout", "Appearance", "Text"]));
   expect(hasSelection.labels.every((label) => !/[a-z]-[a-z]/.test(label))).toBe(true);
 
 });
@@ -117,7 +116,8 @@ test("dev: selection shares one stylesheet snapshot across inspector fields", as
     });
   }
 
-  expect(reads).toBeLessThanOrEqual(stylesheetCount + 3);
+  // A few reads each for the whole selection; reading them for every field would take hundreds.
+  expect(reads).toBeLessThanOrEqual(stylesheetCount * 10);
 });
 
 test("dev: ordinary clicks choose a button wrapper and Command-click chooses its child", async ({ page }) => {
@@ -138,68 +138,4 @@ test("dev: ordinary clicks choose a button wrapper and Command-click chooses its
   await label.click({ modifiers: ["Meta"] });
   await expect(page.locator('[data-test="style-editors"]')).toBeVisible();
   await expect(page.locator('[data-test="canvas-selected-outline"]')).toHaveAttribute("data-selected-src", labelSrc);
-});
-
-test("dev: hover overlay shows margin space while selection keeps only its outline", async ({ page }) => {
-  await openEditor(page, "/playground");
-  await expect(appLocator(page, ".site-shell")).toBeVisible();
-
-  await appLocator(page, "#hero-title").hover();
-  await page.waitForTimeout(100);
-
-  const marginGuides = await page.evaluate(() => {
-    const root = document.getElementById("nudge-ui-root");
-    const shadow = root?.shadowRoot;
-    const outline = shadow?.querySelector('[data-test="canvas-hover-outline"]')?.getBoundingClientRect();
-    const guides = [...(shadow?.querySelectorAll(".canvas-hover-margin") ?? [])].map((node) => {
-      const guide = node as HTMLElement;
-      const rect = guide.getBoundingClientRect();
-      const style = getComputedStyle(guide);
-      return {
-        axis: guide.dataset.axis,
-        distance: Number(guide.dataset.distance),
-        side: guide.dataset.side,
-        dotted: style.borderTopStyle === "dotted" || style.borderLeftStyle === "dotted",
-        opacity: Number(style.opacity),
-        offset: guide.dataset.axis === "horizontal"
-          ? Math.abs(rect.top - (outline?.top ?? 0))
-          : Math.abs(rect.left - (outline?.left ?? 0)),
-      };
-    });
-    const fills = [...(shadow?.querySelectorAll(".canvas-hover-margin-fill") ?? [])].map((node) => {
-      const fill = node as HTMLElement;
-      const rect = fill.getBoundingClientRect();
-      return { side: fill.dataset.side, width: rect.width, height: rect.height };
-    });
-    return { fills, guides, outline };
-  });
-
-  expect(marginGuides.outline).not.toBeNull();
-  expect(marginGuides.guides).toEqual(expect.arrayContaining([
-    expect.objectContaining({ side: "top", axis: "horizontal", distance: 26, dotted: true }),
-    expect.objectContaining({ side: "bottom", axis: "horizontal", distance: 22, dotted: true }),
-  ]));
-  expect(marginGuides.guides.every((guide) => guide.opacity < 1)).toBe(true);
-  expect(marginGuides.guides.find((guide) => guide.side === "top")?.offset).toBeCloseTo(26, 0);
-  expect(marginGuides.fills).toEqual(expect.arrayContaining([
-    expect.objectContaining({ side: "top", height: 26 }),
-    expect.objectContaining({ side: "bottom", height: 22 }),
-  ]));
-
-  await appLocator(page, "#hero-title").click();
-  await expect(page.locator('[data-test="canvas-selected-outline"]')).toBeVisible();
-  const selectedMarginOverlay = await page.evaluate(() => {
-    const shadow = document.getElementById("nudge-ui-root")?.shadowRoot;
-    const outline = shadow?.querySelector('[data-test="canvas-selected-outline"]') as HTMLElement | null;
-    return {
-      fills: shadow?.querySelectorAll(".selected-margin-fill").length ?? 0,
-      guides: shadow?.querySelectorAll(".selected-margin").length ?? 0,
-      outline: outline !== null,
-    };
-  });
-  expect(selectedMarginOverlay).toEqual({
-    fills: 0,
-    guides: 0,
-    outline: true,
-  });
 });

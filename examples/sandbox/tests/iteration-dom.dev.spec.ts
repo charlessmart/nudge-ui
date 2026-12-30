@@ -12,7 +12,7 @@ test("HTML iteration DOM drags work and change counts describe final prompt inte
     const fixture = body.ownerDocument.createElement("section");
     fixture.id = "iteration-drag-fixture";
     fixture.style.cssText = "position:fixed;left:80px;top:100px;width:360px;background:white;z-index:1000;";
-    fixture.innerHTML = '<div style="height:60px">First</div><div style="height:60px">Second</div><div style="height:60px">Third</div>';
+    fixture.innerHTML = '<p style="height:60px;margin:0">First</p><p style="height:60px;margin:0">Second</p><p style="height:60px;margin:0">Third</p>';
     body.append(fixture);
   });
   await clickFrameAction(page, cards.first().locator('[data-test^="canvas-card-create-iteration-"]'));
@@ -23,7 +23,7 @@ test("HTML iteration DOM drags work and change counts describe final prompt inte
   });
   const fixture = iteration.contentFrame().locator("#iteration-drag-fixture");
   await expect(fixture).toHaveAttribute("data-cid", /^nudge-ui-runtime-/);
-  const children = fixture.locator(":scope > div");
+  const children = fixture.locator(":scope > p");
   const order = () => children.allTextContents();
   async function dragBefore(target: string): Promise<void> {
     const from = await children.filter({ hasText: "Third" }).boundingBox();
@@ -59,12 +59,12 @@ test("HTML iteration DOM drags work and change counts describe final prompt inte
     const prompt = await page.evaluate(() => navigator.clipboard.readText());
     return prompt.split("\n").filter((line) => line.startsWith("- Move ")).length;
   }).toBe(1);
-  await expect.poll(() => cards.first().locator("iframe").contentFrame().locator("#iteration-drag-fixture > div").allTextContents()).toEqual(["First", "Second", "Third"]);
+  await expect.poll(() => cards.first().locator("iframe").contentFrame().locator("#iteration-drag-fixture > p").allTextContents()).toEqual(["First", "Second", "Third"]);
   const artifactId = (await iteration.getAttribute("src"))!.split("/")[3]!;
   await page.request.delete(`/__nudge_ui__/artifacts/${artifactId}`);
 });
 
-test("duplicates slide right and iterations slide down with hover paused", async ({ page }) => {
+test("new frames fade in where they stand, with hover paused", async ({ page }) => {
   await page.goto("/conformance");
   await showCanvas(page);
   const cards = page.locator(".canvas-card");
@@ -121,7 +121,7 @@ test("duplicates slide right and iterations slide down with hover paused", async
   await captureEntrance(1);
   await duplicateFrame(page, cards.first());
   await expect(cards).toHaveCount(2);
-  await expect(cards.nth(1)).toHaveAttribute("data-test-animation-start", JSON.stringify({ interactionsPaused: true, offsetX: 200, offsetY: 0, duration: 300, opacity: "0", finalOpacity: "1" }));
+  await expect(cards.nth(1)).toHaveAttribute("data-test-animation-start", JSON.stringify({ interactionsPaused: true, offsetX: null, offsetY: null, duration: 200, opacity: "0", finalOpacity: "1" }));
   await expect(cards.nth(1)).toHaveAttribute("data-test-camera-start", expectedCameraMotion);
   await page.locator('[data-test="canvas-board-content"]').evaluate(async (element) => {
     await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)));
@@ -137,7 +137,7 @@ test("duplicates slide right and iterations slide down with hover paused", async
   await captureEntrance(2);
   await clickFrameAction(page, cards.nth(1).locator('[data-test^="canvas-card-create-iteration-"]'));
   await expect(cards).toHaveCount(3);
-  await expect(cards.nth(2)).toHaveAttribute("data-test-animation-start", JSON.stringify({ interactionsPaused: true, offsetX: 0, offsetY: 200, duration: 300, opacity: "0", finalOpacity: "1" }));
+  await expect(cards.nth(2)).toHaveAttribute("data-test-animation-start", JSON.stringify({ interactionsPaused: true, offsetX: null, offsetY: null, duration: 200, opacity: "0", finalOpacity: "1" }));
   await expect(cards.nth(2)).toHaveAttribute("data-test-camera-start", expectedCameraMotion);
   const board = page.locator('[data-test="canvas-board"]');
   await expect(page.locator('[data-test="canvas-hover-outline"]')).toHaveCount(0);
@@ -188,7 +188,7 @@ test("linked frame geometry scales with the canvas and controls retain their zoo
   });
   const initial = await dimensions();
   const board = page.locator('[data-test="canvas-board"]');
-  for (const gesture of [{ deltaY: -1, steps: 120 }, { deltaY: 1, steps: 140 }]) {
+  for (const gesture of [{ deltaY: -1, steps: 120 }, { deltaY: 1, steps: 300 }]) {
     await board.evaluate((element, { deltaY, steps }) => {
       for (let step = 0; step < steps; step++) {
         element.dispatchEvent(new WheelEvent("wheel", { deltaY, ctrlKey: true, clientX: 400, clientY: 300, bubbles: true, composed: true }));
@@ -207,8 +207,8 @@ test("linked frame geometry scales with the canvas and controls retain their zoo
     expect(actual.height).toBeCloseTo(initial.height, 1);
     expect(actual.gap).toBeCloseTo(initial.gap, 1);
     expect(actual.borders).toEqual([
-      { width: "2px", color: "rgb(168, 85, 247)" },
-      { width: "2px", color: "rgb(168, 85, 247)" },
+      { width: "2px", color: "rgb(139, 92, 246)" },
+      { width: "2px", color: "rgb(139, 92, 246)" },
     ]);
   }
 });

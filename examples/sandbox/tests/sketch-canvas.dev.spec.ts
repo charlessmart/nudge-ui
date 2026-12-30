@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { openEditor } from "@nudge-ui/compatibility/playwright";
 import { clickFrameAction, duplicateFrame, showCanvas, waitForCanvasTransition } from "./canvasTransition.ts";
 
-test("a live sketch blocks canvas pan and zoom until it closes", async ({ page }) => {
+test("the canvas pans and zooms under a live sketch, which keeps its marks", async ({ page }) => {
   await openEditor(page, "/playground?nudge-ui=on");
   await showCanvas(page);
   await waitForCanvasTransition(page);
@@ -21,14 +21,13 @@ test("a live sketch blocks canvas pan and zoom until it closes", async ({ page }
   await expect(mark).toHaveCount(1);
   const path = await mark.getAttribute("d");
   await page.mouse.wheel(60, 90);
+  await expect.poll(camera).not.toBe(before);
+  const panned = await camera();
   await page.locator('[data-test="canvas-board"]').dispatchEvent("wheel", { deltaY: 100, ctrlKey: true, bubbles: true, composed: true });
-  await page.locator('[data-test="canvas-board"]').dispatchEvent("wheel", { deltaX: 60, deltaY: 90, bubbles: true, composed: true });
-  expect(await camera()).toBe(before);
+  await expect.poll(camera).not.toBe(panned);
   await expect(mark).toHaveAttribute("d", path!);
   await page.keyboard.press("Escape");
   await expect(page.locator('[data-test="sketch-live-editor"]')).toHaveCount(0);
-  await page.locator('[data-test="canvas-board"]').dispatchEvent("wheel", { deltaY: 90, bubbles: true, composed: true });
-  await expect.poll(camera).not.toBe(before);
 });
 
 test("undo and redo follow drawing and erasing after toolbar clicks", async ({ page }) => {
@@ -50,6 +49,8 @@ test("undo and redo follow drawing and erasing after toolbar clicks", async ({ p
   }
   const marks = page.locator('.sketch__live-canvas [data-test="sketch-svg-layer"] path');
 
+  await page.locator('[data-test="sketch-tool-color"]').click();
+  await page.locator('[data-test="sketch-color-blue"]').click();
   await drawAt(centerY - 40);
   await page.locator('[data-test="sketch-tool-color"]').click();
   await page.locator('[data-test="sketch-color-red"]').click();

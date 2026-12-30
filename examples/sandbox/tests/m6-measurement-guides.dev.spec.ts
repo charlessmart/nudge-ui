@@ -50,6 +50,7 @@ test("dev: Option/Alt shows viewport guides and selected-to-hovered measurements
   await page.goto("/playground");
 
   await appLocator(page, "#hero-title").click();
+  await expect(page.locator('[data-test="selection"]')).toBeVisible();
   await appLocator(page, "button").filter({ hasText: "Save a change" }).hover();
   await page.keyboard.down("Alt");
 
@@ -81,6 +82,8 @@ test("dev: Option/Alt shows viewport guides and selected-to-hovered measurements
     labels: expect.any(Array),
   }));
 
+  await expect(page.locator("[data-test='measurement-ruler']").first()).toBeAttached();
+
   const overlay = await page.evaluate(() => {
     const root = window.document.getElementById("nudge-ui-root")?.shadowRoot;
     return {
@@ -110,6 +113,7 @@ test("dev: Option/Alt guides deactivate over the inspector panel without changin
   await page.goto("/playground");
 
   await appLocator(page, "#hero-title").click();
+  await expect(page.locator('[data-test="selection"]')).toBeVisible();
   const before = await page.evaluate(() => window.document.getElementById("nudge-ui-root")?.shadowRoot
     ?.querySelector("[data-test='selection']")?.getAttribute("data-selected-cid"));
 

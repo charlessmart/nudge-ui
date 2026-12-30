@@ -7,6 +7,11 @@ async function selectCase(page: import("@playwright/test").Page, id: string): Pr
   await expect(page.locator('[data-test="style-editors"]')).toBeVisible();
 }
 
+async function selectText(page: import("@playwright/test").Page, id: string): Promise<void> {
+  await appLocator(page, `[data-test="pipeline-case-${id}"] p`).click();
+  await expect(page.locator('[data-test="typography"]')).toBeVisible();
+}
+
 async function setRawInput(
   page: import("@playwright/test").Page,
   property: string,
@@ -31,21 +36,23 @@ function computed(
 test("dev: static CSS declarations remain inspectable without a token catalog", async ({ page }) => {
   await openEditor(page, "/pipeline-conformance");
   await selectCase(page, "token-color");
-  await expect(page.locator('[data-test="token-field"][data-property="color"] [data-test="token-chip"]'))
-    .toContainText("--pipeline-color");
   await expect(page.locator('[data-test="token-field"][data-property="background-color"] [data-test="token-chip"]'))
     .toContainText("--pipeline-surface");
+  // Only an element with words of its own has a text color to edit.
+  await selectText(page, "token-color");
+  await expect(page.locator('[data-test="token-field"][data-property="color"] [data-test="token-chip"]'))
+    .toContainText("--pipeline-color");
 });
 
 test("dev: a fallback expression remains authored and previews through the managed stylesheet", async ({ page }) => {
   await openEditor(page, "/pipeline-conformance");
-  await selectCase(page, "raw-fallback-color");
+  await selectText(page, "raw-fallback-color");
 
   const input = page.locator('[data-test="token-field"][data-property="color"] [data-test="raw-input"]');
   await expect(input).toHaveValue("var(--pipeline-missing-color, rebeccapurple)");
 
   await setRawInput(page, "color", "#123456");
-  await expect.poll(() => computed(page, "raw-fallback-color", "color")).toBe("rgb(18, 52, 86)");
+  await expect.poll(() => appLocator(page, '[data-test="pipeline-case-raw-fallback-color"] p').evaluate((element) => getComputedStyle(element).color)).toBe("rgb(18, 52, 86)");
   await expect.poll(() => managedSheetText(page))
     .toContain("color: rgb(18, 52, 86);");
 });

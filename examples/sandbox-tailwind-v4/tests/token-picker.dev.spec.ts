@@ -5,29 +5,16 @@ test("dev: token picker stays bounded and supports selection", async ({ page }) 
   const app = await openEditor(page, "/tailwind");
   await app.locator("#tailwind-title").click();
 
-  const field = page.locator('[data-test="token-field"][data-property="color"]');
-  const chip = field.locator('[data-test="token-chip"]');
-  const raw = field.locator('[data-test="raw-input"]');
-  await expect(field).toBeVisible();
-  await expect.poll(async () => (await chip.count()) > 0 ? "chip" : ((await raw.count()) > 0 ? "raw" : null)).toBeTruthy();
-  const hasChip = (await chip.count()) > 0;
-  if (hasChip) await expect(chip).toBeVisible();
-  else await expect(raw).toBeVisible();
-
-  const currentToken = hasChip ? (await chip.textContent())?.trim() ?? "" : await raw.inputValue();
-  if (hasChip) await chip.click();
-  else await raw.fill("");
+  const chip = page.locator('[data-test="token-field"][data-property="color"] [data-test="token-chip"]');
+  await expect(chip).toHaveText("--color-stone-100");
+  await chip.click();
 
   const popup = page.locator(".popover-listbox__popup");
   await expect(popup).toBeVisible();
-  const dimensions = await popup.evaluate((element) => ({
-    width: element.getBoundingClientRect().width,
-    scrollHeight: element.scrollHeight,
-    clientHeight: element.clientHeight,
-  }));
-  expect(dimensions.width).toBeLessThanOrEqual(420);
-  await page.keyboard.press("ArrowDown");
+  expect(await popup.evaluate((element) => element.getBoundingClientRect().width)).toBeLessThanOrEqual(420);
+  // "Detach token" and the current token come first.
+  for (let step = 0; step < 3; step++) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  if (hasChip) await expect(chip).not.toHaveText(currentToken);
-  else await expect(field.locator('[data-test="token-chip"]')).toBeVisible();
+  await expect(chip).toBeVisible();
+  await expect(chip).not.toHaveText("--color-stone-100");
 });

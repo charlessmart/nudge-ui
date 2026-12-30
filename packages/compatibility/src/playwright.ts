@@ -9,21 +9,6 @@ import type {
 import { validateCompatibilityManifest } from "./manifest.ts";
 import { CSS_LIBRARY_CORPUS_PROPERTIES } from "./manifest.ts";
 
-export interface CompatibilityRun {
-  inspections: Map<string, CompatibilityInspection>;
-  managedPreviews: Map<string, CompatibilityManagedPreview>;
-}
-
-export interface CompatibilityManagedPreview {
-  rules: CompatibilityInspection["managedPreview"]["rules"];
-  result: CompatibilityInspection["managedPreview"]["results"][number];
-  inlineStyleBefore: string | null;
-  inlineStyleAfter: string | null;
-  revertedComputed: string;
-}
-
-type ApplicationSurface = Page | Frame;
-
 export async function openEditor(page: Page, path: string): Promise<FrameLocator> {
   await page.goto(path);
   await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
@@ -55,14 +40,7 @@ export async function ensureEditorOwnership(page: Page): Promise<void> {
   await expect(workspace).toBeVisible();
 }
 
-async function applicationSurface(page: Page): Promise<ApplicationSurface> {
-  if (!await page.locator("html[data-nudge-ui-editor]").count()) return page;
-  const frame = await getAppFrame(page);
-  await expect(frame.locator("body")).toBeVisible();
-  return frame;
-}
-
-async function inspectionFor(app: ApplicationSurface, selector: string): Promise<CompatibilityInspection | null> {
+async function inspectionFor(app: Frame, selector: string): Promise<CompatibilityInspection | null> {
   return app.evaluate((target) => {
     const bridge = (window as Window & {
       __nudgeUi?: { inspect(value: string): CompatibilityInspection | null };
@@ -79,7 +57,7 @@ function controlOf(inspection: CompatibilityInspection, property: string) {
   return inspection.controls.find((candidate) => candidate.property === property);
 }
 
-async function callAction(app: ApplicationSurface, action: CompatibilityScenario["beforeInspect"]): Promise<void> {
+async function callAction(app: Frame, action: CompatibilityScenario["beforeInspect"]): Promise<void> {
   if (!action) return;
   await app.evaluate((name) => {
     const hook = Reflect.get(window, name);
@@ -115,12 +93,9 @@ async function revertProperty(page: Page, property: string): Promise<void> {
   await revert.click();
 }
 
-async function assertScenario(page: Page, scenario: CompatibilityScenario): Promise<{
-  inspection: CompatibilityInspection;
-  managedPreview?: CompatibilityManagedPreview;
-}> {
-  await page.goto(scenario.path ?? "/");
-  const app = await applicationSurface(page);
+async function assertScenario(page: Page, scenario: CompatibilityScenario): Promise<CompatibilityInspection> {
+  await openEditor(page, scenario.path ?? "/");
+  const app = await getAppFrame(page);
   await expect(app.locator(scenario.selector)).toBeVisible();
   await expect.poll(() => app.evaluate(() => (window as Window & {
     __nudgeUi?: { version: number };
@@ -186,31 +161,17 @@ async function assertScenario(page: Page, scenario: CompatibilityScenario): Prom
     await expect.poll(() => app.locator(scenario.selector).evaluate((element, property) =>
       getComputedStyle(element).getPropertyValue(property).trim(), scenario.edit!.property))
       .toBe(scenario.edit.computedAfter);
-    await expect.poll(async () => (await inspectionFor(app, scenario.selector))?.prompt ?? null).not.toBeNull();
-    const edited = (await inspectionFor(app, scenario.selector))!;
-    for (const text of scenario.edit.promptContains) expect(edited.prompt).toContain(text);
-    const selectedToken = edited.catalog.find((entry) => entry.name === scenario.edit!.selectToken);
+    const selectedToken = actual.catalog.find((entry) => entry.name === scenario.edit!.selectToken);
     expect(selectedToken, `${scenario.id}: selected token catalog entry`).toBeDefined();
-    const tokenReference = `var(${selectedToken!.cssName})`;
-    const frozenTokenValue = await app.locator(scenario.selector).evaluate((element, cssName) =>
-      getComputedStyle(element).getPropertyValue(cssName).trim(), selectedToken!.cssName);
-    const previewResult = edited.managedPreview.results.find((result) =>
-      result.property === scenario.edit!.property);
-    expect(
-      [tokenReference, frozenTokenValue],
-      `${scenario.id}: preview value represents selected token`,
-    ).toContain(previewResult?.requestedValue);
-    const managedRule = edited.managedPreview.rules.find((rule) =>
-      rule.declarations[scenario.edit!.property] === previewResult?.requestedValue);
-    expect(
-      managedRule,
-      `${scenario.id}: managed rule ${scenario.edit.property}=${previewResult?.requestedValue}`,
-    ).toBeDefined();
-    expect(previewResult, `${scenario.id}: managed preview result`).toMatchObject({
-      property: scenario.edit.property,
-      computedValue: scenario.edit.computedAfter,
-      status: "applied",
-    });
+    await expect.poll(() => app.evaluate(() => {
+      const sheet = (document.getElementById("nudge-ui-styles") as HTMLStyleElement | null)?.sheet;
+      return sheet ? Array.from(sheet.cssRules, (rule) => rule.cssText).join("\n") : "";
+    }), `${scenario.id}: preview names the selected token`).toContain(`${scenario.edit.property}: var(${selectedToken!.cssName})`);
+    await page.context().grantPermissions(["clipboard-read"]);
+    await page.locator('[data-test="copy-prompt"]').click();
+    for (const text of scenario.edit.promptContains) {
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(text);
+    }
     const inlineStyleAfter = await app.locator(scenario.selector).getAttribute("style");
     expect(inlineStyleAfter, `${scenario.id}: tracked element inline style`).toBe(inlineStyleBefore);
     const changeRow = page.locator(`[data-test="change-row"][data-property="${scenario.edit.property}"]`);
@@ -221,19 +182,9 @@ async function assertScenario(page: Page, scenario: CompatibilityScenario): Prom
       getComputedStyle(element).getPropertyValue(property).trim(), scenario.edit!.property))
       .toBe(scenario.edit.revertTo || before);
     await expect(changeRow).toHaveCount(0);
-    return {
-      inspection: actual,
-      managedPreview: {
-        rules: edited.managedPreview.rules,
-        result: previewResult!,
-        inlineStyleBefore,
-        inlineStyleAfter,
-        revertedComputed: scenario.edit.revertTo || before,
-      },
-    };
   }
 
-  return { inspection: actual };
+  return actual;
 }
 
 function getComputedStyleValue(inspection: CompatibilityInspection, property: string): string {
@@ -261,29 +212,22 @@ function assertInvariant(
 export async function runCompatibilityManifest(
   page: Page,
   manifest: CompatibilityManifest,
-): Promise<CompatibilityRun> {
+): Promise<void> {
   expect(validateCompatibilityManifest(manifest)).toEqual([]);
   const inspections = new Map<string, CompatibilityInspection>();
-  const managedPreviews = new Map<string, CompatibilityManagedPreview>();
   for (const scenario of manifest.scenarios) {
-    const result = await assertScenario(page, scenario);
-    inspections.set(scenario.id, result.inspection);
-    if (result.managedPreview) managedPreviews.set(scenario.id, result.managedPreview);
+    inspections.set(scenario.id, await assertScenario(page, scenario));
   }
   for (const invariant of manifest.invariants ?? []) assertInvariant(invariant, inspections);
-  return { inspections, managedPreviews };
 }
 
 export async function assertProductionContract(page: Page): Promise<void> {
   const facts = await page.evaluate(() => ({
     identityAttributes: document.querySelectorAll("[data-cid], [data-src], [data-cprops]").length,
-    dataAttributes: Array.from(document.querySelectorAll("*")).reduce(
-      (count, element) => count + Array.from(element.attributes).filter((attribute) => attribute.name.startsWith("data-")).length,
-      0,
-    ),
-    dataAttributeDetails: Array.from(document.querySelectorAll("*")).flatMap((element) =>
+    // The applications mark some of their own elements for tests.
+    dataAttributes: Array.from(document.querySelectorAll("*")).flatMap((element) =>
       Array.from(element.attributes)
-        .filter((attribute) => attribute.name.startsWith("data-"))
+        .filter((attribute) => attribute.name.startsWith("data-") && attribute.name !== "data-test")
         .map((attribute) => `${attribute.name}=${attribute.value}`)),
     inspectorRoot: document.querySelectorAll("#nudge-ui-root").length,
     inspectorShell: document.querySelectorAll("[data-test^='inspector'], [data-test='canvas-host']").length,
@@ -294,7 +238,7 @@ export async function assertProductionContract(page: Page): Promise<void> {
     scripts: Array.from(document.scripts).map((script) => script.src),
   }));
   expect(facts.identityAttributes, "production identity attributes").toBe(0);
-  expect(facts.dataAttributes, `production data attributes: ${facts.dataAttributeDetails.join(", ")}`).toBe(0);
+  expect(facts.dataAttributes, "production data attributes").toEqual([]);
   expect(facts.inspectorRoot, "production Inspector root").toBe(0);
   expect(facts.inspectorShell, "production Inspector/Canvas shell").toBe(0);
   expect(facts.managedStylesheet, "production managed stylesheet").toBe(0);

@@ -224,34 +224,20 @@ describe("applyColorOpacity (meaning-preserving rewrites)", () => {
     expect(applyColorOpacity("#f00", "100%")).toEqual({ ok: true, value: "#f00" });
   });
 
-  it.each(["rgb(17, 17, 17)", "rgb(17 17 17)", "hsl(210 20% 30%)"])(
-    "wraps opaque functional color %s without discarding its color meaning",
-    (value) => {
-      expect(applyColorOpacity(value, "40%")).toEqual({
-        ok: true,
-        value: `color-mix(in srgb, ${value} 40%, transparent)`,
-      });
-    },
-  );
-
-  it.each(["red", "linen", "rebeccapurple"])(
-    "wraps named color keyword %s without discarding its color meaning",
-    (value) => {
-      expect(applyColorOpacity(value, "40%")).toEqual({
-        ok: true,
-        value: `color-mix(in srgb, ${value} 40%, transparent)`,
-      });
-    },
-  );
-
   it.each([
+    "rgb(17, 17, 17)",
+    "rgb(17 17 17)",
+    "hsl(210 20% 30%)",
+    "red",
+    "linen",
+    "rebeccapurple",
     "oklch(63% .2 25)",
     "oklab(50% .1 .05)",
     "lab(50% 40 30)",
     "lch(50% 40 30)",
     "hwb(30 20% 10%)",
     "color(srgb 1 0 0)",
-  ])("wraps opaque modern color function %s without discarding its color meaning", (value) => {
+  ])("wraps opaque color %s without discarding its color meaning", (value) => {
     expect(applyColorOpacity(value, "40%")).toEqual({
       ok: true,
       value: `color-mix(in srgb, ${value} 40%, transparent)`,

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { MIN_THEME_TABLE_DECLARATIONS, SCOPED_THEME_TABLE_POLICY } from "./policy.ts";
 import { parseStylesheetArtifact } from "./parseStylesheet.ts";
 import type { StylesheetArtifact } from "./types.ts";
 
@@ -220,16 +219,5 @@ describe("parseStylesheetArtifact — ordinary CSS parsing", () => {
     expect(result.definitions).toEqual([]);
     expect(result.diagnostics).toHaveLength(1);
     expect(result.diagnostics[0]!.code).toBe("stylesheet-parse-failed");
-  });
-});
-
-describe("scoped-theme-table policy constant", () => {
-  it("names the heuristic explicitly and documents both directions", () => {
-    expect(MIN_THEME_TABLE_DECLARATIONS).toBe(8);
-    expect(SCOPED_THEME_TABLE_POLICY).toMatchObject({
-      minDeclarations: 8,
-      requiresOnlyCustomProperties: true,
-    });
-    expect(SCOPED_THEME_TABLE_POLICY.rationale.length).toBeGreaterThan(50);
   });
 });

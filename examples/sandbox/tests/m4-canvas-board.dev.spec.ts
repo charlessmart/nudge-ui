@@ -1,4 +1,4 @@
-import { showCanvas } from "./canvasTransition.ts";
+import { showCanvas, waitForCanvasTransition } from "./canvasTransition.ts";
 import { test, expect } from "@playwright/test";
 
 test.describe("Canvas spatial board", () => {
@@ -38,11 +38,9 @@ test.describe("Canvas spatial board", () => {
     expect(position.top).toBeTruthy();
   });
 
-  test("dev: Fit All control is removed from the canvas view", async ({ page }) => {
-    await expect(page.locator('[data-test="canvas-fit-all"]')).toHaveCount(0);
-  });
-
   test("dev: card resize handle is present and appears on hover", async ({ page }) => {
+    await showCanvas(page);
+    await waitForCanvasTransition(page);
     const card = page.locator(".canvas-card").first();
     const resizeHandle = card.locator('[data-resize-direction="bottom-right"]');
     await expect(resizeHandle).toBeAttached();
@@ -75,7 +73,8 @@ test.describe("Canvas spatial board", () => {
 test.describe("Canvas spatial board — two responsive sizes", () => {
   test("dev: resize a card to a smaller viewport triggers different iframe dimensions", async ({ page }) => {
     await page.goto("/playground");
-      await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible();
+    await showCanvas(page);
+    await waitForCanvasTransition(page);
 
     const card = page.locator(".canvas-card").first();
     const iframe = card.locator(".canvas-card__iframe").first();

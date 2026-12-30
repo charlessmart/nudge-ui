@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { getAppFrame, openEditor } from "@nudge-ui/compatibility/playwright";
 
+const DRAG_CURSOR_SIZE = { width: 28.8, height: 24 };
+const DRAG_CURSOR_HOTSPOT = { x: 14.4, y: 12 };
+
 // The headless shell rejects pointer lock; full Chromium implements it.
 test.use({ channel: "chrome", launchOptions: { chromiumSandbox: true } });
 
@@ -45,12 +48,14 @@ test("dev: spacing stays editable through zero and videos omit inherited text co
   const cursorSource = await cursor.getAttribute("src");
   expect(hoverCursor).toContain(cursorSource);
   const cursorBox = await cursor.boundingBox();
-  expect(cursorBox?.width).toBe(18);
-  expect(cursorBox?.height).toBe(9.5);
-  expect(cursorBox?.x).toBeCloseTo(x - 9, 0);
-  expect(cursorBox?.y).toBeCloseTo(y - 4, 0);
-  await page.mouse.move(x - 64, y);
-  expect(await cursor.boundingBox()).toEqual(cursorBox);
+  expect(cursorBox?.width).toBeCloseTo(DRAG_CURSOR_SIZE.width, 1);
+  expect(cursorBox?.height).toBeCloseTo(DRAG_CURSOR_SIZE.height, 1);
+  expect(cursorBox?.x).toBeCloseTo(x - DRAG_CURSOR_HOTSPOT.x, 0);
+  expect(cursorBox?.y).toBeCloseTo(y - DRAG_CURSOR_HOTSPOT.y, 0);
+  await page.mouse.move(x - 400, y, { steps: 10 });
+  const draggedCursorBox = await cursor.boundingBox();
+  expect(draggedCursorBox?.y).toBe(cursorBox?.y);
+  expect(draggedCursorBox!.x).toBeLessThan(cursorBox!.x);
   await expect(input).toHaveValue("0px");
   await expect
     .poll(() =>
@@ -59,32 +64,24 @@ test("dev: spacing stays editable through zero and videos omit inherited text co
         .evaluate((element) => getComputedStyle(element).paddingLeft),
     )
     .toBe("0px");
-  await page.mouse.move(x - 32, y);
+  await page.mouse.move(x + 400, y, { steps: 10 });
   await page.mouse.up();
   await expect
     .poll(() => page.evaluate(() => document.pointerLockElement === null))
     .toBe(true);
   await expect(cursor).toHaveCount(0);
-  await expect(input).toHaveValue("4px");
-  await expect
-    .poll(() =>
-      app
-        .locator(".hero h1")
-        .evaluate((element) => getComputedStyle(element).paddingLeft),
-    )
-    .toBe("4px");
+  const dragged = await input.inputValue();
+  expect(Number.parseFloat(dragged)).toBeGreaterThan(8);
+  const paddingLeft = () => app
+    .locator(".hero h1")
+    .evaluate((element) => getComputedStyle(element).paddingLeft);
+  await expect.poll(paddingLeft).toBe(dragged);
   await page.locator('[data-test="changes-toggle"]').click();
   await page.keyboard.press("Control+z");
   await expect(input).toHaveValue("8px");
-  await expect
-    .poll(() =>
-      app
-        .locator(".hero h1")
-        .evaluate((element) => getComputedStyle(element).paddingLeft),
-    )
-    .toBe("8px");
+  await expect.poll(paddingLeft).toBe("8px");
   await page.keyboard.press("Control+Shift+z");
-  await expect(input).toHaveValue("4px");
+  await expect(input).toHaveValue(dragged);
 
   await app.evaluate(() => {
     const video = document.createElement("video");
@@ -101,11 +98,7 @@ test("dev: spacing stays editable through zero and videos omit inherited text co
   await expect(
     page.locator('[data-test="color-picker"][data-property="color"]'),
   ).toHaveCount(0);
-  await expect(
-    page.locator(
-      '[data-test="color-picker"][data-property="background-color"]',
-    ),
-  ).toBeVisible();
+  await expect(page.locator('[data-test="background-editor"]')).toBeVisible();
 });
 
 for (const end of ["Escape", "blur", "unmount"] as const) {

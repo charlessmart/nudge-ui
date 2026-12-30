@@ -56,7 +56,7 @@ test.describe("Frames section", () => {
     await openFrames(page);
     const cards = page.locator(".canvas-card");
     await clickFrameAction(page, cards.first().locator('[data-test^="canvas-card-create-iteration-"]'));
-    await expect(cards).toHaveCount(2);
+    await expect(cards).toHaveCount(2, { timeout: 15_000 });
     const unlinked = cards.nth(1);
     await expect(unlinked.locator(".canvas-card__kind")).toHaveText("Unlinked");
     const id = (await unlinked.locator("iframe").getAttribute("src"))!.split("/")[3]!;

@@ -61,7 +61,6 @@ test("Holding A temporarily enables app interaction across iframe focus and the 
   await showCanvas(page);
   await waitForCanvasTransition(page);
   const normal = page.getByRole("button", { name: "Use app normally", exact: true });
-  const pan = page.getByRole("button", { name: "Pan", exact: true });
   const iframe = page.locator(".canvas-card__iframe").first();
   await expect(page.locator('[data-test^="canvas-card-loading-"]')).toHaveCount(0);
   await iframe.contentFrame().locator("body").evaluate((body) => {
@@ -102,12 +101,6 @@ test("Holding A temporarily enables app interaction across iframe focus and the 
   await normal.click();
   await expect(normal).toHaveAttribute("aria-pressed", "false");
 
-  await pan.click();
-  await page.keyboard.down("A");
-  await expect(normal).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.up("A");
-  await expect(pan).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Select", exact: true }).click();
   await iframe.contentFrame().locator("#app-interaction-input").focus();
   await page.keyboard.down("A");
   await expect(normal).toHaveAttribute("aria-pressed", "false");

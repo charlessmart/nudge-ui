@@ -119,7 +119,7 @@ test("serves a self-contained inspector and edits static HTML through managed CS
   const prompt = await copyPrompt(page);
   expect(prompt).not.toContain("Framework:");
   expect(prompt).toContain(`The button in ${STATIC_SOURCE} with the id "static-action"`);
-  expect(prompt).toContain("Change background-color from rgb(255, 255, 255) to var(--color-surface-alt)");
+  expect(prompt).toContain("Change background-color from the --color-surface token to var(--color-surface-alt)");
   expect(prompt).not.toContain("data-cid");
   expect(await readFile(projectPath("index.html"), "utf8")).toBe(originalHtml);
 });
@@ -152,8 +152,8 @@ test("assigns runtime identity and exports explicit unknown-source evidence", as
 
   const runtimeButton = frame.locator("#runtime-action");
   await expect(runtimeButton).toBeVisible();
-  await expect(runtimeButton).toHaveAttribute("data-cid", /^nudge-ui-runtime-\d+$/);
-  await expect(runtimeButton).toHaveAttribute("data-src", /^nudge-ui:unknown:\d+$/);
+  await expect(runtimeButton).toHaveAttribute("data-cid", /^nudge-ui-runtime-[a-z0-9]+-\d+$/);
+  await expect(runtimeButton).toHaveAttribute("data-src", /^nudge-ui:unknown:[a-z0-9]+-\d+$/);
   await runtimeButton.click();
   await expect(page.locator('[data-test="style-editors"]')).toBeVisible();
   await setRawValue(page, "color", "#7442b8");

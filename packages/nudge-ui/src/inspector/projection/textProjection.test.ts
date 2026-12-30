@@ -120,6 +120,25 @@ describe("text projection identity and diagnostics", () => {
     expect(element.textContent).toBe("Updated");
   });
 
+  it("restores the original copy after a later draft was typed into the same text and discarded", async () => {
+    const element = appendCopy("Original");
+    applyTextContentProjection(document, [makeChange()]);
+    const text = element.firstChild as Text;
+    const editor = document.createElement("span");
+    editor.dataset.inlineEditor = "true";
+    text.replaceWith(editor);
+    editor.append(text);
+    await flushMutationValidation();
+    text.nodeValue = "Discarded draft";
+    await flushMutationValidation();
+    text.nodeValue = "Updated";
+    editor.replaceWith(text);
+    await flushMutationValidation();
+
+    applyTextContentProjection(document, []);
+    expect(element.textContent).toBe("Original");
+  });
+
   it("restores the original copy when the application never rendered the projected value", () => {
     const element = appendCopy("Original");
     applyTextContentProjection(document, [makeChange()]);
