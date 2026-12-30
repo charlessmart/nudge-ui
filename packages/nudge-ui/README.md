@@ -8,7 +8,7 @@ Select an element, adjust its design, and see the result immediately. Copy a
 structured prompt to apply the changes to your source code. Nudge previews app
 edits; your coding agent implements them.
 
-![Nudge UI visual inspector](https://github.com/user-attachments/assets/2f8abf6d-71cc-4823-8042-25a6e6407d74)
+![A heading selected on a page, with its size, layout and text styles in the Nudge panel](https://raw.githubusercontent.com/charlessmart/nudge-ui/main/.github/assets/nudge-screen.png)
 
 ## Get started
 
@@ -18,9 +18,8 @@ Run this from your application's root directory:
 npm create nudge-ui@latest
 ```
 
-The initializer installs `nudge-ui`, configures your framework, and offers to
-connect a coding agent. Start your app with its usual development command and
-open the local URL. Nudge starts closed: click the floating Nudge button in the
+The initializer installs `nudge-ui` and configures your framework. Start your
+app with its usual development command and open the local URL. Nudge starts closed: click the floating Nudge button in the
 top-right corner, or add `?nudge-ui=on`, to open the editor.
 
 Requires Node.js 20 or later. Your framework or build tool may require a newer

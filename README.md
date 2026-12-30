@@ -5,7 +5,7 @@ Nudge is a development-only visual inspector that turns browser edits into
 prompts for your coding agent. Inspect a running app, preview design changes,
 add comments, sketch over the page, and copy a structured prompt for your coding agent.
 
-<img width="1706" height="1181" alt="Nudge" src="https://github.com/user-attachments/assets/aae1df09-a2cc-4a59-a52a-8063418b2891" />
+<img width="1339" height="947" alt="A heading selected on a page, with its size, layout and text styles in the Nudge panel" src=".github/assets/nudge-screen.png" />
 
 ## Get started
 

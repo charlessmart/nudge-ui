@@ -11,6 +11,19 @@
   "bugs": {
     "url": "https://github.com/charlessmart/nudge-ui/issues"
   },
+  "keywords": [
+    "visual-editor",
+    "design-tools",
+    "design-tokens",
+    "inspector",
+    "css",
+    "devtools",
+    "coding-agent",
+    "react",
+    "nextjs",
+    "vite",
+    "astro"
+  ],
   "homepage": "https://github.com/charlessmart/nudge-ui#readme",
   "type": "module",
   "files": [
