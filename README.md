@@ -51,7 +51,7 @@ Router's framework mode work but have had less testing, and Expo is the newest.
 ### Canvas
 The canvas allows you to open multiple pages of you app to compare flows, responsiveness and state.
 
-**Duplicate** creates a live frame, a view into your running app.
+**Duplicate** creates a live frame, a view into your running app. You can also hold `Alt` (`⌥`) or `⌘` and drag a frame by its bar.
 
 **Unlink** (the unlink button beside a frame's URL) captures an unlinked frame: an independent HTML design with its own edits, which makes larger front-end design changes easier. Unlinked frames are stored under `.nudge/artifacts/`.
 

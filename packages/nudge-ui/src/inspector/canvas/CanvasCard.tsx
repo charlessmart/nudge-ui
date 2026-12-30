@@ -73,7 +73,8 @@ export interface CanvasCardProps {
   presentationCard?: boolean;
   linkedToActive?: boolean;
   onShowFocus?: (cardId: string) => void;
-  onDuplicate?: (cardId: string) => void;
+  /** Returns the copy. A copy that is being dragged starts at its position. */
+  onDuplicate?: (cardId: string, dragged?: { x: number; y: number }) => string | undefined;
   onCreateIteration?: (cardId: string, position?: { x: number; y: number }) => Promise<string>;
   documentOwner?: InspectorSession;
 }
@@ -410,10 +411,13 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
 
     e.stopPropagation();
     e.preventDefault();
-    const iterationDrag = e.altKey && !!onCreateIteration && loadState === "ready" && !creatingIteration;
-    const commitMove = iterationDrag ? null : beginCardGeometryChange(card.id);
+    // A copy is of the same kind: a live frame stays live, and only Unlink makes a design of it.
+    const unlinked = iterationId(card.content) !== undefined;
+    const copies = (e.altKey || e.metaKey)
+      && (unlinked ? !!onCreateIteration && loadState === "ready" && !creatingIteration : !!onDuplicate && card.content.kind === "route");
+    const commitMove = copies ? null : beginCardGeometryChange(card.id);
     let moved = false;
-    let iterationId: string | undefined;
+    let copyId: string | undefined;
     let creationStarted = false;
     let cancelled = false;
     let position = { x: card.x, y: card.y };
@@ -446,9 +450,9 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
       const camera = getBoardCamera();
       const viewport = { width: board.clientWidth, height: board.clientHeight };
       const others = getPageCards(cardPage(card))
-        .filter((other) => other.id !== (iterationDrag ? iterationId : card.id) && cardScreenDistance(other, camera, viewport) === 0)
+        .filter((other) => other.id !== (copies ? copyId : card.id) && cardScreenDistance(other, camera, viewport) === 0)
         .map((other) => ({ ...other, header: headerHeight(other.id) }));
-      return snapToFrames({ ...from, width: card.width, height: card.height, header: headerHeight(iterationId ?? card.id) }, others, SNAP_DISTANCE / camera.zoom);
+      return snapToFrames({ ...from, width: card.width, height: card.height, header: headerHeight(copyId ?? card.id) }, others, SNAP_DISTANCE / camera.zoom);
     }
 
     function pan(now: number): void {
@@ -479,13 +483,14 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
       const point = canvasPoint();
       position = { x: point.x - grip.x, y: point.y - grip.y };
       if (moved) position = snapped(position);
-      if (iterationDrag) {
-        if (iterationId) setCardPosition(iterationId, position.x, position.y);
+      if (copies) {
+        if (copyId) setCardPosition(copyId, position.x, position.y);
         else if (moved && !creationStarted) {
           creationStarted = true;
-          void handleIteration(position).then((id) => {
+          if (!unlinked) copyId = onDuplicate?.(card.id, position);
+          else void handleIteration(position).then((id) => {
             if (!id) return;
-            iterationId = id;
+            copyId = id;
             if (cancelled) {
               discardCopy(id);
             } else setCardPosition(id, position.x, position.y);
@@ -497,6 +502,7 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
     function discardCopy(id: string): void {
       const artifactId = artifactOf(id);
       if (artifactId) void deleteDesign(artifactId).catch(() => undefined);
+      else removeFrame(id, { undoable: false });
       selectCard(card.id);
     }
     function cleanup(): void {
@@ -512,20 +518,20 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
       setIsDragging(false);
       cancelled = true;
       commitMove?.();
-      if (iterationId) discardCopy(iterationId);
+      if (copyId) discardCopy(copyId);
     }
     function onUp(): void {
       cleanup();
       setIsDragging(false);
       commitMove?.();
-      if (iterationId) setCardPosition(iterationId, position.x, position.y);
+      if (copyId) setCardPosition(copyId, position.x, position.y);
     }
     dragCleanupRef.current?.();
     dragCleanupRef.current = onCancel;
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
-  }, [card, onCreateIteration, loadState, creatingIteration]);
+  }, [card, onCreateIteration, onDuplicate, loadState, creatingIteration]);
 
   const handleCardPointerDown = useCallback(() => {
     if (getSelectedCardId() !== card.id) setSelectedElement(null);

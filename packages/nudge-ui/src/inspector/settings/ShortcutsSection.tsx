@@ -62,6 +62,7 @@ function shortcutGroups(): readonly ShortcutGroup[] {
     {
       title: "View",
       shortcuts: [
+        { action: "Duplicate a frame", keys: [alt, "drag"] },
         { action: "Pan", keys: ["Hold", "Space", "drag"] },
         { action: "Zoom in", keys: [mod, "+"] },
         { action: "Zoom out", keys: [mod, "−"] },

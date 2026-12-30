@@ -25,11 +25,11 @@ import { discardDraftHistory } from "./timeline.ts";
 import { canWriteWorkspace } from "../canvas/workspaceLease.ts";
 import { isInlineTextEditingActive } from "../inline-text/inlineTextEditor.ts";
 
-export function addLinkedFrame(cardId: string): CanvasCard | null {
+export function addLinkedFrame(cardId: string, dragged?: { x: number; y: number }): CanvasCard | null {
   const draft = getDraftForCard(cardId);
   if (!draft || draft.target.kind !== "application" || !canEditDraft(draft.id)) return null;
   return batchCanvasChanges(() => {
-    const card = duplicateCard(cardId);
+    const card = duplicateCard(cardId, dragged);
     if (card) selectCard(card.id);
     return card;
   });

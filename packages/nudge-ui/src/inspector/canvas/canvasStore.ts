@@ -458,19 +458,21 @@ export function navigateCard(id: string, url: string): void {
   notify();
 }
 
-export function duplicateCard(sourceId: string): CanvasCard | null {
+/** Puts a live copy beside its source, or where a drag holds it: then it is as large as the source and moves nothing out of the way. */
+export function duplicateCard(sourceId: string, dragged?: { x: number; y: number }): CanvasCard | null {
   const before = cards;
   const source = cards.find((c) => c.id === sourceId);
   if (!source || source.content.kind !== "route") return null;
   const lastSize = lastUsedCardSize ?? { width: source.width, height: source.height };
-  const size = { width: openingWidth(lastSize.width), height: lastSize.height };
+  const size = dragged ? { width: source.width, height: source.height } : { width: openingWidth(lastSize.width), height: lastSize.height };
   // A copy of a flow state is a plain page of the app, so it goes with the app.
-  const beside = !source.content.flowState;
-  const position = beside ? { x: source.x + source.width + CARD_GAP, y: source.y } : nextAppPosition(size.height);
+  const beside = !dragged && !source.content.flowState;
+  const position = dragged ?? (beside ? { x: source.x + source.width + CARD_GAP, y: source.y } : nextAppPosition(size.height));
   const card: CanvasCard = {
     id: `card-${++cardIdCounter}`,
     content: { kind: "route", url: source.content.url },
     entrance: "linked",
+    ...(dragged ? { animateEntrance: false } : {}),
     title: source.title,
     ...position,
     width: size.width,
