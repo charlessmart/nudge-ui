@@ -1,5 +1,11 @@
+/* One layer for a frame and its URL bar, so that neither shows through another frame. */
 .canvas-card {
   position: relative;
+  isolation: isolate;
+}
+
+.canvas-card.is-selected:not(.is-focus-presentation) {
+  z-index: 1;
 }
 
 .canvas-card__frame {

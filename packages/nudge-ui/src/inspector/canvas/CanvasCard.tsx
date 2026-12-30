@@ -21,9 +21,14 @@ import {
   navigateCard,
   getCardEntrance,
   getCanvasCards,
+  getPageCards,
+  batchCanvasChanges,
   type CanvasCard as CanvasCardData,
 } from "./canvasStore.ts";
-import { getBoardCamera, type CanvasPresentation } from "./viewStore.ts";
+import { getBoardCamera, setBoardCamera, type CanvasPresentation } from "./viewStore.ts";
+import { createEdgePan, SNAP_DISTANCE, snapToFrames } from "./cardDrag.ts";
+import { cardPage } from "./canvasPages.ts";
+import { cardScreenDistance } from "./layout.ts";
 import { IconArrowsDiagonal } from "@tabler/icons-react";
 import { ensureFrameClient } from "./frameClientScript.ts";
 import { dropPagePicture, useFrameActivity, watchPageUse } from "./frameActivity.ts";
@@ -388,7 +393,6 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
   }, [bindDocumentSession, card.id, frameKey, disposeDocumentSession]);
 
   const [isDragging, setIsDragging] = useState(false);
-  const dragRef = useRef({ startX: 0, startY: 0, cardX: 0, cardY: 0 });
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
 
@@ -413,24 +417,68 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
     let creationStarted = false;
     let cancelled = false;
     let position = { x: card.x, y: card.y };
-    const zoom = getBoardCamera().zoom;
-
-    dragRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      cardX: card.x,
-      cardY: card.y,
+    const start = { x: e.clientX, y: e.clientY };
+    let pointer = start;
+    // The point of the canvas under the pointer, so that the frame stays under it while the canvas moves.
+    const canvasPoint = (): { x: number; y: number } => {
+      const camera = getBoardCamera();
+      return { x: (pointer.x - camera.x) / camera.zoom, y: (pointer.y - camera.y) / camera.zoom };
     };
+    const held = canvasPoint();
+    const grip = { x: held.x - card.x, y: held.y - card.y };
+    const board = target.closest<HTMLElement>('[data-test="canvas-board"]');
+    const boardRect = board?.getBoundingClientRect();
+    const edgePan = boardRect ? createEdgePan(start, boardRect) : null;
+    let panFrame: number | null = null;
+    let pannedAt = 0;
     setIsDragging(true);
 
     // SAFETY: pointerdown targets are HTMLElements in the card DOM.
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
 
+    function headerHeight(id: string): number {
+      const header = board?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(id)}"] > .canvas-card__header`);
+      return header ? -header.offsetTop : 0;
+    }
+
+    function snapped(from: { x: number; y: number }): { x: number; y: number } {
+      if (!board) return from;
+      const camera = getBoardCamera();
+      const viewport = { width: board.clientWidth, height: board.clientHeight };
+      const others = getPageCards(cardPage(card))
+        .filter((other) => other.id !== (iterationDrag ? iterationId : card.id) && cardScreenDistance(other, camera, viewport) === 0)
+        .map((other) => ({ ...other, header: headerHeight(other.id) }));
+      return snapToFrames({ ...from, width: card.width, height: card.height, header: headerHeight(iterationId ?? card.id) }, others, SNAP_DISTANCE / camera.zoom);
+    }
+
+    function pan(now: number): void {
+      panFrame = null;
+      const speed = edgePan?.(pointer);
+      if (!speed || (speed.x === 0 && speed.y === 0)) return;
+      const elapsed = Math.min(now - pannedAt, 50);
+      pannedAt = now;
+      const camera = getBoardCamera();
+      batchCanvasChanges(() => {
+        setBoardCamera({ ...camera, x: camera.x + speed.x * elapsed, y: camera.y + speed.y * elapsed });
+        place();
+      });
+      panFrame = requestAnimationFrame(pan);
+    }
+
     function onMove(ev: PointerEvent): void {
-      const dx = (ev.clientX - dragRef.current.startX) / zoom;
-      const dy = (ev.clientY - dragRef.current.startY) / zoom;
-      moved ||= Math.hypot(ev.clientX - dragRef.current.startX, ev.clientY - dragRef.current.startY) >= 6;
-      position = { x: dragRef.current.cardX + dx, y: dragRef.current.cardY + dy };
+      pointer = { x: ev.clientX, y: ev.clientY };
+      moved ||= Math.hypot(pointer.x - start.x, pointer.y - start.y) >= 6;
+      place();
+      if (moved && panFrame === null) {
+        pannedAt = performance.now();
+        panFrame = requestAnimationFrame(pan);
+      }
+    }
+
+    function place(): void {
+      const point = canvasPoint();
+      position = { x: point.x - grip.x, y: point.y - grip.y };
+      if (moved) position = snapped(position);
       if (iterationDrag) {
         if (iterationId) setCardPosition(iterationId, position.x, position.y);
         else if (moved && !creationStarted) {
@@ -452,6 +500,8 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
       selectCard(card.id);
     }
     function cleanup(): void {
+      if (panFrame !== null) cancelAnimationFrame(panFrame);
+      panFrame = null;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
@@ -475,7 +525,7 @@ export const CanvasCard = memo(function CanvasCard({ card, onOpenPage = true, pr
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
-  }, [card.id, card.x, card.y, onCreateIteration, loadState, creatingIteration]);
+  }, [card, onCreateIteration, loadState, creatingIteration]);
 
   const handleCardPointerDown = useCallback(() => {
     if (getSelectedCardId() !== card.id) setSelectedElement(null);
