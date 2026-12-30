@@ -12,6 +12,7 @@ import {
   type DebugViewStateMessage,
   type AnimationReplayMessage,
   type PageHoldStateMessage,
+  type PageRestStateMessage,
 } from "./frameProtocol.ts";
 import type {
   FrameMetadataMessage,
@@ -472,6 +473,10 @@ function installRendererPanProxy(owner: RendererBootstrapOwner): void {
         debugView.apply(state);
         animationSpeed.apply(state.animationSpeed);
       }
+      return;
+    }
+    if ((event.data as PageRestStateMessage).type === "page-rest-state") {
+      animationSpeed.rest((event.data as PageRestStateMessage).resting === true);
       return;
     }
     if ((event.data as AnimationReplayMessage).type === "animation-replay") {

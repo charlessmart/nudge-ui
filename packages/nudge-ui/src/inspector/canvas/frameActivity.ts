@@ -66,13 +66,13 @@ let cameraMovedAt = -Infinity;
 let puttingAway = false;
 let timer: number | undefined;
 
-function activeCardId(cards: readonly CanvasCard[]): string | undefined {
+export function getActiveCardId(cards: readonly CanvasCard[] = getCanvasCards()): string | undefined {
   return getSelectedCardId() ?? getFocusedCardId() ?? cards[0]?.id;
 }
 
 /** How far each card is from being looked at. A page that is needed out of view counts as near. */
 function cardDistances(cards: readonly CanvasCard[], reach: number): Map<string, number> {
-  const active = activeCardId(cards);
+  const active = getActiveCardId(cards);
   const camera = getBoardCamera();
   const viewport = getVisibleBoardViewport();
   const onBoard = getCanvasPresentation() === "canvas";
@@ -145,7 +145,7 @@ function update(): boolean {
   const { width, height } = getVisibleBoardViewport();
   const reach = Math.max(width, height) / 2;
   const distances = cardDistances(cards, reach);
-  const active = activeCardId(cards);
+  const active = getActiveCardId(cards);
   const waiting: CanvasCard[] = [];
   let loading = 0;
   const load = (card: CanvasCard, startedAt: number): void => {

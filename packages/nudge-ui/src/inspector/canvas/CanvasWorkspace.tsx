@@ -100,6 +100,7 @@ import { MAX_ANIMATION_SPEED, PAUSED_ANIMATION_SPEED } from "./animationSpeed.ts
 import { rendererDesiredState, sendRendererState, sendRendererStateToAll } from "./rendererState.ts";
 import { clearFramesExploded, setFrameExploded } from "./frameViewState.ts";
 import { refreshFrameActivity, useFrameActivity } from "./frameActivity.ts";
+import { startPageRest } from "./pageRest.ts";
 import { cardPage, COMPONENTS_PAGE, isAppCard, MAIN_PAGE } from "./canvasPages.ts";
 import { overlaps } from "./layout.ts";
 import { PageTransitionOverlay } from "./PageTransition.tsx";
@@ -543,6 +544,8 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   useEffect(() => {
     sendRendererStateToAll(desiredRendererState);
   }, [desiredRendererState]);
+
+  useEffect(() => startPageRest(), []);
 
   useEffect(() => {
     if (!activeDebugView.xray) clearFramesExploded();

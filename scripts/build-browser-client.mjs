@@ -9,7 +9,8 @@ export function clientBuildOptions(entryPoint, outputFile) {
     format: "esm",
     platform: "browser",
     target: "es2022",
-    define: { "import.meta.env.DEV": "true" },
+    // The inspector's own React. Without this, esbuild bundles its slower development build.
+    define: { "import.meta.env.DEV": "true", "process.env.NODE_ENV": '"production"' },
     loader: { ".svg": "dataurl" },
     plugins: [inlineCssPlugin],
     minifyWhitespace: true,

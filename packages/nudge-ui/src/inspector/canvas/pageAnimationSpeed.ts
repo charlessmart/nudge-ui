@@ -4,6 +4,8 @@ import { MIN_ANIMATION_SPEED } from "./animationSpeed.ts";
 import { dilatePageTimers } from "./pageTimers.ts";
 
 const GSAP_POLL_MS = 500;
+/** How long an endless animation that a script starts in a resting page can go on. */
+const REST_SWEEP_MS = 1_000;
 /** Interactions like :hover and :focus can start CSS animations without a DOM mutation. */
 const RESTYLING_EVENTS = ["pointerover", "pointerout", "pointerdown", "pointerup", "focusin", "focusout", "input", "change"] as const;
 
@@ -13,6 +15,8 @@ interface GsapTimeline {
 
 export interface PageAnimationSpeed {
   apply(speed: number): void;
+  /** Holds endless animations still, which a page at rest would otherwise redraw for all the time. */
+  rest(resting: boolean): void;
   dispose(): void;
 }
 
@@ -28,6 +32,10 @@ function isInspectorNode(node: Node | null): boolean {
 function isScrollDriven(animation: Animation): boolean {
   const name = animation.timeline?.constructor.name;
   return name === "ScrollTimeline" || name === "ViewTimeline";
+}
+
+function isEndless(animation: Animation): boolean {
+  return animation.effect?.getComputedTiming?.().iterations === Infinity;
 }
 
 function animationTarget(animation: Animation): Element | null {
@@ -46,6 +54,8 @@ function gsapTimeline(win: Window): GsapTimeline | null {
 export function createPageAnimationSpeed(document: Document = globalThis.document): PageAnimationSpeed {
   const win = document.defaultView;
   let speed = 1;
+  let resting = false;
+  let restSweep: ReturnType<typeof setInterval> | undefined;
   let clock: AnimationClock | null = null;
   const baseRates = new WeakMap<Animation, number>();
   let gsap: { readonly timeline: GsapTimeline; readonly base: number } | null = null;
@@ -60,7 +70,7 @@ export function createPageAnimationSpeed(document: Document = globalThis.documen
   const retime = (animation: Animation): void => {
     let base = baseRates.get(animation);
     if (base === undefined) {
-      if (speed === 1 || ignored.has(animation)) return;
+      if (ignored.has(animation) || (speed === 1 && !(resting && isEndless(animation)))) return;
       if (isScrollDriven(animation) || isInspectorNode(animationTarget(animation))) {
         ignored.add(animation);
         return;
@@ -69,8 +79,10 @@ export function createPageAnimationSpeed(document: Document = globalThis.documen
       baseRates.set(animation, base);
     }
     // Setting the rate keeps the current time, so the animation slows where it is instead of jumping.
-    const rate = base * speed;
+    const rate = resting && isEndless(animation) ? 0 : base * speed;
     if (animation.playbackRate !== rate) animation.playbackRate = rate;
+    // The page may set another rate before the next time.
+    if (rate === base) baseRates.delete(animation);
   };
 
   const sweep = (): void => {
@@ -130,7 +142,7 @@ export function createPageAnimationSpeed(document: Document = globalThis.documen
 
   const stopListening = (): void => {
     if (!win || !originalAnimate) return;
-    document.removeEventListener("animationstart", onAnimationStart, true);
+    if (!resting) document.removeEventListener("animationstart", onAnimationStart, true);
     document.removeEventListener("transitionrun", onAnimationStart, true);
     observer?.disconnect();
     observer = null;
@@ -161,9 +173,24 @@ export function createPageAnimationSpeed(document: Document = globalThis.documen
     else listen();
   };
 
+  const rest = (next: boolean): void => {
+    if (next === resting) return;
+    resting = next;
+    clearInterval(restSweep);
+    if (resting) {
+      document.addEventListener("animationstart", onAnimationStart, true);
+      restSweep = setInterval(sweep, REST_SWEEP_MS);
+    } else if (speed === 1) {
+      document.removeEventListener("animationstart", onAnimationStart, true);
+    }
+    sweep();
+  };
+
   return {
     apply,
+    rest,
     dispose() {
+      rest(false);
       apply(1);
       stopListening();
     },

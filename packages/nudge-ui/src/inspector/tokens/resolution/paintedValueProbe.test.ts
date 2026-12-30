@@ -13,6 +13,10 @@ describe("isContextFreeValue", () => {
     ["font-family", '"sohne-var", "SF Pro Display", sans-serif'],
     ["font-weight", "bold"],
     ["opacity", "0.5"],
+    ["line-height", "24px"],
+    ["border-top-width", "0px"],
+    ["transition-duration", "150ms"],
+    ["transition-timing-function", "cubic-bezier(0.4, 0, 0.2, 1)"],
   ])("accepts %s: %s", (property, value) => {
     expect(isContextFreeValue(property, value)).toBe(true);
   });
@@ -27,6 +31,10 @@ describe("isContextFreeValue", () => {
     ["padding-top", "calc(1em + 4px)"],
     ["color", "var(--other)"],
     ["font-weight", "bolder"],
+    ["line-height", "1.5"],
+    ["border-top-width", "1px"],
+    ["border-top-style", "0"],
+    ["padding-top", "150ms"],
     ["color", ""],
     ["color", "rgb(0 0 0"],
   ])("rejects %s: %s", (property, value) => {
@@ -82,6 +90,19 @@ describe("contextFreePaintedValue", () => {
   it("reads a custom property alias from the parent without a probe", () => {
     const { box } = mount();
     expect(contextFreePaintedValue(box, "--surface", "var(--ink)")).toBe("#111111");
+  });
+
+  it("puts one probe root in a frame, which has no panel", () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const page = frame.contentDocument!;
+    page.body.style.setProperty("--ink", "#111111");
+    const box = page.createElement("p");
+    page.body.append(box);
+    expect(contextFreePaintedValue(box, "color", "var(--ink)")).not.toBeNull();
+    expect(contextFreePaintedValue(box, "background-color", "var(--ink)")).not.toBeNull();
+    expect(page.querySelectorAll('[data-nudge-ui="attribution-probe-root"]')).toHaveLength(1);
+    expect(page.body.children).toHaveLength(1);
   });
 
   it("removes its probe when the root is released", () => {
