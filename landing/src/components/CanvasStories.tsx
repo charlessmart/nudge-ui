@@ -59,23 +59,17 @@ function FlowsArt(): ReactNode {
   );
 }
 
-const stories: ReadonlyArray<{ id: string; title: string; description: readonly string[]; art: ReactNode }> = [
+const stories: ReadonlyArray<{ id: string; title: string; description: string; art: ReactNode }> = [
   {
     id: "iterations",
-    title: "Iterate without touching your code",
-    description: [
-      "Press Unlink on a live frame to get its own HTML copy. Change it by hand or with your agent, and make as many versions as you like. Your app stays as it is.",
-      "When one feels right, copy a prompt to build it in your real code.",
-    ],
+    title: "HTML artifacts for iteration",
+    description: "For more exploratory UI work, unlink your app to edit the static HTML. Easier for more major changes.",
     art: <IterationsArt />,
   },
   {
     id: "flows",
-    title: "See a whole flow at once",
-    description: [
-      "Ask your agent to map a flow, like sign-up or checkout. Nudge opens each step in your real app and lays them out in order, joined by arrows.",
-      "That includes the ones that are hard to reach by hand, like loading, empty and error states.",
-    ],
+    title: "Map your flows",
+    description: "Ask your agent to map your flows. Nudge opens them as live pages on the canvas.",
     art: <FlowsArt />,
   },
 ];
@@ -94,7 +88,7 @@ export function CanvasStories(): ReactNode {
         >
           <div className="cs-copy-column">
             <h3 className="cs-title">{title}</h3>
-            {description.map((paragraph) => <p className="cs-description" key={paragraph}>{paragraph}</p>)}
+            <p className="cs-description">{description}</p>
           </div>
           {art}
         </article>
