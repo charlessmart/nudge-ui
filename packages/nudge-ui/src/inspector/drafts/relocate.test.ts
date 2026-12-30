@@ -40,6 +40,10 @@ describe("relocating pending edits", () => {
     expect(relocateChange({ ...style, selector: componentSiteSelector(FROM) }, moves)).toMatchObject({ line: 9, selector: componentSiteSelector(TO) });
   });
 
+  it("moves the use that an edit to a component was made on", () => {
+    expect(relocateChange({ ...style, pushedFrom: FROM }, moves)).toMatchObject({ line: 9, pushedFrom: TO });
+  });
+
   it("moves the target of an edit to one instance", () => {
     expect(relocateChange({ ...style, scope: "rendered-instance", instanceOverride: { id: "o", target: ref(FROM) } }, moves))
       .toMatchObject({ line: 9, instanceOverride: { id: "o", target: ref(TO) } });

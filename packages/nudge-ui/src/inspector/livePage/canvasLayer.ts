@@ -1,4 +1,5 @@
 import { createNudgeUiEditorUrl, openNudgeUi } from "../../transport/editor.ts";
+import { isReservedNudgeUiRoute } from "../../transport/routes.ts";
 import { getCanvasCards, getFocusedCardId, getSelectedCardId, subscribeCanvasCards, updateCardUrl } from "../canvas/canvasStore.ts";
 import { flushAutoSave } from "../canvas/sessionStore.ts";
 import { getSelectedElements } from "../selection/selectionStore.ts";
@@ -195,7 +196,8 @@ export function createCanvasLayer({ leavePage, onClose }: CanvasLayerOptions): C
     const { style } = document.documentElement;
     htmlOverflow = { value: style.getPropertyValue("overflow"), priority: style.getPropertyPriority("overflow") };
     style.setProperty("overflow", "hidden");
-    replaceAddress(createNudgeUiEditorUrl(copy.location.href));
+    // A component, a design or a saved step of a flow is a page of Nudge's own, which the address bar never shows.
+    replaceAddress(createNudgeUiEditorUrl(isReservedNudgeUiRoute(copy.location.pathname) ? liveUrl : copy.location.href));
     window.addEventListener("focusin", keepFromPage, true);
     window.addEventListener("focusout", keepFromPage, true);
     window.addEventListener("wheel", forwardWheel, { capture: true, passive: false });

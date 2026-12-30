@@ -104,6 +104,37 @@ test("a component opens from the live page", async ({ page }) => {
   await expect(canvas(page).locator('[data-test="component-back"]')).toBeVisible();
 });
 
+for (const next of ["component", "zoom"] as const) {
+  test(`the canvas takes over when a component was left open in it: ${next}`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const button = '[data-test="component-library-item"][data-component-id="src/ds/Button#Button"]';
+    await openOnPage(page);
+    await page.locator('[data-test="panel-view-components"]').click();
+    await openDesignSystemFolder(page);
+    await page.locator(button).click();
+    await expect(page.locator(LAYER)).toHaveCSS("opacity", "1", { timeout: 20_000 });
+    await expect(canvas(page).locator('[data-test="component-back"]')).toBeVisible();
+    await canvas(page).locator('[data-test="close-nudge"]').click();
+    await expect(page.locator(LAYER)).toHaveCount(0);
+
+    await page.locator('[data-test="open-nudge"]').click();
+    await expect(page.locator(".panel").first()).toBeVisible();
+    if (next === "zoom") {
+      await zoomOut(page);
+    } else {
+      await page.locator('[data-test="panel-view-components"]').click();
+      await openDesignSystemFolder(page);
+      await page.locator(button).click();
+      await expect(page.locator(LAYER)).toHaveCSS("opacity", "1", { timeout: 20_000 });
+      await expect(canvas(page).locator('[data-test="component-back"]')).toBeVisible();
+    }
+    await expect(page).toHaveURL(/\/app\?nudge-ui=on$/);
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("IFRAME");
+    expect(errors).toEqual([]);
+  });
+}
+
 test("an edit made while the canvas is still loading goes with it", async ({ page }) => {
   // Holds the copy of the app back.
   await page.route("**/app", async (route) => {

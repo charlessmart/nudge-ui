@@ -98,6 +98,7 @@ export function relocateChange(change: ChangeRecord, moves: SourceMoves): Change
       ...(change.column === undefined ? {} : { column: parsed.column }),
       source: { ...change.source, line: parsed.line },
     } : {}),
+    ...(change.pushedFrom === undefined ? {} : { pushedFrom: movedSite(change.pushedFrom, moves) }),
     ...(change.instanceOverride
       ? { instanceOverride: { ...change.instanceOverride, target: relocateRef(change.instanceOverride.target, moves) } } : {}),
   };
