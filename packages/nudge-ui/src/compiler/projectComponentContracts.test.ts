@@ -235,6 +235,35 @@ describe("solution-style tsconfig", () => {
     }
   }, 30_000);
 
+  it("reads number ranges and defaults for props of an imported type", () => {
+    const root = mkdtempSync(join(tmpdir(), "nudge-ui-project-numbers-"));
+    try {
+      linkTypes(root);
+      write(root, "src/types.ts", `export interface SignalProps {
+        /** @min 0 @max 300 @step 5 */ velocity: number;
+        /**
+         * @min -1
+         * @max 1
+         */
+        tilt?: number;
+        either?: number | string;
+      }`);
+      const code = `import type { SignalProps } from "./types";
+        export function Signal({ velocity, tilt = -0.5 }: SignalProps) { return <i>{velocity}{tilt}</i>; }`;
+      const file = write(root, "src/Signal.tsx", code);
+      const [checked] = extractProjectComponentContracts({ root, files: [file] }).contracts;
+      const expected = [
+        { name: "velocity", control: "number", options: [], optional: false, min: 0, max: 300, step: 5 },
+        { name: "tilt", control: "number", options: [], optional: true, min: -1, max: 1, defaultValue: -0.5 },
+      ];
+      expect(checked?.props).toEqual(expected);
+      const syntactic = { ...checked!, props: [{ name: "extra", control: "boolean" as const, options: [false, true], optional: true }] };
+      expect(mergeComponentContract(syntactic, checked)?.props.slice(1)).toEqual(expected);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("falls back to sensible defaults without any tsconfig", () => {
     const root = mkdtempSync(join(tmpdir(), "nudge-ui-project-notsconfig-"));
     try {

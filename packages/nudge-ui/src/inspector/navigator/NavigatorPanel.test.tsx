@@ -19,11 +19,11 @@ const checkout: FlowDefinition = {
   edges: [],
 };
 
-const disk = vi.hoisted(() => ({ designs: [] as HtmlArtifactMetadata[], flows: [] as FlowDefinition[] }));
+const disk = vi.hoisted(() => ({ designs: [] as HtmlArtifactMetadata[], flows: [] as FlowDefinition[], flowsLoad: "ready" }));
 
 vi.mock("../flows/flowsStore.ts", async (original) => ({
   ...await original<typeof import("../flows/flowsStore.ts")>(),
-  useFlows: () => ({ load: "ready", flows: disk.flows, errors: [], status: [], replaying: new Set() }),
+  useFlows: () => ({ load: disk.flowsLoad, flows: disk.flows, errors: [], status: [], replaying: new Set() }),
   flowStatusFor: () => undefined,
 }));
 
@@ -44,6 +44,7 @@ describe("FramesView", () => {
     request.mockClear();
     disk.designs = [];
     disk.flows = [checkout];
+    disk.flowsLoad = "ready";
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -117,11 +118,42 @@ describe("FramesView", () => {
     expect(button(unlinked, "unlinked-copy-prompt")).not.toBeNull();
   });
 
+  it.each(["ready", "failed"])("says what goes in the flows folder when the listing is %s and there are none", (load) => {
+    disk.flows = [];
+    disk.flowsLoad = load;
+    act(() => root.render(createElement(FramesView, { key: load })));
+    const flows = query('[data-test="navigator-folder-flows"]');
+    expect(flows.querySelector(".agent-intro")).not.toBeNull();
+    expect(flows.querySelectorAll('[data-test="flows-copy-prompt"]')).toHaveLength(1);
+
+    act(() => button(flows, "navigator-folder-toggle-flows").click());
+    expect(flows.querySelector(".agent-intro")).toBeNull();
+    expect(button(flows, "flows-copy-prompt")).not.toBeNull();
+  });
+
+  it("still says what goes in the unlinked folder when it could not be read", async () => {
+    request.mockRejectedValueOnce(new Error("offline"));
+    await act(() => checkForArrivedArtifacts());
+    const unlinked = query('[data-test="navigator-folder-unlinked"]');
+    expect(unlinked.textContent).toContain("Could not read .nudge/artifacts.");
+    expect(unlinked.querySelector(".agent-intro")).not.toBeNull();
+  });
+
   it("lists what is on disk by name, and tells files with one title apart", async () => {
     await readDisk(design("pricing-00000002", "Pricing"), design("about-00000003", "About"), design("pricing-00000001", "Pricing"));
     expect(names()).toEqual(["About", "Pricing00000002", "Pricing00000001"]);
     await readDisk(design("about-00000003", "About"));
     expect(names()).toEqual(["About"]);
+  });
+
+  it("starts with the live frames folded", () => {
+    let app = "";
+    act(() => { app = addCanvasCard(`${window.location.origin}/first`).id; });
+    const toggle = query('[data-test="navigator-folder-toggle-live"]');
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector('[data-test="navigator-frame"]')).toBeNull();
+    act(() => toggle.click());
+    expect(query('[data-test="navigator-frame"]').dataset.frameId).toBe(app);
   });
 
   it("starts each flow folded and shows its states from its arrow", () => {

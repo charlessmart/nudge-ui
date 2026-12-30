@@ -47,13 +47,13 @@ describe("ComponentLibraryPanel", () => {
     expect(has("empty")).toBe(true);
   });
 
-  it("says when the project could not be read", async () => {
+  it("stops saying it is reading when the project could not be read", async () => {
     request.mockImplementationOnce(async () => new Response("", { status: 404 }));
     request.mockImplementationOnce(async () => new Response("", { status: 404 }));
     await configure({ componentCatalog: "partial" });
     await open();
     expect(has("reading")).toBe(false);
-    expect(has("read-error")).toBe(true);
+    expect(has("empty")).toBe(true);
   });
 
   it("asks for nothing where the host keeps the library complete", async () => {

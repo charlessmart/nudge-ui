@@ -90,11 +90,14 @@ function onKeydown(e: KeyboardEvent): void {
 }
 
 function onKeyup(e: KeyboardEvent): void {
-  // Release only a keyboard-started peek so a button-held preview survives unrelated Backslash keyups.
-  if (e.code === "Backslash" && keyboardPeekHeld) {
-    keyboardPeekHeld = false;
-    setOriginalPreviewActive(false);
-  }
+  if (e.code === "Backslash") releaseKeyboardPeek();
+}
+
+/** Also when the window loses focus, since the keyup then goes elsewhere. */
+function releaseKeyboardPeek(): void {
+  if (!keyboardPeekHeld) return;
+  keyboardPeekHeld = false;
+  setOriginalPreviewActive(false);
 }
 
 function onRendererKeyboardShortcut(message: unknown, identity: FrameIdentity): void {
@@ -107,9 +110,8 @@ function onRendererKeyboardShortcut(message: unknown, identity: FrameIdentity): 
   if (message.phase === "keydown") {
     keyboardPeekHeld = true;
     setOriginalPreviewActive(true);
-  } else if (keyboardPeekHeld) {
-    keyboardPeekHeld = false;
-    setOriginalPreviewActive(false);
+  } else {
+    releaseKeyboardPeek();
   }
 }
 
@@ -346,6 +348,8 @@ export function mountInspector(host: HTMLElement, options: { readonly open?: boo
     inspectorSession = workspace.createInspectorSession(host);
     inspectorSession.registerCleanup(() => window.removeEventListener("keydown", onKeydown, true));
     inspectorSession.registerCleanup(() => window.removeEventListener("keyup", onKeyup, true));
+    inspectorSession.registerCleanup(() => window.removeEventListener("blur", releaseKeyboardPeek));
+    inspectorSession.registerCleanup(releaseKeyboardPeek);
     inspectorSession.registerCleanup(isolateTypingKeys(shadow));
     inspectorSession.registerCleanup(registerPaintedValueProbeRoot(document, shadow));
     // A page inspected in place can cancel wheel events on its document; the inspector still scrolls.
@@ -361,6 +365,7 @@ export function mountInspector(host: HTMLElement, options: { readonly open?: boo
     // Captured on the window, ahead of the page's own shortcuts, so a page can't swallow them.
     window.addEventListener("keydown", onKeydown, true);
     window.addEventListener("keyup", onKeyup, true);
+    window.addEventListener("blur", releaseKeyboardPeek);
   }
   setInspectorOpen(options.open ?? true);
 }

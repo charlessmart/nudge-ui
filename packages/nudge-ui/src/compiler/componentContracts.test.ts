@@ -92,7 +92,7 @@ describe("extractComponentContracts", () => {
     expect(defaults(tag)).toEqual({ variant: undefined, size: "sm", loading: undefined, label: undefined });
   });
 
-  it("ignores unconstrained and complex props", () => {
+  it("ignores complex props", () => {
     const code = `
       type CardProps = { title: string; count: number; data: object; mode: "only" };
       export function Card(props: CardProps) { return <article />; }
@@ -102,8 +102,35 @@ describe("extractComponentContracts", () => {
       name: "Card",
       file: "src/ui/Card.tsx",
       provenance: "typescript",
-      props: [{ name: "title", control: "text", options: [], optional: false }],
+      props: [
+        { name: "title", control: "text", options: [], optional: false },
+        { name: "count", control: "number", options: [], optional: false },
+      ],
     }]);
+  });
+
+  it("reads the range of a number from its comment, and negative defaults", () => {
+    const code = `
+      interface SignalProps {
+        /** How fast. @min 0 @max 300 @step 5 */
+        velocity: number;
+        /**
+         * @minimum -1.5
+         * @maximum 1.5
+         */
+        tilt?: number;
+        /** @min 10 @max 2 */
+        backwards?: number;
+        seed?: number;
+      }
+      export function Signal({ velocity, tilt = -0.5, seed = 28 }: SignalProps) { return <svg />; }
+    `;
+    expect(extractComponentContracts(code, "src/Signal.tsx")[0]?.props).toEqual([
+      { name: "velocity", control: "number", options: [], optional: false, min: 0, max: 300, step: 5 },
+      { name: "tilt", control: "number", options: [], optional: true, min: -1.5, max: 1.5, defaultValue: -0.5 },
+      { name: "backwards", control: "number", options: [], optional: true },
+      { name: "seed", control: "number", options: [], optional: true, defaultValue: 28 },
+    ]);
   });
 
   it("extracts visible string props and ReactNode children, but not implementation strings", () => {

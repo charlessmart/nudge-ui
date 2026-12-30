@@ -245,6 +245,24 @@ describe("InspectorShell", () => {
     removeCanvasCard(card.id);
   });
 
+  it("ends the panel header with settings and then closing Nudge", () => {
+    act(() => { mountInspector(host); });
+    const actions = [...host.shadowRoot!.querySelectorAll(".panel__header-actions button")];
+    expect(actions.map((button) => button.getAttribute("aria-label"))).toEqual(["Settings", "Close Nudge"]);
+  });
+
+  it("lists the keyboard shortcuts in the settings", () => {
+    act(() => { mountInspector(host); });
+    const shadow = host.shadowRoot!;
+    act(() => { shadow.querySelector<HTMLButtonElement>('[data-test="settings-button"]')!.click(); });
+    expect(shadow.querySelector('[data-test="settings-shortcuts"]')).toBeNull();
+    act(() => { shadow.querySelector<HTMLButtonElement>('[data-test="settings-nav-shortcuts"]')!.click(); });
+    expect(shadow.querySelector('[data-test="prompt-settings-dialog"]')).toBeNull();
+    const rows = [...shadow.querySelectorAll('[data-test="settings-shortcuts"] .settings__shortcut')].map((row) => row.textContent);
+    expect(rows).toContain("Use app normallyHoldA");
+    expect(rows).toContain("InspectionD");
+  });
+
   it("resets canvas frames from the bottom of the settings menu", () => {
     addCanvasCard(window.location.href);
     act(() => { mountInspector(host); });

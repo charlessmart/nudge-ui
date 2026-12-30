@@ -91,3 +91,31 @@ it("does not copy the preview of a selected state, which would double on every s
     stop();
   }
 });
+
+it("replaces the grid with a centred message only while no cell renders", async () => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const mount = (component: () => ReactNode) => act(async () => {
+    unmount = mountComponentSheet({
+      contracts: [button],
+      loaders: { [button.componentId]: async () => component },
+      componentId: button.componentId,
+      sheetWrapper: { file: "nudge.sheet.tsx", load: null },
+      container,
+    });
+  });
+  const empty = () => container.querySelector('[data-test="sheet-empty"]');
+  const grid = () => container.querySelector<HTMLElement>(".nudge-sheet-grid")!;
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  await mount(() => { throw new Error("no settings"); });
+  await pause();
+  expect(empty()?.textContent).toContain("This component can't render on its own.");
+  expect(empty()?.querySelector(".nudge-sheet-button")?.shadowRoot?.querySelector("button")?.textContent).toBe("Copy setup prompt");
+  expect(grid().style.display).toBe("none");
+  consoleError.mockRestore();
+
+  await mount(() => createElement("button", { className: "button" }));
+  await pause();
+  expect(empty()).toBeNull();
+  expect(grid().style.display).toBe("");
+});

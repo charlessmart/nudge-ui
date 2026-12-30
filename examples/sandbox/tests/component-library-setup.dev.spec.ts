@@ -59,8 +59,8 @@ test("a component the user hides moves to the Hidden folder and can be brought b
 test("a sheet whose cells need a provider offers a setup prompt that names the failure", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(`/__nudge_ui__/components?component=${encodeURIComponent(PROBE_ID)}`);
-  const banner = page.locator('[data-test="sheet-setup"]');
-  await expect(banner).toContainText("can't render", { timeout: 20000 });
+  await expect(page.locator('[data-test="sheet-empty"]')).toContainText("can't render", { timeout: 20000 });
+  await expect(page.locator("[data-nudge-ui-sheet-cell]").first()).toBeHidden();
   await page.locator('[data-test="sheet-setup-copy"]').click();
   await expect(page.locator('[data-test="sheet-setup-copy"]')).toHaveText("Copied");
   const prompt = await page.evaluate(() => navigator.clipboard.readText());

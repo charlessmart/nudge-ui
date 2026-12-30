@@ -108,6 +108,21 @@ describe("runtime token availability", () => {
     ]);
   });
 
+  it("keeps declarations from a loaded stylesheet above the project root", () => {
+    const style = document.createElement("style");
+    style.dataset.viteDevId = "/repo/app/root.css";
+    document.head.appendChild(style);
+    document.documentElement.style.setProperty("--color-live", "#224466");
+    const declaration = (source: string) => ({ value: "#224466", source, important: false, context: {} });
+    const loaded = declaration("../../app/root.css:1");
+
+    expect(getAvailableTokenCatalog(document.documentElement, [{
+      cssName: "--color-live",
+      name: "--color-live",
+      declarations: [loaded, declaration("../../app/other.css:1")],
+    }])).toEqual([{ cssName: "--color-live", name: "--color-live", declarations: [loaded] }]);
+  });
+
   it("filters unloaded declarations when a loaded stylesheet declares no tokens", () => {
     const tokenStyle = document.createElement("style");
     tokenStyle.dataset.viteDevId = "/project/src/styles.css";
@@ -1001,7 +1016,7 @@ describe("resolveTokenValue", () => {
     expect(res.resolvedValue).toBe("red");
   });
 
-  it("resolves local custom-property aliases to their concrete leaf value", () => {
+  it("names the token that a component's own variable points at", () => {
     const element = document.createElement("div");
     element.className = "subject";
     const rows = resolveRuleFixture(element, [{
@@ -1015,10 +1030,46 @@ describe("resolveTokenValue", () => {
     }], makeTable([{ name: "--color-danger", value: "#dc2626", source: "s:1" }]));
 
     expect(rows.find((row) => row.property === "color")).toMatchObject({
-      tokenName: "--color-error",
+      tokenName: "--color-danger",
       resolvedValue: "#dc2626",
-      tokens: [{ name: "--color-error", origin: "runtime" }],
+      tokens: [{ name: "--color-danger", origin: "project" }],
+      localValues: { "--color-error": "var(--color-danger)" },
     });
+  });
+
+  it("names the first token behind several variables, not the one beneath it", () => {
+    const element = document.createElement("div");
+    element.className = "subject";
+    const rows = resolveRuleFixture(element, [{
+      selectorText: ".subject",
+      specificity: 10000,
+      sourceOrder: 0,
+      declarations: [
+        { property: "--hash-1", value: "var(--hash-2)" },
+        { property: "--hash-2", value: "var(--button-surface)" },
+        { property: "background-color", value: "var(--hash-1)" },
+      ],
+    }], makeTable([
+      { name: "--button-surface", value: "var(--surface)", source: "s:1" },
+      { name: "--surface", value: "#123456", source: "s:2" },
+    ]));
+    expect(rows.find((row) => row.property === "background-color")).toMatchObject({ tokenName: "--button-surface", resolvedValue: "#123456" });
+  });
+
+  it("keeps the name of a variable that computes a value of its own", () => {
+    const element = document.createElement("div");
+    element.className = "subject";
+    const rows = resolveRuleFixture(element, [{
+      selectorText: ".subject",
+      specificity: 10000,
+      sourceOrder: 0,
+      declarations: [
+        { property: "--card-gap", value: "calc(var(--space) * 2)" },
+        { property: "--card-pad", value: "var(--card-gap)" },
+        { property: "padding-top", value: "var(--card-pad)" },
+      ],
+    }], makeTable([{ name: "--space", value: "4px", source: "s:1" }]));
+    expect(rows.find((row) => row.property === "padding-top")?.tokenName).toBe("--card-pad");
   });
 
   it("returns null tokenName and raw value for an unknown custom property", () => {

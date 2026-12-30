@@ -5,6 +5,7 @@ import type {
   ComponentPropContract,
   ComponentPropValue,
 } from "./componentContractTypes.ts";
+import { numberRangeFromComment } from "./numberRange.ts";
 import { componentIdentity } from "./sourcePaths.ts";
 
 /** hostFile is the resolution anchor; contract identity uses the specifier, never an absolute node_modules path. */
@@ -223,6 +224,10 @@ export function isBooleanType(
   return values.has(false) && values.has(true);
 }
 
+function tagComment(symbol: ts.Symbol): string {
+  return symbol.getJsDocTags().map((tag) => `@${tag.name} ${ts.displayPartsToString(tag.text)}`).join("\n");
+}
+
 export function propContract(
   symbol: ts.Symbol,
   checker: ts.TypeChecker,
@@ -249,6 +254,15 @@ export function propContract(
       control: "select",
       options,
       optional: (symbol.flags & ts.SymbolFlags.Optional) !== 0,
+    };
+  }
+  if (types.length === 1 && (types[0]!.flags & ts.TypeFlags.Number)) {
+    return {
+      name,
+      control: "number",
+      options: [],
+      optional: (symbol.flags & ts.SymbolFlags.Optional) !== 0,
+      ...numberRangeFromComment(tagComment(symbol)),
     };
   }
   if (types.length === 1 && (types[0]!.flags & ts.TypeFlags.String)) {
@@ -320,7 +334,7 @@ export function isWrapperExport(
   if (isNamedType(componentType, "Provider") || isNamedType(componentType, "ProviderExoticComponent")) return true;
   if (hasStyleSurface(propsType, checker)) return false;
   if (!acceptsChildren(propsType, checker, location)) return false;
-  const hasVariantAxis = props.some((prop) => prop.name !== "children" && prop.control !== "text");
+  const hasVariantAxis = props.some((prop) => prop.name !== "children" && prop.control !== "text" && prop.control !== "number");
   return !hasVariantAxis || AMBIGUOUS_WRAPPER_NAME.test(exportName);
 }
 

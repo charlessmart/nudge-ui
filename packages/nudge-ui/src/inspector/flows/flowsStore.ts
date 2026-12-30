@@ -9,7 +9,7 @@ import { replayFlowSteps, waitForAppReady, type ReplayResult } from "./replay.ts
 
 const POLL_MS = 2000;
 
-export type FlowsLoad = "loading" | "ready" | "unavailable";
+export type FlowsLoad = "loading" | "ready" | "failed" | "unavailable";
 
 interface Snapshot extends FlowsResponse {
   readonly load: FlowsLoad;
@@ -67,6 +67,7 @@ async function poll(): Promise<void> {
     });
     syncCards();
   } catch {
+    if (snapshot.load === "loading") publish({ load: "failed" });
   }
 }
 

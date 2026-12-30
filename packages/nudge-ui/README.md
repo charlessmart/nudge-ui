@@ -51,6 +51,21 @@ optional, so you only need the tools your app uses.
 | Pencil | `P` | Draw, add shapes and text on the page, then take a screenshot. |
 | Use app normally | Hold `A` in Canvas | Interact with the app. You can also select this tool in the toolbar. |
 
+### Component props
+
+Select a component to change its props. Nudge reads them from its TypeScript
+types, and shows the default of a prop that is not passed. A `number` gets a
+field. To get a slider too, say how far it goes in a comment on the prop:
+
+```ts
+interface SignalProps {
+  /** @min 0 @max 300 @step 5 */
+  velocity?: number;
+}
+```
+
+`@step` is optional.
+
 Hold `Space` to pan the canvas. Use undo and redo to revisit edits and frame
 changes. Comments and pending edits are saved locally.
 

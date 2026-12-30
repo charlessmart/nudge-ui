@@ -10,7 +10,6 @@ import { PromptActionButton, PromptActionRow } from "@inspector/shell/PromptActi
 import { clearActiveDraft, useChanges } from "@inspector/drafts/store.ts";
 import { setStyle } from "@inspector/tokens/editActions.ts";
 import { setActiveStyleState } from "@inspector/shell/styleState.ts";
-import { PeekOriginalButton } from "@inspector/shell/PeekOriginalButton.tsx";
 import { ChangesMenu } from "@inspector/shell/ChangesLog.tsx";
 import { DRAG_CURSOR_STYLES } from "@inspector/ui/dragCursor.ts";
 import { TooltipGroup } from "@inspector/ui/Tooltip.tsx";
@@ -60,7 +59,7 @@ function FixturePanel({ scenario }: { scenario: Scenario }): ReactElement {
   return <TooltipGroup>
     <InspectorPanel
       isOpen={isOpen} onOpenChange={setOpen}
-      headerActions={<><PeekOriginalButton /><Button variant="quiet" aria-label="Settings" onClick={() => setNotice("Fixture settings action.")}><span>Settings</span></Button></>}
+      headerActions={<Button variant="quiet" aria-label="Settings" onClick={() => setNotice("Fixture settings action.")}><span>Settings</span></Button>}
       prompt={<div className="copy-prompt__stack" data-test="copy-prompt-control">
         <PromptActionRow changes={<ChangesMenu />} hasChanges={changes.length > 0} onClear={clearActiveDraft}>
           <PromptActionButton disabled={changes.length === 0} badgeCount={changes.length} onClick={() => setNotice("Fixture prompt action. Use the outer inspector’s Copy prompt button to export your design changes.")} />

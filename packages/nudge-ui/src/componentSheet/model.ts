@@ -1,4 +1,5 @@
 import type { ComponentContract, ComponentPropContract, ComponentPropValue } from "../inspector/componentSemantics/types.ts";
+import { clampNumber, numberAtPosition, numberStep, sliderRange } from "../inspector/componentSemantics/numberProp.ts";
 
 export type SheetProps = Record<string, ComponentPropValue>;
 
@@ -68,6 +69,12 @@ function selectProps(contract: ComponentContract): ComponentPropContract[] {
   return rankSelectProps(contract.props.filter((prop) => prop.control === "select" && prop.options.length > 0));
 }
 
+/** The middle of its range shows more of a component than an end, where it can be empty. */
+function numberPlaceholder(prop: ComponentPropContract): number {
+  const range = sliderRange(prop);
+  return range ? numberAtPosition(prop, range, numberStep(prop, undefined), 0.5) : clampNumber(prop, 1);
+}
+
 export function baseSheetProps(contract: ComponentContract): SheetProps {
   const props: SheetProps = {};
   for (const prop of contract.props) {
@@ -78,6 +85,8 @@ export function baseSheetProps(contract: ComponentContract): SheetProps {
     } else if (prop.control === "boolean" && !STATE_PROPS.includes(prop.name)) {
       if (typeof prop.defaultValue === "boolean") props[prop.name] = prop.defaultValue;
       else if (!prop.optional) props[prop.name] = false;
+    } else if (prop.control === "number" && !prop.optional && prop.defaultValue === undefined) {
+      props[prop.name] = numberPlaceholder(prop);
     }
   }
   return props;

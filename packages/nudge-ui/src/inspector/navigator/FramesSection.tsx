@@ -44,20 +44,25 @@ function Expander({ label, collapsed, onToggle }: { readonly label: string; read
 }
 
 interface FolderProps {
-  readonly id: "unlinked" | "flows";
+  readonly id: "live" | "unlinked" | "flows";
   readonly title: string;
-  /** Where it is in the project. The list is what is in there. */
-  readonly path: string;
-  readonly prompt: () => string;
-  /** What it says while there is nothing in it. */
-  readonly intro: ReactNode;
-  readonly empty: boolean;
+  readonly icon?: ReactElement;
+  /** Beside the title: where the folder is in the project, or how much is in it. */
+  readonly meta: string;
+  readonly collapsedByDefault?: boolean;
+  /** For a folder that an agent can add to. */
+  readonly agent?: {
+    readonly prompt: () => string;
+    /** What it says while there is nothing in it. */
+    readonly intro: ReactNode;
+    readonly empty: boolean;
+  };
   readonly children: ReactNode;
 }
 
-/** A folder of the project, with the files that are in it. */
-function Folder({ id, title, path, prompt, intro, empty, children }: FolderProps): ReactElement {
-  const collapsed = useCollapsed(`folder:${id}`);
+function Folder({ id, title, icon = <IconFolder {...ICON} />, meta, collapsedByDefault = false, agent, children }: FolderProps): ReactElement {
+  const collapsed = useCollapsed(`folder:${id}`, collapsedByDefault);
+  const showsIntro = !collapsed && agent?.empty === true;
   return (
     <li data-test={`navigator-folder-${id}`}>
       <div className="navigator__row">
@@ -66,26 +71,25 @@ function Folder({ id, title, path, prompt, intro, empty, children }: FolderProps
           className="navigator__item"
           data-test={`navigator-folder-toggle-${id}`}
           aria-expanded={!collapsed}
-          onClick={() => toggleCollapsed(`folder:${id}`)}
+          onClick={() => toggleCollapsed(`folder:${id}`, collapsedByDefault)}
         >
           <span className="navigator__expander" aria-hidden="true"><IconChevronRight size={12} stroke={2} /></span>
-          <IconFolder {...ICON} />
+          {icon}
           <span className="navigator__item-label">{title}</span>
-          <span className="navigator__item-meta">{path}</span>
+          <span className="navigator__item-meta">{meta}</span>
         </button>
-        {empty ? null : (
+        {!agent || showsIntro ? null : (
           <span className="navigator__row-actions">
-            <Tooltip content="Copy a prompt that asks your agent for more">
-              <IconButton variant="quiet" size="compact" label={`Copy prompt for ${title.toLowerCase()}`} data-test={`${id}-copy-prompt`} onClick={() => void copyAgentPrompt(prompt())}>
+            <Tooltip content="Copy prompt for agent">
+              <IconButton variant="quiet" size="compact" label={`Copy prompt for ${title.toLowerCase()}`} data-test={`${id}-copy-prompt`} onClick={() => void copyAgentPrompt(agent.prompt())}>
                 <IconCopy {...ACTION_ICON} />
               </IconButton>
             </Tooltip>
           </span>
         )}
       </div>
-      {collapsed ? null : empty
-        ? <AgentIntro prompt={prompt} copyTestId={`${id}-copy-prompt`}>{intro}</AgentIntro>
-        : <ul className="navigator__children">{children}</ul>}
+      {collapsed ? null : <ul className="navigator__children">{children}</ul>}
+      {agent && showsIntro ? <AgentIntro prompt={agent.prompt} copyTestId={`${id}-copy-prompt`}>{agent.intro}</AgentIntro> : null}
     </li>
   );
 }
@@ -181,9 +185,25 @@ export function FramesList(): ReactElement {
   const selectedCardId = useSelectedCardId();
   const focusedCardId = useFocusedCardId();
   const activeCardId = selectedCardId ?? focusedCardId;
+  const live = cards.filter(isAppCard);
   return (
     <ul className="navigator__list" data-test="navigator-frames">
-      {cards.filter(isAppCard).map((card) => (
+      {live.length > 0 ? <LiveFolder cards={live} activeCardId={activeCardId} /> : null}
+      <UnlinkedFolder cards={cards} activeCardId={activeCardId} />
+      {isDemoRuntime() ? null : <FlowsFolder cards={cards} activeCardId={activeCardId} />}
+    </ul>
+  );
+}
+
+interface FolderListProps {
+  readonly cards: readonly CanvasCard[];
+  readonly activeCardId: string | null;
+}
+
+function LiveFolder({ cards, activeCardId }: FolderListProps): ReactElement {
+  return (
+    <Folder id="live" title="Live" icon={<IconBolt {...ICON} />} meta={String(cards.length)} collapsedByDefault>
+      {cards.map((card) => (
         <li key={card.id} className="navigator__row">
           <button
             type="button"
@@ -199,15 +219,8 @@ export function FramesList(): ReactElement {
           </button>
         </li>
       ))}
-      <UnlinkedFolder cards={cards} activeCardId={activeCardId} />
-      {isDemoRuntime() ? null : <FlowsFolder cards={cards} activeCardId={activeCardId} />}
-    </ul>
+    </Folder>
   );
-}
-
-interface FolderListProps {
-  readonly cards: readonly CanvasCard[];
-  readonly activeCardId: string | null;
 }
 
 interface Design {
@@ -255,10 +268,12 @@ function UnlinkedFolder({ cards, activeCardId }: FolderListProps): ReactElement 
     <Folder
       id="unlinked"
       title="Unlinked"
-      path={NUDGE_ARTIFACTS_DIRECTORY}
-      prompt={artifactAgentInstructions}
-      empty={load === "ready" && listed.length === 0}
-      intro={<>Copies of a page as one HTML file, to try ideas without touching your app. Unlink a frame, or ask your agent to design one. In sync with <code>{NUDGE_ARTIFACTS_DIRECTORY}</code>.</>}
+      meta={NUDGE_ARTIFACTS_DIRECTORY}
+      agent={{
+        prompt: artifactAgentInstructions,
+        empty: load !== "loading" && listed.length === 0,
+        intro: "Page copies for trying out ideas. Unlink a frame, or ask your agent for one.",
+      }}
     >
       {load === "failed" ? <li className="navigator__note" role="alert">Could not read {NUDGE_ARTIFACTS_DIRECTORY}.</li> : null}
       {listed.map((design) => (
@@ -289,10 +304,12 @@ function FlowsFolder({ cards, activeCardId }: FolderListProps): ReactElement {
     <Folder
       id="flows"
       title="Flows"
-      path={NUDGE_FLOWS_DIRECTORY}
-      prompt={() => flowAgentInstructions(window.location.origin)}
-      empty={load === "ready" && flows.length + errors.length === 0}
-      intro={<>The steps of a task in your app, each in its own frame, with states such as empty and failed. Ask your agent to map them. In sync with <code>{NUDGE_FLOWS_DIRECTORY}</code>.</>}
+      meta={NUDGE_FLOWS_DIRECTORY}
+      agent={{
+        prompt: () => flowAgentInstructions(window.location.origin),
+        empty: (load === "ready" || load === "failed") && flows.length + errors.length === 0,
+        intro: "Your app flows. Ask your agent to map them.",
+      }}
     >
       {flows.map((flow) => (
         <FlowRow key={flow.id} flow={flow} cards={cards} activeCardId={activeCardId} refreshes={snapshotsSupported} />

@@ -42,8 +42,7 @@ test("Nudge opens on the running page, and an edit goes with it to the canvas an
   await expect(copy(page).locator("h1").first()).toHaveCSS("opacity", "0.4");
   await expect(canvas(page).locator(".panel").first()).toContainText("1 change");
 
-  await canvas(page).locator('[data-test="settings-button"]').click();
-  await canvas(page).locator('[data-test="settings-close-nudge"]').click();
+  await canvas(page).locator('[data-test="close-nudge"]').click();
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.locator(LAYER)).toHaveCount(0);
   await expect(page.locator("h1").first()).toHaveCSS("opacity", "1");
@@ -131,8 +130,7 @@ test("zooming right after the app changed its address shows the new page, and cl
   await page.locator('[data-test="canvas-zoom-out"]').click();
   await expect(page.locator(LAYER)).toHaveCSS("opacity", "1", { timeout: 20_000 });
   expect(await copy(page).locator("body").evaluate(() => location.search)).toBe("?tab=two");
-  await canvas(page).locator('[data-test="settings-button"]').click();
-  await canvas(page).locator('[data-test="settings-close-nudge"]').click();
+  await canvas(page).locator('[data-test="close-nudge"]').click();
   await expect(page).toHaveURL(/tab=two$/);
   expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe("clip");
 });

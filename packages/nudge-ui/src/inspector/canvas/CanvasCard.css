@@ -230,6 +230,15 @@
   white-space: nowrap;
 }
 
+/* Same corners and hover as the Unlink button beside them. */
+.canvas-card__actions .icon-button {
+  border-radius: var(--radius-6);
+}
+
+.canvas-card__actions .icon-button:hover:not(:disabled) {
+  background: var(--surface-control-hover);
+}
+
 .inspector-popover__popup.canvas-card__menu {
   width: max-content;
   min-width: 160px;

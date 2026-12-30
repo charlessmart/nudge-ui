@@ -1,4 +1,4 @@
-import { useId, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { useId, useSyncExternalStore, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { IconChevronDown } from "@tabler/icons-react";
 import { getActiveCanvasDocument } from "../canvas/activeCanvasDocument.ts";
 import { isPageSurface } from "../canvas/pageSurface.ts";
@@ -6,6 +6,7 @@ import { getLivePage } from "../livePage/livePage.ts";
 import { getFrameRegistryVersion, subscribeFrameRegistry } from "../canvas/projection.ts";
 import { FlowFramesStyle } from "../flows/FlowFrames.tsx";
 import { LayerTree } from "../layers/LayerTree.tsx";
+import { LAYER_INDENT } from "../layers/LayerRow.tsx";
 import { FramesList } from "./FramesSection.tsx";
 import { toggleCollapsed, useCollapsed } from "./collapseStore.ts";
 
@@ -48,7 +49,7 @@ export function FramesView(): ReactElement {
   const hasCanvas = !isPageSurface() || getLivePage() !== null;
 
   return (
-    <div className="navigator__frames-view">
+    <div className="navigator__frames-view" style={{ "--tree-indent": `${LAYER_INDENT}px` } as CSSProperties}>
       {hasCanvas ? (
         <CollapsibleSection id="frames" title="Frames" className="navigator__section--frames">
           <FlowFramesStyle />

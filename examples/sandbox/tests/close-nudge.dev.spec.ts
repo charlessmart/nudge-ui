@@ -4,8 +4,7 @@ import { openEditor } from "@nudge-ui/compatibility/playwright";
 test("Close Nudge leaves the plain page and the floating button opens Nudge on it", async ({ page }) => {
   await openEditor(page, "/app?nudge-ui=editor");
 
-  await page.locator('[data-test="settings-button"]').click();
-  await page.locator('[data-test="settings-close-nudge"]').click();
+  await page.locator('[data-test="close-nudge"]').click();
 
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.locator('[data-test="canvas-workspace"]')).toHaveCount(0);

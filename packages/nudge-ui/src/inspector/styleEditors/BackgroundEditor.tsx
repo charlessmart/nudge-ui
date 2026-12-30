@@ -5,6 +5,8 @@ import { replaceColorPreservingOpacity, withColorOpacity } from "../../css/value
 import { interpretTokenValue } from "../../css/value-semantics/tokenInterpretation.ts";
 import { getNudgeUiTokenEntries } from "../runtime/runtimeConfig.ts";
 import { colorValueToHex, TokenValueField } from "../tokens/TokenField.tsx";
+import { buildTokenTable } from "../tokens/tokenAvailability.ts";
+import { rowTokenContext } from "../tokens/valueSemanticsAdapter.ts";
 import { setStyles } from "../tokens/editActions.ts";
 import { getActiveDraftChanges } from "../drafts/store.ts";
 import { createChangeHistoryGroup } from "../workspace/timeline.ts";
@@ -36,9 +38,11 @@ export function BackgroundEditor(props: ColorPickerProps): ReactElement {
   const authoredColor = props.tokenRow?.property === "background-color" || props.tokenRow?.property === "background"
     ? props.tokenRow.authored ?? props.tokenRow.declaredValue : undefined;
   if (base?.baseColor && authoredColor) {
-    const table = Object.fromEntries((props.entries ?? getNudgeUiTokenEntries()).map((entry) => [entry.name, entry]));
-    const resolved = interpretTokenValue(authoredColor, { table }).resolvedValue;
-    if (colorValueToHex(resolved) && colorValueToHex(resolved) === colorValueToHex(base.value)) base.value = authoredColor;
+    const context = rowTokenContext(buildTokenTable(props.entries ?? getNudgeUiTokenEntries()), props.tokenRow);
+    const authored = interpretTokenValue(authoredColor, context);
+    const hex = colorValueToHex(authored.resolvedValue);
+    // The page can paint another color for a moment, as it does while the pointer that selects the element is over it.
+    if (hex && (authored.tokenName || hex === colorValueToHex(base.value))) base.value = authoredColor;
   }
   const [draft, setDraft] = useState<{ element: HTMLElement; elements: readonly HTMLElement[]; revision: number; layers: BackgroundLayer[] } | null>(null);
   const activeDraft = draft?.element === el && draft.revision === getActiveDraftChanges().revision
@@ -92,9 +96,10 @@ function previewColor(color: ReturnType<typeof interpretTokenValue>): string {
 }
 
 function BackgroundLayerEditor(props: BackgroundLayerEditorProps): ReactElement {
-  const { element, selection, entries, layer, baseColor, bottomLayer, onChange, onRemove } = props;
+  const { element, selection, entries, tokenRow, layer, baseColor, bottomLayer, onChange, onRemove } = props;
   const allEntries = entries ?? getNudgeUiTokenEntries();
-  const tokenTable = Object.fromEntries(allEntries.map((entry) => [entry.name, entry]));
+  const tokenTable = buildTokenTable(allEntries);
+  const tokenContext = rowTokenContext(tokenTable, tokenRow);
   const el = element.domElement;
   const elements = selection?.domElements ?? [el];
   const { value, mode } = layer;
@@ -166,7 +171,7 @@ function BackgroundLayerEditor(props: BackgroundLayerEditorProps): ReactElement 
       onClick={onRemove}><IconMinus aria-hidden="true" /></IconButton>
   </div>;
 
-  const color = interpretTokenValue(value, { table: tokenTable });
+  const color = interpretTokenValue(value, tokenContext);
   if (mode === "solid") return <div className="background-editor__solid" data-property={baseColor ? "background-color" : "background-image"}>
     {toolbar}
     <ControlSurface><TokenValueField property={baseColor ? "background-color" : "background-image"} semanticSlot="color" domElement={el} isColor
@@ -202,13 +207,13 @@ function BackgroundLayerEditor(props: BackgroundLayerEditorProps): ReactElement 
         <div className="background-editor__track" data-test="gradient-track" aria-label="Gradient stops"
           // SAFETY: React CSSProperties permits custom properties through index signatures; only --track-gradient is added.
           style={{ "--track-gradient": serializeGradient({ ...gradient, type: "linear", angle: 90, prelude: "", repeating: false,
-            stops: gradient.stops.map((stop) => ({ ...stop, color: previewColor(interpretTokenValue(stop.color, { table: tokenTable })) })) }) } as CSSProperties}
+            stops: gradient.stops.map((stop) => ({ ...stop, color: previewColor(interpretTokenValue(stop.color, tokenContext)) })) }) } as CSSProperties}
           onPointerDown={(event) => { if (event.target === event.currentTarget && event.button === 0) addStop(percentAt(event.currentTarget, event.clientX)); }}>
           {gradient.stops.map((stop, index) => <button type="button" key={index}
             className="background-editor__stop" aria-label={`Gradient stop ${index + 1}`}
             disabled={blockedBy !== null}
             // SAFETY: React CSSProperties permits custom properties through index signatures; only --stop-color is added.
-            style={{ left: `clamp(var(--stop-edge), ${stop.position}%, calc(100% - var(--stop-edge)))`, "--stop-color": previewColor(interpretTokenValue(stop.color, { table: tokenTable })) } as CSSProperties}
+            style={{ left: `clamp(var(--stop-edge), ${stop.position}%, calc(100% - var(--stop-edge)))`, "--stop-color": previewColor(interpretTokenValue(stop.color, tokenContext)) } as CSSProperties}
             onPointerDown={(event) => {
               if (event.button !== 0) return;
               event.stopPropagation();
@@ -255,7 +260,7 @@ function BackgroundLayerEditor(props: BackgroundLayerEditorProps): ReactElement 
           <IconPlus aria-hidden="true" /></IconButton>
       </div>
       {gradient.stops.map((stop, index) => ({ stop, index })).sort((a, b) => a.stop.position - b.stop.position).map(({ stop, index }) => {
-        const color = interpretTokenValue(stop.color, { table: tokenTable });
+        const color = interpretTokenValue(stop.color, tokenContext);
         return <div className="background-editor__stop-row" key={index} role="group" aria-label={`Stop ${index + 1}`}>
           {rawField(`Stop ${index + 1} position`, `${Number(stop.position.toFixed(3))}%`, (raw) => {
             const match = /^([+-]?(?:\d*\.)?\d+)%?$/.exec(raw.trim());
@@ -267,7 +272,7 @@ function BackgroundLayerEditor(props: BackgroundLayerEditorProps): ReactElement 
             label={`Stop ${index + 1} color`} blockedBy={blockedBy} opacity={color.opacity}
             onCommitRaw={(color) => commitColor(index, stop, color)}
             onSelectToken={(token) => commitColor(index, stop, `var(${token.name})`)}
-            onUnlink={(color) => updateStop(index, { color: previewColor(interpretTokenValue(color, { table: tokenTable })) })}
+            onUnlink={(color) => updateStop(index, { color: previewColor(interpretTokenValue(color, tokenContext)) })}
             onCommitOpacity={(opacity) => {
               const result = withColorOpacity(stop.color, opacity);
               if (!result.ok) return false;

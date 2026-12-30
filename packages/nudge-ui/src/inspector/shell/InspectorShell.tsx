@@ -25,8 +25,9 @@ declare global {
 import { useBrowserCssInspection } from "../inspection/useBrowserCssInspection.ts";
 import { resolveSelectionFromElement } from "../selection/resolveSelection.ts";
 import { isPageTarget } from "../selection/pageTarget.ts";
-import { IconAdjustmentsHorizontal, IconColorSwatch, IconComponents, IconSettings2, IconStack2 } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconColorSwatch, IconComponents, IconSettings2, IconStack2, IconX } from "@tabler/icons-react";
 import { Button } from "../ui/Button.tsx";
+import { IconButton } from "../ui/IconButton.tsx";
 import { Tooltip } from "../ui/Tooltip.tsx";
 import { isTextRelevant } from "../styleEditors/textRelevance.ts";
 import { discardChangesForInstanceOverride, undo, redo } from "../drafts/store.ts";
@@ -35,7 +36,7 @@ import { sourceSiteSelector as sourceSiteSelectorFor } from "../selection/source
 import { variantScopeSelector, type VariantScope } from "../componentSemantics/variantMarkers.ts";
 import { canEditStyles } from "../tokens/editActions.ts";
 import { CopyPromptButton } from "./CopyPromptButton.tsx";
-import { PeekOriginalButton } from "./PeekOriginalButton.tsx";
+import { closeNudgeUi } from "./closeNudge.ts";
 import { StatusCallout } from "../ui/StatusCallout.tsx";
 import { UI_STYLES } from "../ui/styles.ts";
 import { getActiveStyleState, setActiveStyleState } from "./styleState.ts";
@@ -329,7 +330,6 @@ export function InspectorShell(): ReactElement {
           setInspectorOpen(open);
         }}
         headerActions={<>
-          <PeekOriginalButton />
           <Tooltip content="Settings" stableTrigger>
             <Button
               variant="quiet"
@@ -340,6 +340,11 @@ export function InspectorShell(): ReactElement {
             >
               <IconSettings2 size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
             </Button>
+          </Tooltip>
+          <Tooltip content="Close Nudge" stableTrigger>
+            <IconButton variant="quiet" label="Close Nudge" data-test="close-nudge" onClick={closeNudgeUi}>
+              <IconX size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
+            </IconButton>
           </Tooltip>
         </>}
         views={<SegmentedControl

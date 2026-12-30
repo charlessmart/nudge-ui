@@ -18,14 +18,14 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function open(boxShadow: string): HTMLElement {
+function open(boxShadow: string, localValues?: Record<string, string>): HTMLElement {
   const { selected } = makeSelected();
   handle = mount(createElement(BoxShadowEditor, {
     element: selected,
-    entries: [raised, accent],
+    entries: [raised, accent, { name: "--ring-width", value: "2px", source: "theme.css:3" }],
     tokenRows: [{
       property: "box-shadow", tokenName: null, declaredValue: boxShadow, resolvedValue: boxShadow,
-      confidence: "unknown", evidence: { selector: ".card", reason: "" },
+      localValues, confidence: "unknown", evidence: { selector: ".card", reason: "" },
     }],
   }));
   return handle.host;
@@ -60,6 +60,12 @@ describe("BoxShadowEditor tokens", () => {
     const host = open("0 0 0 1px var(--accent), var(--shadow-raised)");
     expect(rows(host)).toBe(2);
     expect(host.querySelector('[data-test="shadow-0-0"]')).not.toBeNull();
+  });
+
+  it("finds the tokens behind a component's own variables", () => {
+    const host = open("0 0 0 var(--w) var(--c)", { "--w": "var(--ring-width)", "--c": "var(--accent)" });
+    expect(rows(host)).toBe(1);
+    expect([...host.querySelectorAll('[data-test="token-chip"]')].map((chip) => chip.textContent)).toEqual(["2", "--accent"]);
   });
 
   it("leaves out placeholder layers that paint nothing", () => {

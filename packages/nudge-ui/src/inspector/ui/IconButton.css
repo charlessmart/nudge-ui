@@ -109,6 +109,12 @@
   cursor: not-allowed;
 }
 
+/* Stays grey while it is on, since the brand tint says it can be used. */
+.icon-button[data-active="true"]:disabled {
+  background: var(--surface-control);
+  color: var(--text-muted-subtle);
+}
+
 .icon-button--primary:disabled {
   background: var(--surface-well-2x);
   border-color: transparent;

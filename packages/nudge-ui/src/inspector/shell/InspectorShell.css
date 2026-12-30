@@ -455,6 +455,25 @@
   line-height: 1.5;
 }
 
+.number-prop {
+  display: grid;
+  gap: var(--space-8);
+  align-items: center;
+}
+
+/* Quieter than a slider on its own, since a component can have a dozen. */
+.number-prop__slider {
+  --slider-fill: var(--border-strong);
+}
+
+.number-prop[data-has-range="true"] {
+  grid-template-columns: minmax(0, 1fr) 52px;
+}
+
+.component-props .field-row:has(.number-prop[data-has-range="true"]) {
+  min-height: var(--control-height-small);
+}
+
 .component-props .field-row__label {
   min-width: 0;
   overflow: hidden;

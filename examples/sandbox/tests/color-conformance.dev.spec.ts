@@ -271,13 +271,13 @@ test("dev: color value edits round-trip through the managed stylesheet", async (
   await expect(hex).not.toHaveAttribute("style", /.*/);
 });
 
-test("dev: token alias chain resolves correctly", async ({ page }) => {
+test("dev: a local variable that points at a token shows that token", async ({ page }) => {
   await openEditor(page, "/color-conformance");
   await appLocator(page, '[data-test="color-case-color-token-alias-chain"]').click();
   await waitForEditors(page);
 
   const fg = page.locator('[data-test="token-field"][data-property="color"]');
-  await expect(fg.locator('[data-test="token-chip"]')).toContainText("--color-error");
+  await expect(fg.locator('[data-test="token-chip"]')).toContainText("--color-danger");
   await expect(fg.locator('[data-test="token-color-swatch"]')).toHaveCSS("background-color", "rgb(220, 38, 38)");
   await fg.locator('[data-test="token-chip"]').click();
   await expect(page.getByRole("option", { name: "--color-danger #dc2626" })).toBeVisible();

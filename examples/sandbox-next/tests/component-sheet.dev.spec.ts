@@ -25,6 +25,7 @@ test("dev: components open in one frame, by themselves, and lead back to the app
   await page.locator('[data-test="component-back"]').click();
   await expect(frame).not.toBeInViewport();
   await page.locator('[data-test="panel-view-pages"]').click();
+  await page.locator('[data-test="navigator-folder-toggle-live"]').click();
   await expect(page.locator('[data-test="navigator-frame"]')).toHaveAttribute("aria-current", "true");
 });
 

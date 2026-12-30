@@ -233,19 +233,16 @@ export function CanvasCardHeader({
           ) : null}
           {onShowFocus ? (
             <Tooltip content="Open this frame in focus view">
-              <Button variant="secondary" size="compact" className="canvas-card__action canvas-card__focus" aria-label="Focus" data-test={`canvas-card-focus-${card.id}`} onClick={onShowFocus}>
+              <IconButton size="compact" label="Focus" data-test={`canvas-card-focus-${card.id}`} onClick={onShowFocus}>
                 <IconArrowsMaximize size="var(--icon-size-small)" stroke="var(--icon-stroke-width)" aria-hidden="true" />
-                <span className="canvas-card__action-label">Focus</span>
-              </Button>
+              </IconButton>
             </Tooltip>
           ) : null}
           {hasMenu ? <Menu.Root modal={false} onOpenChange={() => setConfirmingDelete(false)}>
             <Menu.Trigger
               render={
                 <IconButton
-                  variant="quiet"
                   size="compact"
-                  className="canvas-card__more"
                   label="More frame actions"
                   data-test={`canvas-card-more-${card.id}`}
                 />

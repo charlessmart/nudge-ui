@@ -177,11 +177,6 @@ export function ComponentLibraryPanel(): ReactElement {
         {reading ? (
           <p className="component-library__empty" role="status" data-test="component-library-reading">Reading the project…</p>
         ) : null}
-        {readError ? (
-          <p className="component-library__empty" role="alert" data-test="component-library-read-error">
-            The project could not be read. Only components the app has loaded are listed.
-          </p>
-        ) : null}
         <div className="component-library__list">
           {searching ? (
             matches.length === 0 ? reading ? null : (

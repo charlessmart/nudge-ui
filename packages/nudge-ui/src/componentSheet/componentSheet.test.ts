@@ -57,6 +57,21 @@ describe("contract defaults", () => {
   });
 });
 
+describe("number props", () => {
+  it("passes a number that a component needs, from the middle of its range", () => {
+    const signal: ComponentContract = {
+      ...button,
+      props: [
+        { name: "velocity", control: "number", options: [], optional: false, min: 0, max: 300 },
+        { name: "seed", control: "number", options: [], optional: false },
+        { name: "spread", control: "number", options: [], optional: true },
+      ],
+    };
+    expect(cellProps(signal, { label: "Default", props: {} }, { state: "base", label: "default", props: {} }))
+      .toEqual({ velocity: 150, seed: 1 });
+  });
+});
+
 describe("state selector rewriting", () => {
   it("makes each state pseudo forceable from a cell ancestor", () => {
     expect(rewriteStateSelector(".btn:hover")).toBe(

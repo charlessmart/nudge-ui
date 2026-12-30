@@ -10,9 +10,9 @@
   gap: var(--space-8);
   width: 100%;
   min-height: var(--control-height-large);
-  padding: 0 var(--space-8) 0 calc(var(--space-8) * 3 + 44px);
+  padding: 0 var(--space-8) 0 calc(var(--space-8) + 2 * var(--tree-indent));
   border: 0;
-  border-radius: var(--radius-4);
+  border-radius: var(--radius-8);
   background: transparent;
   color: var(--text-primary);
   font: inherit;
@@ -32,6 +32,8 @@
 
 .flows-panel__dot {
   flex: none;
+  /* As wide as an icon with its margin, so names line up. */
+  margin: 0 4px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -65,12 +67,7 @@
 
 .navigator__children .flows-panel__problem,
 .navigator__children .flows-panel__blocked {
-  margin-left: calc(var(--space-8) * 2 + 30px);
-}
-
-.navigator__children .navigator__children .flows-panel__problem,
-.navigator__children .navigator__children .flows-panel__blocked {
-  margin-left: calc(var(--space-8) * 3 + 44px);
+  margin-left: calc(var(--space-8) + 2 * var(--tree-indent));
 }
 
 .flows-panel__problem { color: var(--danger-text); }

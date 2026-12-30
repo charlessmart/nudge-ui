@@ -7,6 +7,7 @@ import { Select } from "../ui/Select.tsx";
 import { SegmentedControl } from "../ui/SegmentedControl.tsx";
 import { editableComponentTargets } from "./index.ts";
 import { setComponentProp } from "./changeAction.ts";
+import { NumberPropField } from "./NumberPropField.tsx";
 import type {
   ComponentPropContract,
   ComponentPropValue,
@@ -24,10 +25,17 @@ function pendingValue(
     && change.target.callsiteId === target.meta.callsiteId
     && change.property === prop.name);
   if (pending && isComponentChange(pending)) return pending.after;
-  const current = target.props[prop.name];
+  // A prop that is not passed shows what the component falls back to.
+  const passed = target.props[prop.name];
+  const current = passed === undefined ? prop.defaultValue : passed;
   return typeof current === "string" || typeof current === "number" || typeof current === "boolean"
     ? current
     : undefined;
+}
+
+/** A number field cannot show the text that a loosely typed app can pass it. */
+function fitsControl(prop: ComponentPropContract, value: ComponentPropValue | undefined): boolean {
+  return prop.control === "number" ? typeof value === "number" && Number.isFinite(value) : value !== undefined;
 }
 
 function valueFromOption(prop: ComponentPropContract, serialized: string): ComponentPropValue {
@@ -45,7 +53,7 @@ export function useComponentProps(selected: SelectedElement | null): ComponentPr
   const target = selected ? editableComponentTargets(selected.componentTargets)[0] : undefined;
   if (!target) return null;
   const visibleProps = target.contract.props.filter((prop) =>
-    prop.control !== "text" && pendingValue(target, prop, changes) !== undefined);
+    prop.control !== "text" && fitsControl(prop, pendingValue(target, prop, changes)));
   return visibleProps.length === 0 ? null : { target, visibleProps, changes };
 }
 
@@ -85,6 +93,13 @@ export function ComponentPropsSection({ selected }: { selected: SelectedElement 
                   { value: "true", label: "On" },
                 ]}
                 onChange={(value) => setComponentProp(target, prop, value === "true")}
+              />
+            ) : prop.control === "number" && typeof current === "number" ? (
+              <NumberPropField
+                key={target.meta.callsiteId}
+                prop={prop}
+                value={current}
+                onChange={(value) => setComponentProp(target, prop, value)}
               />
             ) : (
               <Select

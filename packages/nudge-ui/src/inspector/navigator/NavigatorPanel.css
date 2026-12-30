@@ -185,7 +185,7 @@
 .navigator__row > .navigator__item {
   flex: 1;
   min-width: 0;
-  padding-left: calc(var(--space-8) + 16px);
+  padding-left: calc(var(--space-8) + var(--tree-indent));
   background: transparent;
 }
 
@@ -196,7 +196,7 @@
   left: var(--space-4);
   display: grid;
   place-items: center;
-  width: 18px;
+  width: 16px;
   height: 100%;
   padding: 0;
   border: 0;
@@ -256,23 +256,27 @@
 .navigator__children {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1px;
-  margin: 1px 0 0;
+  gap: var(--space-4);
+  margin: var(--space-4) 0 0;
   padding: 0;
   list-style: none;
 }
 
-/* What is in a folder starts where the name of the folder does. */
-.navigator__children .navigator__row > .navigator__item {
-  padding-left: calc(var(--space-8) * 2 + 30px);
+.navigator__children:empty {
+  display: none;
+}
+
+/* A row with an arrow goes in by a level. One without lines up with the icon of what it is in. */
+.navigator__children .navigator__expander + .navigator__item {
+  padding-left: calc(var(--space-8) + 2 * var(--tree-indent));
 }
 
 .navigator__children .navigator__expander {
-  left: calc(var(--space-4) + 22px);
+  left: calc(var(--space-4) + var(--tree-indent));
 }
 
 .navigator__note {
-  padding: var(--space-4) var(--space-8) var(--space-4) calc(var(--space-8) * 2 + 30px);
+  padding: var(--space-4) var(--space-8) var(--space-4) calc(var(--space-8) + var(--tree-indent));
   color: var(--text-secondary);
 }
 

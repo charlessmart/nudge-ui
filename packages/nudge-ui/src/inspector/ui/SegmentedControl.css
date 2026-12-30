@@ -127,7 +127,8 @@
 
 .segmented-control--reveal .segmented-control__button--selected .segmented-control__label {
   opacity: 1;
-  transition: opacity 100ms var(--ease-out) var(--segment-duration);
+  /* Starts as the slide settles, and fades evenly: --ease-out is nearly done in its first frames, so it looks like a jump. */
+  transition: opacity 260ms ease-in-out 120ms;
 }
 
 @media (prefers-reduced-motion: reduce) {

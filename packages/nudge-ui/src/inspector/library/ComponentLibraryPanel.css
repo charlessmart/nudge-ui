@@ -190,6 +190,11 @@
   list-style: none;
 }
 
+/* With the search field's padding, as far below it as the first heading in the Tokens tab. */
+.component-library__section:first-child {
+  margin-top: var(--space-20);
+}
+
 .component-library__section + .component-library__section {
   margin-top: var(--space-16);
 }
