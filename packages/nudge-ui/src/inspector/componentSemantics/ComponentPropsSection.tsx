@@ -5,6 +5,7 @@ import { useChanges } from "../drafts/store.ts";
 import { FieldRow } from "../ui/FieldRow.tsx";
 import { Select } from "../ui/Select.tsx";
 import { SegmentedControl } from "../ui/SegmentedControl.tsx";
+import { inspectRootInvocations } from "./adapterRegistry.ts";
 import { editableComponentTargets } from "./index.ts";
 import { setComponentProp } from "./changeAction.ts";
 import { NumberPropField } from "./NumberPropField.tsx";
@@ -48,13 +49,29 @@ export interface ComponentPropsView {
   changes: ReturnType<typeof useChanges>;
 }
 
+/**
+ * A component often wraps a library's, and both draw the same element. When the inner one has nothing to show, the one
+ * around it is asked. A component that draws more than this element is not.
+ */
 export function useComponentProps(selected: SelectedElement | null): ComponentPropsView | null {
   const changes = useChanges();
-  const target = selected ? editableComponentTargets(selected.componentTargets)[0] : undefined;
-  if (!target) return null;
-  const visibleProps = target.contract.props.filter((prop) =>
-    prop.control !== "text" && fitsControl(prop, pendingValue(target, prop, changes)));
-  return visibleProps.length === 0 ? null : { target, visibleProps, changes };
+  if (!selected) return null;
+  const view = (target: EditableComponentTarget): ComponentPropsView | null => {
+    const visibleProps = target.contract.props.filter((prop) =>
+      prop.control !== "text" && fitsControl(prop, pendingValue(target, prop, changes)));
+    return visibleProps.length === 0 ? null : { target, visibleProps, changes };
+  };
+  const [nearest, ...around] = editableComponentTargets(selected.componentTargets);
+  if (!nearest) return null;
+  const shown = view(nearest);
+  if (shown || around.length === 0) return shown;
+  const drawsElement = new Set(inspectRootInvocations(selected.domElement)?.map(({ callsiteId }) => callsiteId));
+  for (const target of around) {
+    if (!drawsElement.has(target.meta.callsiteId)) continue;
+    const found = view(target);
+    if (found) return found;
+  }
+  return null;
 }
 
 export function ComponentPropsSection({ selected }: { selected: SelectedElement }): ReactElement | null {

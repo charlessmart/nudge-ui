@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { componentContracts } from "virtual:nudge-ui-components";
 import type { SelectedElement } from "../selection/selectionStore.ts";
 import { getChangesList, resetDrafts, undo } from "../drafts/store.ts";
+import { registerComponentRuntimeAdapter } from "./adapterRegistry.ts";
 import { ComponentPropsSection } from "./ComponentPropsSection.tsx";
 import type { ComponentPropContract, RuntimeComponentTarget } from "./types.ts";
 
@@ -96,5 +97,38 @@ describe("ComponentPropsSection", () => {
     expect(getChangesList()).toMatchObject([{ property: "spread", before: { kind: "default" }, after: 2 }]);
     press(input("spread"), "ArrowDown");
     expect(getChangesList()).toEqual([]);
+  });
+
+  it("shows the props of a component around a library's when the library's has none to show, but not those of a layout around both", () => {
+    const size: ComponentPropContract = { name: "size", control: "select", options: ["sm", "lg"], optional: true, defaultValue: "sm" };
+    const wrap: ComponentPropContract = { name: "wrap", control: "boolean", options: [false, true], optional: true, defaultValue: false };
+    const native: ComponentPropContract = { name: "nativeButton", control: "boolean", options: [false, true], optional: true };
+    const used = (componentId: string, callsiteId: string, props: ComponentPropContract[]): RuntimeComponentTarget => {
+      componentContracts.push({ componentId, name: "Button", file: componentId.split("#")[0]!, provenance: "typescript", props });
+      return { framework: "react", meta: { callsiteId, componentId, componentName: "Button", file: "src/App.tsx", line: 1, column: 1, authoredProps: {} }, props: {} };
+    };
+    const inner = used("library/button#Button", "src/Button.tsx:4:1", [native]);
+    const ours = used("src/Button#Button", "src/App.tsx:2:1", [size]);
+    const layout = used("src/Row#Row", "src/App.tsx:1:1", [wrap]);
+    const drawing = (...targets: RuntimeComponentTarget[]): (() => void) => registerComponentRuntimeAdapter({
+      framework: "react",
+      inspect: () => [],
+      replaceOverrides: () => undefined,
+      rootInvocations: () => targets.map(({ meta: { callsiteId, componentName } }) => ({ callsiteId, componentName })),
+    });
+    const show = (componentTargets: RuntimeComponentTarget[]): (string | null)[] => {
+      const selected = { domElement: document.createElement("button"), componentTargets } as unknown as SelectedElement;
+      act(() => root.render(createElement(ComponentPropsSection, { selected })));
+      return [...host.querySelectorAll('[data-test="component-prop"]')].map((field) => field.getAttribute("data-property") ?? field.textContent);
+    };
+
+    let unregister = drawing(inner, ours);
+    expect(show([inner, ours, layout])).toHaveLength(1);
+    expect(host.querySelector('[data-test="component-prop-size"]')).not.toBeNull();
+    unregister();
+
+    unregister = drawing(inner);
+    expect(show([inner, layout])).toEqual([]);
+    unregister();
   });
 });
