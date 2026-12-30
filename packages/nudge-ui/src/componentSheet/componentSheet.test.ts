@@ -38,7 +38,7 @@ describe("contract defaults", () => {
           : prop),
   };
 
-  it("holds props beyond the row cap at their default", () => {
+  it("gives each size its own row when variants times sizes pass the row cap", () => {
     const many: ComponentContract = {
       ...withDefaults,
       props: [
@@ -47,8 +47,24 @@ describe("contract defaults", () => {
       ],
     };
     const rows = planSheetRows(many);
-    expect(rows.map((row) => row.props)).toEqual(["a", "b", "c", "d", "e", "f"].map((variant) => ({ variant, size: "s" })));
-    expect(rows.map((row) => row.label)).toEqual(["a", "b", "c", "d", "e", "f"]);
+    expect(rows.map((row) => row.props)).toEqual([
+      ...["a", "b", "c", "d", "e", "f"].map((variant) => ({ variant, size: "s" })),
+      ...["m", "l", "xl", "xxl", "xxxl"].map((size) => ({ variant: "c", size })),
+    ]);
+    expect(rows.map((row) => row.label)).toEqual(["a", "b", "c", "d", "e", "f", "size: m", "size: l", "size: xl", "size: xxl", "size: xxxl"]);
+    expect(sheetVariantCount(many)).toBe(11);
+  });
+
+  it("stays within the row cap when every option has a row of its own", () => {
+    const options = (count: number): string[] => Array.from({ length: count }, (_, index) => `o${index}`);
+    const rows = planSheetRows({
+      ...button,
+      props: [
+        { name: "variant", control: "select", options: options(28), optional: true },
+        { name: "size", control: "select", options: options(8), optional: true },
+      ],
+    });
+    expect(rows).toHaveLength(32);
   });
 
   it("bases boolean props on their defaults", () => {

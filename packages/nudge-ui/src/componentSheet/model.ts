@@ -118,6 +118,12 @@ function sheetAxes(selects: readonly ComponentPropContract[]): ComponentPropCont
   return axes;
 }
 
+/** Variant and size props that would multiply past the row cap, so each of their options gets one row of its own. */
+function axesBesides(axes: readonly ComponentPropContract[], selects: readonly ComponentPropContract[]): ComponentPropContract[] {
+  return axes.length === 0 ? [] : selects.filter((select) =>
+    isSheetAxis(select) && axisRank(select.name) <= VARIANT_AXES.length && !axes.includes(select));
+}
+
 function rowsFor(selects: readonly ComponentPropContract[]): SheetRow[] {
   if (selects.length === 0) return [{ label: "Default", props: {} }];
   const baseline: SheetProps = {};
@@ -126,14 +132,18 @@ function rowsFor(selects: readonly ComponentPropContract[]): SheetRow[] {
   const first = selects.find(isSheetAxis);
   const shown = axes.length > 0 ? axes : first ? [{ ...first, options: first.options.slice(0, MAX_SHEET_ROWS) }] : [];
   const combos = combinations(shown).map((props) => ({ ...baseline, ...props }));
-  return combos.map((props) => ({
+  const rows = combos.map((props) => ({
     label: shown.length ? shown.map((select) => String(props[select.name])).join(" · ") : "Default",
     props,
   }));
+  const alone = axesBesides(axes, selects).flatMap((select) => select.options
+    .filter((option) => option !== baseline[select.name])
+    .map((option) => ({ label: `${select.name}: ${String(option)}`, props: { ...baseline, [select.name]: option } })));
+  return [...rows, ...alone].slice(0, MAX_SHEET_ROWS);
 }
 
 export function sheetVariantCount(contract: ComponentContract): number {
-  return sheetAxes(selectProps(contract)).reduce((count, select) => count * select.options.length, 1);
+  return planSheetRows(contract).length;
 }
 
 export function planSheetRows(contract: ComponentContract): SheetRow[] {
@@ -149,7 +159,7 @@ export function planSheetLayout(
   const selects = selectProps(contract);
   const axes = sheetAxes(selects);
   const pivot = axes.at(-1);
-  if (columns.length > 1 || axes.length < 2 || !pivot || pivot.options.length > 8) {
+  if (columns.length > 1 || axes.length < 2 || !pivot || pivot.options.length > 8 || axesBesides(axes, selects).length > 0) {
     return { rows: rowsFor(selects), columns };
   }
   return {
