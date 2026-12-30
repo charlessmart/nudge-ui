@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { IconArrowUpRight, IconBrandChrome, IconBrandNpm, IconMenu2, IconPlayerPlayFilled, IconX } from "@tabler/icons-react";
+import { CanvasStories } from "./components/CanvasStories";
 import { FeatureGrid } from "./components/FeatureGrid";
 import { HeroDepthReveal } from "./hero-depth/HeroDepthReveal";
 import { LandingButton } from "./components/LandingButton";
@@ -244,6 +245,7 @@ const sections = [
   { id: "top", label: "Overview" },
   { id: "install", label: "Install" },
   { id: "features", label: "Features" },
+  { id: "canvas", label: "Canvas" },
   { id: "get-started", label: "Get Started" },
 ] as const;
 
@@ -458,6 +460,18 @@ function Features(): ReactNode {
   );
 }
 
+function Canvas(): ReactNode {
+  return (
+    <section className="lp-section lp-canvas" id="canvas" aria-labelledby="landing-canvas-title">
+      <div className="lp-section-header">
+        <h2 id="landing-canvas-title">Think bigger on the canvas</h2>
+        <p>Zoom out to see your pages side by side. Explore a new direction, or check every step of a journey. Iterations and flows come with the npm package.</p>
+      </div>
+      <CanvasStories />
+    </section>
+  );
+}
+
 function GetStarted(): ReactNode {
   return (
     <section className="lp-section lp-get-started" id="get-started" aria-labelledby="landing-setup-title">
@@ -511,6 +525,7 @@ export function App(): ReactNode {
         <Hero />
         <InstallOptions />
         <Features />
+        <Canvas />
         <GetStarted />
         <OpenSource />
         <footer className="lp-footer">
