@@ -49,6 +49,7 @@ describe("FramesView", () => {
     document.body.appendChild(host);
     root = createRoot(host);
     act(() => root.render(createElement(FramesView)));
+    for (const id of ["unlinked", "flows"]) act(() => query(`[data-test="navigator-folder-toggle-${id}"]`).click());
   });
 
   afterEach(() => {
@@ -144,6 +145,17 @@ describe("FramesView", () => {
     expect(names()).toEqual(["About", "Pricing00000002", "Pricing00000001"]);
     await readDisk(design("about-00000003", "About"));
     expect(names()).toEqual(["About"]);
+  });
+
+  it("starts with the folders for an agent folded, and an empty one says nothing until it is opened", async () => {
+    await readDisk();
+    act(() => resetCollapsed());
+    for (const id of ["unlinked", "flows"]) {
+      expect(query(`[data-test="navigator-folder-toggle-${id}"]`).getAttribute("aria-expanded")).toBe("false");
+    }
+    expect(host.querySelector(".agent-intro")).toBeNull();
+    act(() => query('[data-test="navigator-folder-toggle-unlinked"]').click());
+    expect(host.querySelector(".agent-intro")).not.toBeNull();
   });
 
   it("starts with the live frames folded", () => {

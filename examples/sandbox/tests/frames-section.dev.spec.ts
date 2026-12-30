@@ -15,6 +15,11 @@ const ARTIFACTS = join(process.cwd(), ".nudge/artifacts");
 async function openFrames(page: Page): Promise<void> {
   await page.locator('[data-test="panel-view-pages"]').click();
   await expect(page.locator('[data-test="navigator-frames"]')).toBeVisible();
+  // They start closed, and stay as they were left.
+  for (const id of ["unlinked", "flows"]) {
+    const toggle = page.locator(`[data-test="navigator-folder-toggle-${id}"]`);
+    if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+  }
 }
 
 function fileRow(page: Page, file: string): Locator {

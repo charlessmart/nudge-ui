@@ -49,7 +49,6 @@ interface FolderProps {
   readonly icon?: ReactElement;
   /** Beside the title: where the folder is in the project, or how much is in it. */
   readonly meta: string;
-  readonly collapsedByDefault?: boolean;
   /** For a folder that an agent can add to. */
   readonly agent?: {
     readonly prompt: () => string;
@@ -60,8 +59,8 @@ interface FolderProps {
   readonly children: ReactNode;
 }
 
-function Folder({ id, title, icon = <IconFolder {...ICON} />, meta, collapsedByDefault = false, agent, children }: FolderProps): ReactElement {
-  const collapsed = useCollapsed(`folder:${id}`, collapsedByDefault);
+function Folder({ id, title, icon = <IconFolder {...ICON} />, meta, agent, children }: FolderProps): ReactElement {
+  const collapsed = useCollapsed(`folder:${id}`, true);
   const showsIntro = !collapsed && agent?.empty === true;
   return (
     <li data-test={`navigator-folder-${id}`}>
@@ -71,7 +70,7 @@ function Folder({ id, title, icon = <IconFolder {...ICON} />, meta, collapsedByD
           className="navigator__item"
           data-test={`navigator-folder-toggle-${id}`}
           aria-expanded={!collapsed}
-          onClick={() => toggleCollapsed(`folder:${id}`, collapsedByDefault)}
+          onClick={() => toggleCollapsed(`folder:${id}`, true)}
         >
           <span className="navigator__expander" aria-hidden="true"><IconChevronRight size={12} stroke={2} /></span>
           {icon}
@@ -202,7 +201,7 @@ interface FolderListProps {
 
 function LiveFolder({ cards, activeCardId }: FolderListProps): ReactElement {
   return (
-    <Folder id="live" title="Live" icon={<IconBolt {...ICON} />} meta={String(cards.length)} collapsedByDefault>
+    <Folder id="live" title="Live" icon={<IconBolt {...ICON} />} meta={String(cards.length)}>
       {cards.map((card) => (
         <li key={card.id} className="navigator__row">
           <button

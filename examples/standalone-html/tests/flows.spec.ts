@@ -22,7 +22,7 @@ async function screens(page: Page): Promise<string[]> {
 
 async function openFlowsView(page: Page): Promise<void> {
   await page.locator('[data-test="panel-view-pages"]').click();
-  await expect(page.locator('[data-test="navigator-frames"]')).toBeVisible();
+  await page.locator('[data-test="navigator-folder-toggle-flows"][aria-expanded="false"]').click();
 }
 
 async function openFlow(page: Page): Promise<void> {
