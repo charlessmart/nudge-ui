@@ -51,7 +51,6 @@ function FlowsArt(): ReactNode {
       <Frame label="Payment" screen="payment" />
       <span className="cs-step"><span className="cs-arrow" /></span>
       <Frame label="Order placed" screen="success" />
-      <span className="cs-ask">Map the checkout flow, and include when the card is declined</span>
       <span className="cs-branch" />
       <Frame label="Card declined" screen="error" />
     </div>

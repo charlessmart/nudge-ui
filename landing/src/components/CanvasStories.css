@@ -240,23 +240,10 @@
   margin-top: calc(var(--cs-label) + var(--cs-frame-height) / 2);
 }
 
-.cs-ask {
-  grid-column: 1 / 6;
-  align-self: center;
-  justify-self: start;
-  max-width: 250px;
-  padding: 10px 14px;
-  border-radius: 14px 14px 14px 4px;
-  background: #fff;
-  box-shadow: var(--cs-popup-shadow);
-  color: var(--cs-ink);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
 /* Leaves the arrow to the frame above, and turns to the one beside it. */
 .cs-branch {
   position: relative;
+  grid-column: 6;
   height: calc(var(--cs-frame-height) + var(--cs-label) + 20px);
   margin: calc(var(--cs-frame-height) / -2 - 20px) 6px 0 50%;
   border: solid var(--cs-arrow);
@@ -315,9 +302,5 @@
   .cs-branch {
     margin-inline: 8px 2px;
     border-bottom-left-radius: 3px;
-  }
-
-  .cs-ask {
-    max-width: 210px;
   }
 }
