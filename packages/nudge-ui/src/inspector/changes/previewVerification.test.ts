@@ -69,6 +69,28 @@ describe("verifyPreviewChangesNow", () => {
     expect(published).toEqual([animation, applied]);
   });
 
+  it("goes on looking until a slow transition has ended, but not for ever", () => {
+    const check = (results: PreviewResult[]): PreviewResult[] => {
+      const published: PreviewResult[] = [];
+      const scheduled: (() => void)[] = [];
+      verifyPreviewChangesNow({
+        changes: [change("color")],
+        document,
+        attempt: attempt(),
+        targetFor: () => null,
+        retryAnimation: (run) => scheduled.push(run),
+      }, {
+        verify: () => results.shift() ?? animation,
+        publish: (_attempt, _key, result) => published.push(result),
+      });
+      while (scheduled.length > 0) scheduled.shift()!();
+      return published;
+    };
+
+    expect(check([animation, animation, animation, applied])).toEqual([animation, animation, animation, applied]);
+    expect(check([])).toHaveLength(11);
+  });
+
   it("drops a settled retry when a newer revision replaced the attempt", () => {
     const published: PreviewResult[] = [];
     const scheduled: (() => void)[] = [];

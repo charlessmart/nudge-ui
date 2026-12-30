@@ -93,7 +93,7 @@ test("shows the edit main component action for component scenarios", async ({ pa
   await page.goto("/?nudge-ui=off&scenario=component-button");
   const fixture = page.locator(".workbench-preview");
   await expect(fixture.locator('[data-test="component-props-section"]')).toBeVisible();
-  const edit = fixture.locator('[data-test="component-props-open-sheet"]');
+  const edit = fixture.locator('[data-test="edit-main-component"]');
   await expect(edit).toBeVisible();
   await expect(edit).toHaveText("Edit main component");
   await edit.click();

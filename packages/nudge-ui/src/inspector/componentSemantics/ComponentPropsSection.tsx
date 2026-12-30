@@ -1,9 +1,5 @@
 import type { ReactElement } from "react";
-import { IconComponents } from "@tabler/icons-react";
-import { openComponentSheet } from "../canvas/canvasStore.ts";
-import { useNudgeUiRuntimeConfig } from "../runtime/useRuntimeConfig.ts";
-import { Button } from "../ui/Button.tsx";
-import { setSelectedElement, type SelectedElement } from "../selection/selectionStore.ts";
+import type { SelectedElement } from "../selection/selectionStore.ts";
 import { isComponentChange } from "../changes/types.ts";
 import { useChanges } from "../drafts/store.ts";
 import { FieldRow } from "../ui/FieldRow.tsx";
@@ -11,6 +7,7 @@ import { Select } from "../ui/Select.tsx";
 import { SegmentedControl } from "../ui/SegmentedControl.tsx";
 import { editableComponentTargets } from "./index.ts";
 import { setComponentProp } from "./changeAction.ts";
+import { NumberPropField } from "./NumberPropField.tsx";
 import type {
   ComponentPropContract,
   ComponentPropValue,
@@ -28,10 +25,17 @@ function pendingValue(
     && change.target.callsiteId === target.meta.callsiteId
     && change.property === prop.name);
   if (pending && isComponentChange(pending)) return pending.after;
-  const current = target.props[prop.name];
+  // A prop that is not passed shows what the component falls back to.
+  const passed = target.props[prop.name];
+  const current = passed === undefined ? prop.defaultValue : passed;
   return typeof current === "string" || typeof current === "number" || typeof current === "boolean"
     ? current
     : undefined;
+}
+
+/** A number field cannot show the text that a loosely typed app can pass it. */
+function fitsControl(prop: ComponentPropContract, value: ComponentPropValue | undefined): boolean {
+  return prop.control === "number" ? typeof value === "number" && Number.isFinite(value) : value !== undefined;
 }
 
 function valueFromOption(prop: ComponentPropContract, serialized: string): ComponentPropValue {
@@ -49,7 +53,7 @@ export function useComponentProps(selected: SelectedElement | null): ComponentPr
   const target = selected ? editableComponentTargets(selected.componentTargets)[0] : undefined;
   if (!target) return null;
   const visibleProps = target.contract.props.filter((prop) =>
-    prop.control !== "text" && pendingValue(target, prop, changes) !== undefined);
+    prop.control !== "text" && fitsControl(prop, pendingValue(target, prop, changes)));
   return visibleProps.length === 0 ? null : { target, visibleProps, changes };
 }
 
@@ -90,6 +94,13 @@ export function ComponentPropsSection({ selected }: { selected: SelectedElement 
                 ]}
                 onChange={(value) => setComponentProp(target, prop, value === "true")}
               />
+            ) : prop.control === "number" && typeof current === "number" ? (
+              <NumberPropField
+                key={target.meta.callsiteId}
+                prop={prop}
+                value={current}
+                onChange={(value) => setComponentProp(target, prop, value)}
+              />
             ) : (
               <Select
                 data-test={`component-prop-${prop.name}`}
@@ -106,35 +117,5 @@ export function ComponentPropsSection({ selected }: { selected: SelectedElement 
         );
       })}
     </section>
-  );
-}
-
-export function ComponentSheetAction({ selected, onOpenSheet }: {
-  readonly selected: SelectedElement;
-  readonly onOpenSheet?: () => void;
-}): ReactElement | null {
-  const view = useComponentProps(selected);
-  const sheetsAvailable = useNudgeUiRuntimeConfig().componentSheet === true;
-  const inSheet = selected.domElement.ownerDocument.querySelector("[data-nudge-ui-component-sheet]") !== null;
-  if (!view || !sheetsAvailable || inSheet) return null;
-  const { target } = view;
-  return (
-    <Button
-      variant="raised"
-      className="component-props__open-sheet"
-      data-test="component-props-open-sheet"
-      onClick={() => {
-        if (onOpenSheet) {
-          onOpenSheet();
-          return;
-        }
-        // The sheet activates the shared components draft, so an application element must not stay selected.
-        setSelectedElement(null);
-        openComponentSheet({ componentId: target.contract.componentId, name: target.contract.name });
-      }}
-    >
-      <IconComponents size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
-      Edit main component
-    </Button>
   );
 }

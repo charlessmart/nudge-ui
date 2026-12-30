@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { removeManagedSheet, rulesToCssText, writeManagedStylesheet, type StyleRule } from "./managedStylesheet.ts";
 import { boostManagedStylesheet } from "./managedSpecificity.ts";
+import { componentSiteSelector } from "../selection/sourceSite.ts";
 import { disposeBrowserCssInspection } from "../inspection/browserCssInspectionRegistry.ts";
 import { collectRules, disposeDocumentResolution } from "../tokens/resolution/cssomCollector.ts";
 
@@ -40,6 +41,16 @@ describe("managed rule specificity", () => {
     siteCss(".button, .landing a.button { box-shadow: inset 0 0 0 1px red; }");
     applyRules([{ selector: TARGET, declarations: { "box-shadow": "0 0 0 1px red" } }]);
     expect(getManagedSheetText()).toBe(`${TARGET}${BOOST} { box-shadow: 0 0 0 1px red; }`);
+  });
+
+  it("lets the later of two edits win when the page makes the first one stronger", () => {
+    siteCss("[data-nudge-def].button, .landing a.button { color: red; }");
+    document.getElementById("cta")!.setAttribute("data-nudge-def", "src/Button.tsx:2:3");
+    applyRules([
+      { selector: componentSiteSelector("src/Button.tsx:2:3"), declarations: { color: "blue" } },
+      { selector: TARGET, declarations: { color: "green" } },
+    ]);
+    expect(getComputedStyle(document.getElementById("cta")!).color).toBe("rgb(0, 128, 0)");
   });
 
   it("outranks an id rule in a stylesheet the page may not read", () => {

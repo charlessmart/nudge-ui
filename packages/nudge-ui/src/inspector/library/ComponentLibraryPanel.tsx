@@ -2,12 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { IconChevronRight, IconComponents, IconDots, IconSearch } from "@tabler/icons-react";
-import { focusCard, getComponentSheetCards, getSelectedCardId, openComponentSheet, useCanvasCards, useSelectedCardId } from "../canvas/canvasStore.ts";
-import { setCanvasPresentation } from "../canvas/viewStore.ts";
-import { removeFrame } from "../workspace/commands.ts";
+import { useOpenComponent } from "../canvas/canvasStore.ts";
 import { NUDGE_UI_READ_COMPONENTS_PATH } from "../../transport/routes.ts";
 import { useNudgeUiRuntimeConfig } from "../runtime/useRuntimeConfig.ts";
-import { setSelectedElement } from "../selection/selectionStore.ts";
 import { IconButton } from "../ui/IconButton.tsx";
 import { InspectorStyle } from "../ui/InspectorStyle.tsx";
 import { portalContainer } from "../ui/portalContainer.ts";
@@ -22,19 +19,17 @@ import {
   type LibraryFolder,
 } from "./componentLibrary.ts";
 import { useLibraryVisibility } from "./libraryVisibilityClient.ts";
+import { openComponent } from "./openComponent.ts";
 import libraryStyles from "./ComponentLibraryPanel.css?inline";
 
-const AUTO_EXPAND_LIMIT = 40;
-const TOP_LEVEL_EXPAND_LIMIT = 500;
 const SEARCH_LIMIT = 200;
 const HIDDEN_FOLDER_ID = "hidden:";
 
 export function ComponentLibraryPanel(): ReactElement {
   const config = useNudgeUiRuntimeConfig();
-  const cards = useCanvasCards();
-  const selectedCardId = useSelectedCardId();
+  const activeComponentId = useOpenComponent();
   const [query, setQuery] = useState("");
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
   const searching = query.trim() !== "";
   const { file: visibility, error: visibilityError, setVisibility } = useLibraryVisibility();
   const groups = useMemo(
@@ -59,46 +54,18 @@ export function ComponentLibraryPanel(): ReactElement {
   }, [readsOnRequest]);
   const reading = config.componentCatalog === "partial" && !readError;
 
-  const selectedCard = cards.find((card) => card.id === selectedCardId);
-  const activeComponentId = selectedCard?.content.kind === "component" ? selectedCard.content.componentId : null;
-  const sheetIds = new Map(getComponentSheetCards().map((card) => [card.content.kind === "component" ? card.content.componentId : "", card.id]));
   const matches = searching ? searchResults(groups, query) : [];
-  const isExpanded = (folder: LibraryFolder, depth: number): boolean =>
-    (!/^(?:package|page|hidden):/.test(folder.id) && folder.count <= (depth === 0 ? TOP_LEVEL_EXPAND_LIMIT : AUTO_EXPAND_LIMIT))
-      !== toggled.has(folder.id);
-  const toggle = (id: string): void => setToggled((current) => {
+  const toggle = (id: string): void => setExpandedIds((current) => {
     const next = new Set(current);
     if (!next.delete(id)) next.add(id);
     return next;
   });
 
   function renderItem(component: LibraryComponent, depth: number, isPart = false): ReactElement {
-    const contract = { componentId: component.componentId, name: component.name };
-    const open = (): void => {
-      // The sheet activates the shared components draft, so an application element must not stay selected.
-      setSelectedElement(null);
-      openComponentSheet(contract);
-    };
-    const openOnCanvas = (): void => {
-      setCanvasPresentation("canvas");
-      open();
-    };
-    const viewInFocus = (): void => {
-      // Entering Focus first lets an open sheet be routed to this component rather than adding a frame.
-      setCanvasPresentation("focus");
-      setSelectedElement(null);
-      focusCard(openComponentSheet(contract).id);
-    };
-    const sheetId = sheetIds.get(component.componentId);
-    const removeFromCanvas = (): void => {
-      if (!sheetId) return;
-      if (getSelectedCardId() === sheetId) setSelectedElement(null);
-      removeFrame(sheetId);
-    };
     const partsId = `parts:${component.componentId}`;
     // A component listed only because a part matched has nothing to fold away.
     const listedForParts = searching && !matchesName(component, query);
-    const partsExpanded = listedForParts || toggled.has(partsId);
+    const partsExpanded = listedForParts || expandedIds.has(partsId);
     return (
       <li key={component.componentId}>
         <div className="component-library__row">
@@ -124,7 +91,7 @@ export function ComponentLibraryPanel(): ReactElement {
             data-part={isPart ? "true" : undefined}
             data-active={component.componentId === activeComponentId ? "true" : undefined}
             title={component.source}
-            onClick={open}
+            onClick={() => openComponent(component)}
           >
             <IconComponents className="component-library__item-icon" size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
             <span className="component-library__item-name">{component.name}</span>
@@ -145,27 +112,9 @@ export function ComponentLibraryPanel(): ReactElement {
             </Menu.Trigger>
             <Menu.Portal container={portalContainer()}>
               <Menu.Positioner className="inspector-popover__positioner" side="bottom" align="end" sideOffset={4}>
-                <Menu.Popup className="inspector-popover__popup component-library__menu" data-test="component-library-menu">
-                  <Menu.Item className="component-library__menu-item" data-test="component-library-view-in-focus" onClick={viewInFocus}>
-                    View in focus
-                  </Menu.Item>
-                  {sheetId ? (
-                    <Menu.Item
-                      className="component-library__menu-item"
-                      data-test="component-library-remove-from-canvas"
-                      disabled={cards.length < 2}
-                      onClick={removeFromCanvas}
-                    >
-                      Remove from canvas
-                    </Menu.Item>
-                  ) : (
-                    <Menu.Item className="component-library__menu-item" data-test="component-library-open-on-canvas" onClick={openOnCanvas}>
-                      Open on canvas
-                    </Menu.Item>
-                  )}
-                  <Menu.Separator className="component-library__menu-separator" />
+                <Menu.Popup className="inspector-popover__popup inspector-popover__menu" data-test="component-library-menu">
                   <Menu.Item
-                    className="component-library__menu-item"
+                    className="inspector-popover__menu-item"
                     data-test="component-library-visibility"
                     onClick={() => setVisibility(component.componentId, component.hidden ? "shown" : "hidden")}
                   >
@@ -184,7 +133,7 @@ export function ComponentLibraryPanel(): ReactElement {
   }
 
   function renderFolder(folder: LibraryFolder, depth: number): ReactElement {
-    const expanded = isExpanded(folder, depth);
+    const expanded = expandedIds.has(folder.id);
     return (
       <li key={folder.id.replace(/:$/, ":root") || "project-root"}>
         <button
@@ -227,11 +176,6 @@ export function ComponentLibraryPanel(): ReactElement {
         </div>
         {reading ? (
           <p className="component-library__empty" role="status" data-test="component-library-reading">Reading the project…</p>
-        ) : null}
-        {readError ? (
-          <p className="component-library__empty" role="alert" data-test="component-library-read-error">
-            The project could not be read. Only components the app has loaded are listed.
-          </p>
         ) : null}
         <div className="component-library__list">
           {searching ? (

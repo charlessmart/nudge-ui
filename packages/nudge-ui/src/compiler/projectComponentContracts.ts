@@ -199,6 +199,9 @@ function componentFunction(node: ts.Node | undefined): ts.SignatureDeclaration |
 function literalDefault(node: ts.Expression): ComponentPropValue | undefined {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
   if (ts.isNumericLiteral(node)) return Number(node.text);
+  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(node.operand)) {
+    return -Number(node.operand.text);
+  }
   if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
   if (node.kind === ts.SyntaxKind.FalseKeyword) return false;
   return undefined;
@@ -299,7 +302,7 @@ function validDefault(prop: ComponentPropContract, value: ComponentPropValue | u
   if (value === undefined) return false;
   if (prop.control === "boolean") return typeof value === "boolean";
   if (prop.control === "select") return prop.options.includes(value);
-  return typeof value === "string";
+  return typeof value === (prop.control === "number" ? "number" : "string");
 }
 
 export function mergeComponentContract(
@@ -316,7 +319,8 @@ export function mergeComponentContract(
   };
   const props: ComponentPropContract[] = [
     ...syntactic.props.map((prop) => withDefault(checkedByName.get(prop.name) ?? prop)),
-    ...checked.props.filter((prop) => !syntacticByName.has(prop.name)).map(withDefault),
+    // Props of an imported type are only known to the checker, and so are their defaults.
+    ...checked.props.filter((prop) => !syntacticByName.has(prop.name)),
   ];
   return { ...syntactic, props, provenance: "typescript" };
 }

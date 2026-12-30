@@ -5,6 +5,7 @@ import { missingSpriteSymbols } from "./sheet.tsx";
 import { cellProps, planSheetColumns, planSheetLayout, planSheetRows, sheetVariantCount } from "./model.ts";
 import {
   buildStateStyles,
+  isStateRule,
   emptyStateSelectors,
   neutralizeStatePseudos,
   rewriteStateSelector,
@@ -56,6 +57,21 @@ describe("contract defaults", () => {
   });
 });
 
+describe("number props", () => {
+  it("passes a number that a component needs, from the middle of its range", () => {
+    const signal: ComponentContract = {
+      ...button,
+      props: [
+        { name: "velocity", control: "number", options: [], optional: false, min: 0, max: 300 },
+        { name: "seed", control: "number", options: [], optional: false },
+        { name: "spread", control: "number", options: [], optional: true },
+      ],
+    };
+    expect(cellProps(signal, { label: "Default", props: {} }, { state: "base", label: "default", props: {} }))
+      .toEqual({ velocity: 150, seed: 1 });
+  });
+});
+
 describe("state selector rewriting", () => {
   it("makes each state pseudo forceable from a cell ancestor", () => {
     expect(rewriteStateSelector(".btn:hover")).toBe(
@@ -93,6 +109,12 @@ describe("state selector rewriting", () => {
       '.bg-destructive\\/10{background-color: var(--destructive);'
         + "@supports (color: color-mix(in lab, red, red)){background-color: color-mix(in oklab, var(--destructive) 10%, transparent);}}",
     );
+  });
+
+  it("tells an edit to a state from one that leaves states alone", () => {
+    expect(isStateRule({ cssText: "", selectorText: `[data-src="a:1:1"]:hover` })).toBe(true);
+    expect(isStateRule({ cssText: "", selectorText: `[data-src="a:1:1"]:not(:hover, [data-nudge-ui-sheet-state="hover"] *)` })).toBe(false);
+    expect(isStateRule({ cssText: "" })).toBe(false);
   });
 
   it("preserves grouping wrappers and skips keyframes and font faces", () => {

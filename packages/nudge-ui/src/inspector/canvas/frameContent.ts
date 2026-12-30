@@ -1,8 +1,8 @@
-import { applicationTarget, componentsTarget, htmlTarget, pageRoute, type DraftTarget } from "../drafts/model.ts";
+import { applicationTarget, htmlTarget, pageRoute, type DraftTarget } from "../drafts/model.ts";
 import { artifactDocumentUrl } from "../iterations/client.ts";
 import { isHtmlArtifactId } from "../../transport/artifacts.ts";
 import type { FlowScenario, FlowStep } from "../../transport/flows.ts";
-import { NUDGE_UI_COMPONENTS_PATH } from "../../transport/routes.ts";
+import { componentSheetPath } from "../../transport/routes.ts";
 
 export interface FlowStateBinding {
   readonly flowId: string;
@@ -21,18 +21,14 @@ export type FrameContent =
   | { kind: "iteration"; artifactId: string; sourceUrl: string }
   | { kind: "component"; componentId: string; name: string };
 
-export function componentSheetUrl(componentId: string): string {
-  return `${window.location.origin}${NUDGE_UI_COMPONENTS_PATH}?component=${encodeURIComponent(componentId)}`;
-}
-
-export function componentId(content: FrameContent | undefined): string | undefined {
-  return content?.kind === "component" ? content.componentId : undefined;
+export function componentSheetUrl({ componentId }: { readonly componentId: string }): string {
+  return `${window.location.origin}${componentSheetPath(componentId)}`;
 }
 
 export function contentSourceUrl(content: FrameContent | undefined): string {
   if (!content) return "";
   if (content.kind === "route") return content.url;
-  return content.kind === "component" ? componentSheetUrl(content.componentId) : content.sourceUrl;
+  return content.kind === "component" ? componentSheetUrl(content) : content.sourceUrl;
 }
 
 export function iterationId(content: FrameContent | undefined): string | undefined {
@@ -44,13 +40,12 @@ export function contentNavigationUrl(content: FrameContent): string | undefined 
 }
 
 export function contentDocumentUrl(content: FrameContent): string {
-  if (content.kind === "component") return componentSheetUrl(content.componentId);
+  if (content.kind === "component") return componentSheetUrl(content);
   return content.kind === "route" ? content.navigationUrl ?? content.url : artifactDocumentUrl(content.artifactId);
 }
 
 export function contentEditTarget(content: FrameContent): DraftTarget {
-  if (content.kind === "component") return componentsTarget();
-  return content.kind === "route" ? applicationTarget() : htmlTarget(content.artifactId);
+  return content.kind === "iteration" ? htmlTarget(content.artifactId) : applicationTarget();
 }
 
 export function getLinkedFrameIds(
@@ -70,7 +65,7 @@ export function isFrameContent(value: unknown, origin: string): value is FrameCo
   if (!value || typeof value !== "object") return false;
   const content = value as Record<string, unknown>;
   if (content.kind === "component") {
-    return typeof content.componentId === "string" && content.componentId.length > 0 && content.componentId.length <= 512
+    return typeof content.componentId === "string" && content.componentId.length > 0 && content.componentId.length <= 1024
       && typeof content.name === "string";
   }
   const url = content.kind === "route" ? content.url : content.sourceUrl;

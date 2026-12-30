@@ -67,7 +67,7 @@ export async function readFlows(root: string): Promise<FlowsResponse> {
       if ("error" in parsed) throw new Error(parsed.error);
       if (seen.has(parsed.flow.id)) throw new Error(`another file already uses the id "${parsed.flow.id}"`);
       seen.add(parsed.flow.id);
-      flows.push(parsed.flow);
+      flows.push({ ...parsed.flow, file });
     } catch (error) {
       errors.push({ file, message: error instanceof Error ? error.message : "could not be read" });
     }

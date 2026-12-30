@@ -1,11 +1,10 @@
-import { canonicalizeChanges, tokenReference } from "../changes/model.ts";
+import { canonicalizeChanges, isMainComponentEdit, tokenReference } from "../changes/model.ts";
 import { inlineSourceNote } from "./inlineSourceNote.ts";
 import { isElementChange, type ChangeRecord, type ElementChangeRecord } from "../changes/types.ts";
 import type { ElementComment } from "../comments/store.ts";
 import { variantScopeKey, type VariantScope } from "../componentSemantics/variantMarkers.ts";
 import type { StructuralChange } from "../projection/structuralProjection.ts";
-import { isRuntimeGeneratedSource, normalizeRuntimeTag } from "../runtime/staticHtmlRuntimeIdentity.ts";
-import { isPageTargetCid } from "../selection/pageTarget.ts";
+import { normalizeRuntimeTag } from "../runtime/staticHtmlRuntimeIdentity.ts";
 import { stylingDialect } from "../../css/dialects/index.ts";
 import { EMPTY_SENTINEL, generatePrompt, type FrameworkHints } from "./generatePrompt.ts";
 import { PROMPT_INTRO } from "./promptDocument.ts";
@@ -117,11 +116,7 @@ function changeLines(rec: ElementChangeRecord): string[] {
 }
 
 function isDefinitionEdit(change: ChangeRecord): change is ElementChangeRecord {
-  return isElementChange(change)
-    && !change.instanceOverride
-    && !isPageTargetCid(change.cid)
-    && change.file !== ""
-    && !isRuntimeGeneratedSource(change.file);
+  return isElementChange(change) && isMainComponentEdit(change) && change.file !== "";
 }
 
 function groupByComponent(changes: readonly ElementChangeRecord[]): ComponentEdit[] {
@@ -185,16 +180,24 @@ function singleChangeSentence(component: ComponentEdit, rec: ElementChangeRecord
   return `Please update the ${component.name} component in ${component.file}: ${variant}${changeClause(rec)}.`;
 }
 
+/** The page the user is on, which only matters to the edits that are not for a component. */
+export interface PromptPage {
+  readonly page?: string;
+  readonly context: readonly string[];
+}
+
 function remainderBody(
   changes: ChangeRecord[],
   hints: FrameworkHints | undefined,
   structuralChanges: readonly StructuralChange[],
   comments: readonly ElementComment[],
+  { page, context }: PromptPage,
 ): string | null {
   if (changes.length + structuralChanges.length + comments.length === 0) return null;
-  const generated = generatePrompt(changes, hints, structuralChanges, "", comments);
+  const generated = generatePrompt(changes, hints, structuralChanges, "", comments, page);
   if (generated === EMPTY_SENTINEL) return null;
-  return generated.startsWith(PROMPT_INTRO) ? generated.slice(PROMPT_INTRO.length).trim() || null : generated;
+  const body = generated.startsWith(PROMPT_INTRO) ? generated.slice(PROMPT_INTRO.length).trim() : generated;
+  return body ? [context.join("\n"), body].filter(Boolean).join("\n\n") : null;
 }
 
 export function generateComponentPrompt(
@@ -203,11 +206,12 @@ export function generateComponentPrompt(
   structuralChanges: readonly StructuralChange[] = [],
   customInstructions = "",
   comments: readonly ElementComment[] = [],
+  shown: PromptPage = { context: [] },
 ): string {
   const canonical = canonicalizeChanges([...changes]);
   const definitionEdits = canonical.filter(isDefinitionEdit);
   const others = canonical.filter((change) => !isDefinitionEdit(change));
-  const remainder = remainderBody(others, hints, structuralChanges, comments);
+  const remainder = remainderBody(others, hints, structuralChanges, comments, shown);
   if (definitionEdits.length === 0 && remainder === null) return EMPTY_SENTINEL;
 
   const components = groupByComponent(definitionEdits);

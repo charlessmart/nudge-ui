@@ -2,11 +2,32 @@ import { changeKey } from "../changes/model.ts";
 import type { StructuralChange } from "../changes/structuralTypes.ts";
 import { isElementChange, type ChangeRecord } from "../changes/types.ts";
 import { scopeRuntimeIds } from "../runtime/staticHtmlRuntimeIdentity.ts";
+import { NUDGE_UI_COMPONENTS_PATH } from "../../transport/routes.ts";
+import { widenToComponentSite } from "../selection/sourceSite.ts";
 import type { DraftContents } from "./model.ts";
 
 /** Live drafts used to be stored one per page. An edit from one of those keeps the page it was made on. */
 export function adoptPageEdit<T extends ChangeRecord | StructuralChange>(edit: T, page: string): T {
   return { ...scopeRuntimeIds(edit, page), page };
+}
+
+/** The target of edits to components, when they had a draft of their own. */
+export interface OldComponentsTarget {
+  readonly kind: "components";
+}
+
+export function isOldComponentsTarget(target: unknown): target is OldComponentsTarget {
+  return !!target && typeof target === "object" && (target as Partial<OldComponentsTarget>).kind === "components";
+}
+
+export function adoptComponentsDraft({ changes, structuralChanges }: DraftContents): DraftContents {
+  const page = NUDGE_UI_COMPONENTS_PATH;
+  return {
+    changes: changes.map((change) => isElementChange(change) && change.scope !== "rendered-instance" && change.file !== ""
+      ? { ...change, selector: widenToComponentSite(change.selector) }
+      : { ...change, page }),
+    structuralChanges: structuralChanges.map((change) => ({ ...change, page })),
+  };
 }
 
 /** An element can carry one instance id, so edits to the same instance from two pages have to share it. */

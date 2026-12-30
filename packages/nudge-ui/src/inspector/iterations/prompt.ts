@@ -14,7 +14,7 @@ export function htmlIterationPrompt(id: string, changes: string, noInspectorChan
 export function htmlIterationImplementationPrompt(id: string, label: string, page: string, changes: string): string {
   const directory = `.nudge/artifacts/${id}`;
   return withPromptContext([
-    `Please implement ${label} in the live app. The page is ${page}.`,
+    `Please implement the unlinked design “${label}” in the live app. The page is ${page}.`,
     `Use ${directory}/document.html as the design reference, including all my saved visual edits.`,
     "Update the application source for this page to match it. Reuse existing components and styles, and preserve the app's behavior and data.",
     "Please leave the unlinked frame's files alone; the captured source locations below are only hints for finding the app code.",

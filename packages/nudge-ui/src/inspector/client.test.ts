@@ -7,6 +7,7 @@ import {
   subscribeToManifestReloads,
 } from "./client.ts";
 import type { NudgeUiClientManifest } from "./clientManifest.ts";
+import { getNudgeUiRuntimeConfig } from "./runtime/runtimeConfig.ts";
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
@@ -81,6 +82,24 @@ describe("subscribeToManifestReloads", () => {
       parent.remove();
       window.history.replaceState(null, "", previousUrl);
     }
+  });
+
+  it("keeps the components of the project in an editor that has a design open", async () => {
+    const location = new URL("http://localhost/__nudge_ui__/artifacts/550e8400-e29b-41d4-a716-446655440000/preview");
+    const design = new Proxy(document.implementation.createHTMLDocument(), {
+      get: (target, key) => {
+        if (key === "location") return location;
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const componentContracts = [{ componentId: "src/Button.tsx#Button", name: "Button", file: "src/Button.tsx", props: [], provenance: "typescript" as const }];
+    vi.stubGlobal("EventSource", FakeEventSource);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...manifest, revision: 1, runtime: { ...manifest.runtime, componentContracts } }))));
+    subscribeToManifestReloads(manifest, "/__nudge_ui__/manifest", () => design);
+    FakeEventSource.instances[0]!.emitRevision(1);
+    await vi.waitFor(() => expect(getNudgeUiRuntimeConfig().componentContracts).toHaveLength(1));
+    expect(getNudgeUiRuntimeConfig().capabilities.componentSemantics).toBe(false);
   });
 
   it("has one stream per Canvas: the top document relays revisions to its renderers", async () => {

@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
-import { artifactIdFromUrl, componentsTarget, documentTarget, htmlTarget, isDraftTarget, targetFromKey, targetKey } from "./model.ts";
+import { artifactIdFromUrl, documentTarget, htmlTarget, isComponentsUrl, pageRoute } from "./model.ts";
 
-it("keys the shared components draft and recognizes sheet documents", () => {
-  expect(targetKey(componentsTarget())).toBe("components");
-  expect(targetFromKey("components")).toEqual({ kind: "components" });
-  expect(isDraftTarget({ kind: "components" })).toBe(true);
-  expect(documentTarget(`${window.location.origin}/__nudge_ui__/components?component=a%3AB`)).toEqual({ kind: "components" });
-  expect(documentTarget(`${window.location.origin}/docs/__nudge_ui__/components?component=a%3AB`)).toEqual({ kind: "components" });
-  expect(documentTarget(`${window.location.origin}/about`).kind).toBe("application");
+it("edits components and pages in one draft, and tells the components apart", () => {
+  const sheet = `${window.location.origin}/docs/__nudge_ui__/components`;
+  expect(isComponentsUrl(sheet)).toBe(true);
+  expect(documentTarget(`${sheet}#src%2FButton%23Button`)).toEqual(documentTarget(`${window.location.origin}/about`));
+  expect(pageRoute(`${sheet}#src%2FButton%23Button`)).toBe(pageRoute(`${sheet}?component=src%2FButton%23Button`));
+  expect(pageRoute(`${sheet}#src%2FButton%23Button`)).not.toBe(pageRoute(`${sheet}#src%2FCard%23Card`));
 });
 
 it("recognizes legacy and readable artifact URLs", () => {

@@ -4,10 +4,10 @@ import { NUDGE_UI_MOUNT_ID } from "../../transport/routes.ts";
 import { PAUSED_ANIMATION_SPEED } from "./animationSpeed.ts";
 import { createPageAnimationSpeed, type PageAnimationSpeed } from "./pageAnimationSpeed.ts";
 
-function fakeAnimation(target: Element | null, { playbackRate = 1, timeline = "DocumentTimeline" } = {}): Animation {
+function fakeAnimation(target: Element | null, { playbackRate = 1, timeline = "DocumentTimeline", iterations = 1 } = {}): Animation {
   class Timeline {}
   Object.defineProperty(Timeline, "name", { value: timeline });
-  return { effect: { target }, timeline: new Timeline(), playbackRate } as unknown as Animation;
+  return { effect: { target, getComputedTiming: () => ({ iterations }) }, timeline: new Timeline(), playbackRate } as unknown as Animation;
 }
 
 type GsapStub = { globalTimeline: { scale: number; timeScale(value?: number): number } };
@@ -184,6 +184,41 @@ describe("page animation speed", () => {
       expect(fired).toHaveBeenCalledTimes(1);
       speed.apply(1);
       expect(animation.playbackRate).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("holds only endless animations still at rest, and gives them back the rate the page has set", () => {
+    const spinner = fakeAnimation(document.body, { iterations: Infinity, playbackRate: 2 });
+    const entrance = fakeAnimation(document.body);
+    running.push(spinner, entrance);
+
+    speed.rest(true);
+    expect([spinner.playbackRate, entrance.playbackRate]).toEqual([0, 1]);
+    speed.apply(0.5);
+    expect([spinner.playbackRate, entrance.playbackRate]).toEqual([0, 0.5]);
+    speed.rest(false);
+    expect([spinner.playbackRate, entrance.playbackRate]).toEqual([1, 0.5]);
+    speed.apply(1);
+    expect([spinner.playbackRate, entrance.playbackRate]).toEqual([2, 1]);
+
+    spinner.playbackRate = 3;
+    speed.rest(true);
+    speed.rest(false);
+    expect(spinner.playbackRate).toBe(3);
+  });
+
+  it("holds an endless animation still that starts at rest", () => {
+    vi.useFakeTimers();
+    try {
+      speed.rest(true);
+      const spinner = fakeAnimation(document.body, { iterations: Infinity });
+      running.push(spinner);
+      vi.advanceTimersByTime(1_000);
+      expect(spinner.playbackRate).toBe(0);
+      speed.dispose();
+      expect(spinner.playbackRate).toBe(1);
     } finally {
       vi.useRealTimers();
     }

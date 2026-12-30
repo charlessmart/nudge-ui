@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { getLinkedFrameIds, type FrameContent } from "./frameContent.ts";
+import { componentOfSheet } from "../../transport/routes.ts";
 
 const frame = (id: string, url: string): { id: string; content: FrameContent } => ({
   id, content: { kind: "route", url },
@@ -50,14 +51,16 @@ it("accepts legacy and readable artifact IDs for iteration frames", async () => 
   expect(isFrameContent({ ...base, artifactId: "../escape" }, origin)).toBe(false);
 });
 
-it("models component sheets as a shared components draft with an encoded document URL", async () => {
+it("gives a component's frame the edits of the app, and an address that changes without loading again", async () => {
   const { contentDocumentUrl, contentEditTarget, contentSourceUrl, isFrameContent } = await import("./frameContent.ts");
-  const content: FrameContent = { kind: "component", componentId: "src/Button.tsx:Button", name: "Button" };
-  const url = `${window.location.origin}/__nudge_ui__/components?component=src%2FButton.tsx%3AButton`;
+  const content: FrameContent = { kind: "component", componentId: "src/Button#Button", name: "Button" };
+  const url = contentDocumentUrl(content);
 
-  expect(contentDocumentUrl(content)).toBe(url);
+  expect(url).toBe(`${window.location.origin}/__nudge_ui__/components#src%2FButton%23Button`);
+  expect(componentOfSheet(new URL(url))).toBe("src/Button#Button");
+  expect(componentOfSheet(new URL(`${window.location.origin}/__nudge_ui__/components?component=src%2FButton%23Button`))).toBe("src/Button#Button");
   expect(contentSourceUrl(content)).toBe(url);
-  expect(contentEditTarget(content)).toEqual({ kind: "components" });
+  expect(contentEditTarget(content)).toEqual({ kind: "application" });
   expect(isFrameContent(content, window.location.origin)).toBe(true);
   expect(isFrameContent({ kind: "component", componentId: "", name: "x" }, window.location.origin)).toBe(false);
   expect(getLinkedFrameIds([{ id: "sheet", content }, frame("a", "http://localhost/a")], "sheet")).toEqual([]);

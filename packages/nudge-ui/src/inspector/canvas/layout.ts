@@ -40,9 +40,24 @@ export function boundsOf(cards: readonly LayoutCard[]): Bounds {
   return { minX, minY, maxX, maxY };
 }
 
-export function nextCardPosition(cards: readonly LayoutCard[], gap: number): CardPosition {
-  if (cards.length === 0) return { x: 0, y: 0 };
-  return { x: Math.max(...cards.map((card) => card.x + card.width + gap)), y: cards[0]!.y };
+/** The first place in a row that is clear of every card, whatever row those are in. */
+export function rowEnd(cards: readonly Omit<LayoutCard, "id">[], y: number, height: number, gap: number): number {
+  const beside = cards.filter((card) => card.y < y + height && y < card.y + card.height);
+  return beside.length ? Math.max(...beside.map((card) => card.x + card.width)) + gap : 0;
+}
+
+export function overlaps(left: Omit<LayoutCard, "id">, right: Omit<LayoutCard, "id">): boolean {
+  return left.x < right.x + right.width && right.x < left.x + left.width && left.y < right.y + right.height && right.y < left.y + left.height;
+}
+
+/** Whether one card is over the middle of the other. */
+export function isSamePlace(left: Omit<LayoutCard, "id">, right: Omit<LayoutCard, "id">): boolean {
+  const covers = (card: Omit<LayoutCard, "id">, other: Omit<LayoutCard, "id">): boolean => {
+    const x = other.x + other.width / 2;
+    const y = other.y + other.height / 2;
+    return x > card.x && x < card.x + card.width && y > card.y && y < card.y + card.height;
+  };
+  return covers(left, right) || covers(right, left);
 }
 
 export function pushOverlappingCards<T extends LayoutCard>(cards: readonly T[], protectedIds: ReadonlySet<string>, gap: number): T[] {
@@ -98,6 +113,21 @@ export function centerCamera(bounds: Bounds, zoom: number, viewport: { width: nu
     y: -((bounds.minY + bounds.maxY) / 2) * zoom + viewport.height / 2,
     zoom,
   };
+}
+
+/** How far a card is from the view in screen pixels, which is 0 while any of it is in view. */
+export function cardScreenDistance(
+  card: Omit<LayoutCard, "id">,
+  camera: CanvasCamera,
+  viewport: { readonly width: number; readonly height: number },
+): number {
+  const left = card.x * camera.zoom + camera.x;
+  const top = card.y * camera.zoom + camera.y;
+  const right = left + card.width * camera.zoom;
+  const bottom = top + card.height * camera.zoom;
+  const dx = right < 0 ? -right : left > viewport.width ? left - viewport.width : 0;
+  const dy = bottom < 0 ? -bottom : top > viewport.height ? top - viewport.height : 0;
+  return Math.hypot(dx, dy);
 }
 
 export function layoutShifts(before: readonly LayoutCard[], after: readonly LayoutCard[]): LayoutShift[] {

@@ -25,7 +25,8 @@ import { stylingDialect } from "../../css/dialects/index.ts";
 import { PROMPT_INTRO } from "./promptDocument.ts";
 
 import { getCommentsForTarget, type ElementComment } from "../comments/store.ts";
-import { documentTarget } from "../drafts/model.ts";
+import { documentTarget, isComponentsUrl } from "../drafts/model.ts";
+import { componentOfSheet } from "../../transport/routes.ts";
 import { isPageTargetCid } from "../selection/pageTarget.ts";
 
 export interface FrameworkHints {
@@ -292,10 +293,16 @@ function inlineSourceLine(rec: ElementChangeRecord): string | null {
   return note ? `  ${note}` : null;
 }
 
+/** A component's own frame is not a page of the app, so it goes by the component's name. */
+function placeOf(page: string): string {
+  const component = isComponentsUrl(page) ? componentOfSheet(new URL(page, window.location.href)) : null;
+  return component === null ? `page: ${page}` : `in the preview of the ${component.slice(component.lastIndexOf("#") + 1)} component`;
+}
+
 /** Names the page beside an edit that was made somewhere other than the page the prompt opens with. */
 function withPage([line, ...notes]: [string, ...string[]], edit: { page?: string }, shown: string | undefined): string[] {
   if (shown === undefined || edit.page === undefined || edit.page === shown) return [line, ...notes];
-  return [`${line.replace(/\.$/, "")} (page: ${edit.page}).`, ...notes];
+  return [`${line.replace(/\.$/, "")} (${placeOf(edit.page)}).`, ...notes];
 }
 
 function elementChangeLines(rec: ElementChangeRecord): [string, ...string[]] {
@@ -777,7 +784,7 @@ export function generatePrompt(
     const ref = comment.target;
     const commentWrapId = wrapIdOfRef(ref);
     if (commentWrapId !== null && wrapNames.has(commentWrapId)) {
-      groupFor(wrapGroupKey(commentWrapId)).lines.push(`- My note on it (page: ${comment.route}): ${quoted(comment.note)}`);
+      groupFor(wrapGroupKey(commentWrapId)).lines.push(`- My note on it (${placeOf(comment.route)}): ${quoted(comment.note)}`);
       continue;
     }
     const group = groupFor(refPromptKey(ref), comment.tag, ref.sourceSite.cid);
@@ -789,7 +796,7 @@ export function generatePrompt(
       }) : ref.sourceSite.src;
     }
     addFacts(group.facts, evidenceFacts(ref.locator, source));
-    group.lines.push(`- My note on it (page: ${comment.route}): ${quoted(comment.note)}`);
+    group.lines.push(`- My note on it (${placeOf(comment.route)}): ${quoted(comment.note)}`);
   }
 
   for (const group of groups.values()) blocks.push(renderGroup(group));

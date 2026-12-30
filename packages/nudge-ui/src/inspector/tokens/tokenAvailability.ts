@@ -168,7 +168,8 @@ function loadedStylesheetSources(doc: Document): LoadedStylesheetSource[] {
 function isLoadedCssSource(source: string, loadedSources: string[]): boolean {
   const file = sourceFile(source);
   if (!/\.css$/i.test(file) || loadedSources.length === 0) return true;
-  const normalizedFile = normalizedPath(file);
+  // A stylesheet above the project root has a source such as `../../app/root.css`; the page knows its full path.
+  const normalizedFile = normalizedPath(file).replace(/^(?:\.\.?\/)+/, "");
   return loadedSources.some((loaded) => loaded === normalizedFile
     || loaded.endsWith(`/${normalizedFile}`)
     || normalizedFile.endsWith(`/${loaded}`));

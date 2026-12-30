@@ -70,12 +70,8 @@
   background: var(--surface-panel);
 }
 
-.settings__close-nudge {
-  margin-top: auto;
-}
-
 .settings__reset-canvas {
-  margin-top: var(--space-4);
+  margin-top: auto;
 }
 
 .settings__nav-label {
@@ -160,6 +156,56 @@
 
 .settings__section > .prompt-settings__field {
   margin-top: var(--space-20);
+}
+
+.settings__shortcut-group {
+  margin-top: var(--space-24);
+  /* The keys scroll past the close button, not under it. */
+  padding-right: var(--space-24);
+}
+
+.settings__shortcut-title {
+  margin: 0 0 var(--space-4);
+  color: var(--text-primary);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-label);
+}
+
+.settings__shortcuts {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.settings__shortcut {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  min-height: var(--control-height-large);
+  color: var(--text-secondary);
+  font-size: var(--font-size-base);
+}
+
+.settings__shortcut dd {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.settings__key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-4);
+  background: var(--surface-control);
+  color: var(--text-primary);
+  font: inherit;
 }
 
 .settings__actions {

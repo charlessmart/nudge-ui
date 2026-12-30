@@ -1,9 +1,6 @@
 import { applyRendererProjection } from "../canvas/rendererStylesheet.ts";
+import { isTransition } from "../runtime/transitions.ts";
 import { compileDraftProjection, type DraftProjectionSource } from "./draftProjection.ts";
-
-function isTransition(animation: Animation): boolean {
-  return "transitionProperty" in animation;
-}
 
 function keepScrollPositions(): () => void {
   const scrolled = Array.from(document.querySelectorAll("*")).flatMap((element) => {

@@ -3,7 +3,7 @@ import { createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { toggleInspector, setInspectorOpen } from "./shell/openStore.ts";
-import { setSelectedElement } from "./selection/selectionStore.ts";
+import { setSelectedElement, setSelectedElements } from "./selection/selectionStore.ts";
 import { removeManagedSheet } from "./projection/managedStylesheet.ts";
 import {
   isInspectorToggleShortcut,
@@ -27,6 +27,7 @@ import {
   enableWriteGuard,
   hasWriteLease,
   releaseLease,
+  requestTakeover,
   subscribeOwnership,
   watchForTakeover,
 } from "./canvas/workspaceLease.ts";
@@ -51,6 +52,12 @@ import { cancelSketchInteraction, isSketchInteractionActive } from "./canvas/ske
 import { setOriginalPreviewActive } from "./shell/originalPreview.ts";
 import { inspectorStorage } from "./runtime/inspectorStorage.ts";
 import { disposeRuntimeIdentityClaims } from "./runtime/runtimeIdentityClaims.ts";
+import { sessionTimeline } from "./workspace/timeline.ts";
+import { getCanvasEditorBoard, getCanvasEditorHost, whenCanvasEditorHasBoard, type CanvasEditor, type CanvasEditorHost } from "./livePage/canvasEditor.ts";
+import { findCanvasCardIdByDocument, projectToAllReadyCards, getCanvasProjectionStatus } from "./canvas/projection.ts";
+import { getActiveCanvasFrame } from "./canvas/activeCanvasDocument.ts";
+import { resolveSelectionFromElement } from "./selection/resolveSelection.ts";
+import { getCanvasCards, navigateCard } from "./canvas/canvasStore.ts";
 import { registerPaintedValueProbeRoot } from "./tokens/resolution/paintedValueProbe.ts";
 
 let reactRoot: Root | null = null;
@@ -83,11 +90,14 @@ function onKeydown(e: KeyboardEvent): void {
 }
 
 function onKeyup(e: KeyboardEvent): void {
-  // Release only a keyboard-started peek so a button-held preview survives unrelated Backslash keyups.
-  if (e.code === "Backslash" && keyboardPeekHeld) {
-    keyboardPeekHeld = false;
-    setOriginalPreviewActive(false);
-  }
+  if (e.code === "Backslash") releaseKeyboardPeek();
+}
+
+/** Also when the window loses focus, since the keyup then goes elsewhere. */
+function releaseKeyboardPeek(): void {
+  if (!keyboardPeekHeld) return;
+  keyboardPeekHeld = false;
+  setOriginalPreviewActive(false);
 }
 
 function onRendererKeyboardShortcut(message: unknown, identity: FrameIdentity): void {
@@ -100,9 +110,8 @@ function onRendererKeyboardShortcut(message: unknown, identity: FrameIdentity): 
   if (message.phase === "keydown") {
     keyboardPeekHeld = true;
     setOriginalPreviewActive(true);
-  } else if (keyboardPeekHeld) {
-    keyboardPeekHeld = false;
-    setOriginalPreviewActive(false);
+  } else {
+    releaseKeyboardPeek();
   }
 }
 
@@ -150,6 +159,11 @@ export function bootstrapNudgeUi(inspectorHost: HTMLElement, shell: InspectorShe
   }
 
   enableWriteGuard();
+  const livePage = getCanvasEditorHost();
+  if (livePage) {
+    prepareCanvasEditor(inspectorHost, livePage);
+    return;
+  }
   const leaseGranted = acquireLease();
   if (!leaseGranted) {
     deactivateWorkspace(inspectorHost);
@@ -157,6 +171,55 @@ export function bootstrapNudgeUi(inspectorHost: HTMLElement, shell: InspectorShe
   }
 
   void startController(inspectorHost);
+}
+
+/** Draws the whole editor before it may write anything: the live page below has the workspace until it asks for the canvas. */
+function prepareCanvasEditor(inspectorHost: HTMLElement, livePage: CanvasEditorHost): void {
+  const sync = (): void => {
+    workspaceController?.dispose();
+    workspaceController = startWorkspaceController();
+    setSelectedElement(null);
+    projectToAllReadyCards();
+  };
+  const editor: CanvasEditor = {
+    sync() {
+      sync();
+      // The page of the saved card can have changed since the frame loaded.
+      const frame = getActiveCanvasFrame();
+      const cardId = frame ? findCanvasCardIdByDocument(frame.contentDocument) : null;
+      const card = getCanvasCards().find(({ id }) => id === cardId);
+      const page = frame?.contentWindow?.location.href;
+      if (card?.content.kind === "route" && page && page !== card.content.url) navigateCard(card.id, card.content.url);
+    },
+    cover: (size) => getCanvasEditorBoard()?.cover(size),
+    page() {
+      const page = getActiveCanvasFrame()?.contentDocument;
+      const card = getCanvasCards().find(({ id }) => id === findCanvasCardIdByDocument(page));
+      // It is still on the page before, or on its way.
+      if (page && card?.content.kind === "route" && !card.content.flowState && card.content.url !== page.location.href) return null;
+      const status = page ? getCanvasProjectionStatus(page) : null;
+      return status && status.sentRevision === status.appliedRevision ? page ?? null : null;
+    },
+    open(history) {
+      requestTakeover();
+      sessionTimeline.restoreEditHistory(structuredClone(history));
+      unsubscribeOwnership?.();
+      unsubscribeOwnership = subscribeOwnership((hasLease) => {
+        if (!hasLease) deactivateWorkspace(inspectorHost);
+      });
+      const restored = getChangesList();
+      if (restored.length > 0) startStaleDetection(restored);
+    },
+    select: (elements) => setSelectedElements(elements.flatMap((element) => resolveSelectionFromElement(element) ?? [])),
+    request: (request) => getCanvasEditorBoard()?.request(request),
+    release() {
+      unmountInspector();
+      releaseLease();
+    },
+  };
+  whenCanvasEditorHasBoard(() => livePage.provide(editor));
+  sync();
+  mountInspector(inspectorHost, { prepared: true });
 }
 
 async function startController(inspectorHost: HTMLElement): Promise<void> {
@@ -275,9 +338,9 @@ function teardownWorkspaceSurface(): void {
   }
 }
 
-export function mountInspector(host: HTMLElement, options: { readonly open?: boolean } = {}): void {
+export function mountInspector(host: HTMLElement, options: { readonly open?: boolean; readonly prepared?: boolean } = {}): void {
   const demo = isDemoRuntime();
-  if (!demo && !hasWriteLease()) return;
+  if (!demo && !options.prepared && !hasWriteLease()) return;
   unmountNotice();
   const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
   if (!reactRoot) {
@@ -285,6 +348,8 @@ export function mountInspector(host: HTMLElement, options: { readonly open?: boo
     inspectorSession = workspace.createInspectorSession(host);
     inspectorSession.registerCleanup(() => window.removeEventListener("keydown", onKeydown, true));
     inspectorSession.registerCleanup(() => window.removeEventListener("keyup", onKeyup, true));
+    inspectorSession.registerCleanup(() => window.removeEventListener("blur", releaseKeyboardPeek));
+    inspectorSession.registerCleanup(releaseKeyboardPeek);
     inspectorSession.registerCleanup(isolateTypingKeys(shadow));
     inspectorSession.registerCleanup(registerPaintedValueProbeRoot(document, shadow));
     // A page inspected in place can cancel wheel events on its document; the inspector still scrolls.
@@ -300,6 +365,7 @@ export function mountInspector(host: HTMLElement, options: { readonly open?: boo
     // Captured on the window, ahead of the page's own shortcuts, so a page can't swallow them.
     window.addEventListener("keydown", onKeydown, true);
     window.addEventListener("keyup", onKeyup, true);
+    window.addEventListener("blur", releaseKeyboardPeek);
   }
   setInspectorOpen(options.open ?? true);
 }

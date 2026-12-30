@@ -12,6 +12,23 @@ test("dev: a component sheet renders inside the root layout (ADR-0050)", async (
   expect(errors).toEqual([]);
 });
 
+test("dev: components open in one frame, by themselves, and lead back to the app", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto("/?nudge-ui=on");
+  await page.locator('[data-test="panel-view-components"]').click();
+  await page.locator('[data-test="component-library-search"]').fill("ClientBadge");
+  const items = page.locator('[data-test="component-library-item"]');
+  await items.and(page.locator('[data-component-id="app/ClientBadge#ClientBadge"]')).click({ timeout: 45_000 });
+  const frame = page.locator('iframe[src*="/__nudge_ui__/components#"]');
+  await expect(frame.contentFrame().locator('[data-testid="client-badge"]').first()).toBeInViewport({ timeout: 45_000 });
+
+  await page.locator('[data-test="component-back"]').click();
+  await expect(frame).not.toBeInViewport();
+  await page.locator('[data-test="panel-view-pages"]').click();
+  await page.locator('[data-test="navigator-folder-toggle-live"]').click();
+  await expect(page.locator('[data-test="navigator-frame"]')).toHaveAttribute("aria-current", "true");
+});
+
 test("dev: the renderer capture runs before React DOM loads", async ({ page }) => {
   await page.goto("/?nudge-ui=off");
   await expect(page.locator("head > script[data-nudge-ui-head]")).toHaveCount(1);

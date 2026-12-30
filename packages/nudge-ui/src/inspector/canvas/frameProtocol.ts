@@ -11,7 +11,7 @@ import type { RendererCursor } from "../ui/customCursors.ts";
 import type { DebugViewState } from "./debugView.ts";
 
 // Bumped on every message-shape change; the controller and renderer must agree exactly.
-export const PROTOCOL_VERSION = 28;
+export const PROTOCOL_VERSION = 29;
 
 export interface FrameMessage {
   type: string;
@@ -302,6 +302,12 @@ export interface PageHoldStateMessage extends RendererMessage {
   mode: PageHoldMode;
 }
 
+/** Whether the endless animations of the page hold still. */
+export interface PageRestStateMessage extends RendererMessage {
+  type: "page-rest-state";
+  resting: boolean;
+}
+
 export interface DebugViewStateMessage extends RendererMessage {
   type: "debug-view-state";
   state: DebugViewState;
@@ -363,6 +369,7 @@ export type ControllerToRendererMessage =
   | BoardGestureStateMessage
   | InspectorInteractionStateMessage
   | PageHoldStateMessage
+  | PageRestStateMessage
   | DebugViewStateMessage
   | AnimationReplayMessage;
 
@@ -532,6 +539,7 @@ export type FrameProtocolMessage =
   | AppInteractionModifierMessage
   | InspectorInteractionStateMessage
   | PageHoldStateMessage
+  | PageRestStateMessage
   | DebugViewPhaseMessage
   | DebugViewStateMessage
   | AnimationReplayMessage;

@@ -72,6 +72,21 @@ describe("element comments", () => {
     expect(getComments()).toEqual([]);
   });
 
+  it("keeps a handed-off note while its target is on its way to another look", async () => {
+    const button = target();
+    const saved = comment(button);
+    saveComment(saved);
+    markCommentsHandedOff([saved]);
+    button.style.color = "red";
+    const running = [{ transitionProperty: "color" }];
+    button.getAnimations = () => running as unknown as Animation[];
+    await reconcileComments(document, transport);
+    expect(getComments()).toHaveLength(1);
+    running.length = 0;
+    await reconcileComments(document, transport);
+    expect(getComments()).toEqual([]);
+  });
+
   it("resolves a handed-off note whose target moved to another line of its file", async () => {
     const list = document.createElement("ul");
     list.dataset.cid = "App";

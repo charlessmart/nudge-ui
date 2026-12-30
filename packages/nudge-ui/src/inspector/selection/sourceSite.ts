@@ -1,4 +1,6 @@
 import { escapeAttrValue } from "../projection/cssEscapes.ts";
+import { isComponentsUrl } from "../drafts/model.ts";
+import { DEFINITION_ATTRIBUTE } from "../../compiler/identityAttributes.ts";
 
 const SOURCE_POSITION = /^(.+):\d+:\d+$/;
 
@@ -7,6 +9,30 @@ export function sourceSiteSelector(cid: string, src: string): string | null {
   if (!src) return `[data-cid="${escapeAttrValue(cid)}"]`;
   // File:line alone would merge separate JSX elements on one formatted line into a single managed rule.
   return `[data-cid="${escapeAttrValue(cid)}"][data-src="${escapeAttrValue(src)}"]`;
+}
+
+const COMPONENT_SITE = ':is([data-src="';
+
+/** A place in the code of a component, wherever the component is used. */
+export function componentSiteSelector(src: string): string {
+  const site = escapeAttrValue(src);
+  return `${COMPONENT_SITE}${site}"], [${DEFINITION_ATTRIBUTE}="${site}"])`;
+}
+
+export function isComponentSiteSelector(selector: string): boolean {
+  return selector.startsWith(COMPONENT_SITE);
+}
+
+const PLAIN_SITE = /^\[data-cid="(?:[^"\\]|\\.)*"\]\[data-src="((?:[^"\\]|\\.)*)"\]/;
+
+/** Edits to components were saved with the selector of a single place, and widened on the way to a page. */
+export function widenToComponentSite(selector: string): string {
+  return selector.replace(PLAIN_SITE, (_site, src: string) => `${COMPONENT_SITE}${src}"], [${DEFINITION_ATTRIBUTE}="${src}"])`);
+}
+
+/** Whether a page shows a component by itself, so that an edit there is one to the component. */
+export function isComponentSheet(doc: Document): boolean {
+  return doc.location !== null && isComponentsUrl(doc.location.href);
 }
 
 export function relocateSourceSite(

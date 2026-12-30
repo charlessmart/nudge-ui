@@ -13,6 +13,7 @@ import { copyToClipboard } from "../prompt/copyToClipboard.ts";
 import { generatePrompt, type FrameworkHints } from "../prompt/generatePrompt.ts";
 import { generateComponentPrompt } from "../prompt/componentPrompt.ts";
 import { withPromptContext } from "../prompt/promptDocument.ts";
+import { isMainComponentEdit } from "../changes/model.ts";
 
 export interface HandoffRequest {
   readonly cardId: string | null;
@@ -53,22 +54,23 @@ export async function prepareHandoff(request: HandoffRequest): Promise<PreparedH
   const handoff = await prepareDraftHandoff(request);
   const { owner: { target }, changes, structuralChanges, comments } = handoff;
   const hints = target.kind === "html" ? { ...request.hints, framework: "HTML" } : request.hints;
-  if (target.kind === "components") {
-    return { ...handoff, prompt: generateComponentPrompt(changes, hints, structuralChanges, request.customInstructions, comments) };
-  }
   const page = target.kind === "application" ? shownPage(request.cardId) : undefined;
+  const context = [`The page I'm working on is ${page}.`, ...flowStateContext(request.cardId)];
+  if (page !== undefined && changes.some(isMainComponentEdit)) {
+    const prompt = generateComponentPrompt(changes, hints, structuralChanges, request.customInstructions, comments, { page, context });
+    return { ...handoff, prompt };
+  }
   const generated = generatePrompt([...changes], hints, structuralChanges, request.customInstructions, comments, page);
   const prompt = target.kind === "html"
     ? htmlIterationPrompt(target.artifactId, generated, changes.length + structuralChanges.length + comments.length === 0, request.customInstructions)
-    : withPromptContext([`The page I'm working on is ${page}.`, ...flowStateContext(request.cardId)], generated);
+    : withPromptContext(context, generated);
   return { ...handoff, prompt };
 }
 
 export async function prepareIterationImplementationPrompt(request: HandoffRequest): Promise<string> {
-  const cards = getCanvasCards();
-  const card = cards.find((candidate) => candidate.id === request.cardId);
+  const card = getCanvasCards().find((candidate) => candidate.id === request.cardId);
   if (card?.content.kind !== "iteration") throw new Error("Select an unlinked frame to implement in the app.");
-  const label = getCanvasCardLabel(card, cards);
+  const label = getCanvasCardLabel(card);
   const page = pageRoute(card.content.sourceUrl);
   const { changes, structuralChanges, comments } = await prepareDraftHandoff(request);
   const instructions = request.customInstructions.trim();

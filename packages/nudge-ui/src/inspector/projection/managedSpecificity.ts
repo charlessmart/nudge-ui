@@ -83,11 +83,21 @@ interface PageDeclaration {
   readonly important: boolean;
 }
 
+interface RaisedBranch {
+  readonly state: InteractionState;
+  readonly properties: readonly string[];
+  readonly important: ReadonlySet<string>;
+  readonly specificity: Specificity;
+  readonly elements: ReadonlySet<HTMLElement>;
+}
+
 /** What the managed rules are raised against. It lives for one pass, so nothing has to say when it goes stale. */
 interface PageCascade {
   readonly declarations: ReadonlyMap<string, readonly PageDeclaration[]>;
   readonly unreadable: boolean;
   readonly targets: Map<string, Targets>;
+  /** The managed rules before this one, which it has to win from where they are about the same element. */
+  readonly raised: RaisedBranch[];
 }
 
 function readPageCascade(doc: Document): PageCascade {
@@ -101,7 +111,7 @@ function readPageCascade(doc: Document): PageCascade {
       else declarations.set(property, [{ rule, important }]);
     }
   }
-  return { declarations, unreadable: hasUnreadableStylesheet(doc), targets: new Map() };
+  return { declarations, unreadable: hasUnreadableStylesheet(doc), targets: new Map(), raised: [] };
 }
 
 function targetsOf(doc: Document, branch: string, page: PageCascade): Targets {
@@ -167,7 +177,16 @@ function boostBranch(doc: Document, branch: string, properties: readonly string[
     }
   }
   if (page.unreadable) strongest = [Math.max(strongest[0], 2), strongest[1], strongest[2]];
-  return { selector: branch + boostFor(specificityOf(branch), strongest), important };
+  for (const earlier of page.raised) {
+    if (earlier.state !== state) continue;
+    const contested = properties.filter((property) => earlier.properties.some((other) => overlaps(doc, property, other)));
+    if (contested.length === 0 || !targets.elements.some((element) => earlier.elements.has(element))) continue;
+    if (compare(earlier.specificity, strongest) > 0) strongest = earlier.specificity;
+    for (const property of contested) if ([...earlier.important].some((other) => overlaps(doc, property, other))) important.add(property);
+  }
+  const selector = branch + boostFor(specificityOf(branch), strongest);
+  page.raised.push({ state, properties, important, specificity: specificityOf(selector), elements: new Set(targets.elements) });
+  return { selector, important };
 }
 
 function boostSelector(doc: Document, selector: string, properties: readonly string[], page: PageCascade): { selector: string | null; important: ReadonlySet<string> } {

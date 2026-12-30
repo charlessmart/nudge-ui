@@ -1,11 +1,14 @@
 import { FlowBoardOverlay } from "../flows/FlowBoardOverlay.tsx";
 import { getCanonicalFrameProjection } from "./projection.ts";
-import { getDraftForCard } from "../drafts/store.ts";
 import { iterationId, contentSourceUrl, getLinkedFrameIds } from "./frameContent.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement } from "react";
 import { IconExternalLink } from "@tabler/icons-react";
 import {
   useCanvasCards,
+  useActivePage,
+  getActivePage,
+  getPageCards,
+  canRemoveCanvasCard,
   activateIframeWorkspace,
   getSelectedCardId,
   getFocusedCardId,
@@ -43,24 +46,19 @@ import {
   setAppToolActive,
   type CanvasCamera,
 } from "./viewStore.ts";
-import { CanvasCard } from "./CanvasCard.tsx";
+import { CanvasCard, type CanvasCardProps } from "./CanvasCard.tsx";
 import { PageCard } from "./PageCard.tsx";
 import { isPageSurface } from "./pageSurface.ts";
 import { canvasFrameHost } from "./canvasFrame.ts";
 import { useCanvasLayoutAnimation } from "./useCanvasLayoutAnimation.ts";
 import { getCanvasChromeScaleVariables } from "./resizeHandleScale.ts";
 import { followFocusBoardWidth } from "./canvasResize.ts";
-import { getActiveDraftChanges, getChangesList, getDraftChanges, subscribeActiveDraftChanges, subscribeDrafts } from "../drafts/store.ts";
-import { COMPONENTS_DRAFT_ID } from "./componentProjection.ts";
-import { subscribeOriginalPreview, isOriginalPreviewActive } from "../shell/originalPreview.ts";
+import { getActiveDraftChanges, getChangesList, subscribeActiveDraftChanges } from "../drafts/store.ts";
+import { subscribeOriginalPreview } from "../shell/originalPreview.ts";
 import { recordCanvasStructuralProjectionReports } from "../projection/structuralProjection.ts";
 import { recordCanvasRenderedInstanceProjectionReports } from "../projection/renderedInstance.ts";
 import { recordCanvasTextProjectionReports } from "../projection/textProjection.ts";
-import { beginPreviewAttempt } from "../changes/previewDiagnostics.ts";
-import { verifyPreviewChanges } from "../changes/previewVerification.ts";
 import {
-  getCanvasPreviewDocument,
-  isCanvasCanonicalProjectionRevisionCurrent,
   projectToAllReadyCards,
   recordCanvasProjectionApplied,
   getFrameRegistryVersion,
@@ -101,6 +99,12 @@ import { getExplodeView, getOutlinesView, setAnimationSpeed, setAnimationsPaused
 import { MAX_ANIMATION_SPEED, PAUSED_ANIMATION_SPEED } from "./animationSpeed.ts";
 import { rendererDesiredState, sendRendererState, sendRendererStateToAll } from "./rendererState.ts";
 import { clearFramesExploded, setFrameExploded } from "./frameViewState.ts";
+import { refreshFrameActivity, useFrameActivity } from "./frameActivity.ts";
+import { startPageRest } from "./pageRest.ts";
+import { cardPage, COMPONENTS_PAGE, isAppCard, MAIN_PAGE } from "./canvasPages.ts";
+import { overlaps } from "./layout.ts";
+import { PageTransitionOverlay } from "./PageTransition.tsx";
+import { verifyFrameEdits } from "./frameVerification.ts";
 import { InspectionBar } from "./InspectionBar.tsx";
 import canvasToolbarStyles from "./CanvasToolbar.css?inline";
 import sketchToolBarStyles from "./sketch/SketchToolBar.css?inline";
@@ -115,7 +119,11 @@ import { getSelectedElements, setSelectedElement } from "../selection/selectionS
 
 import { setCommentToolActive } from "../comments/store.ts";
 import { InspectorStyle } from "../ui/InspectorStyle.tsx";
+import { leaveComponent } from "../library/openComponent.ts";
+import { ComponentBackButton } from "./ComponentBackButton.tsx";
 import { mirrorAppRootIntoSheets } from "./sheetRootMirror.ts";
+import { getLivePage } from "../livePage/livePage.ts";
+import { getCanvasEditorHost, provideCanvasEditorBoard, type CanvasEditorBoard } from "../livePage/canvasEditor.ts";
 import { headingRule } from "../ui/headingStyle.ts";
 import { useArtifactArrivals } from "../iterations/arrivals.ts";
 
@@ -167,12 +175,20 @@ interface LinkPreviewState {
   readonly point: { readonly x: number; readonly y: number } | null;
 }
 
+/** The canvas stays as it is while a component is open, so that going back to it is instant. */
+function PagedCard({ onOpenPage, ...props }: CanvasCardProps & { readonly onOpenPage: boolean }): ReactElement | null {
+  const activity = useFrameActivity(props.card.id);
+  return onOpenPage || activity !== "away" ? <CanvasCard {...props} onOpenPage={onOpenPage} /> : null;
+}
+
 export interface CanvasWorkspaceProps {
   readonly primaryUrl: string | null;
 }
 
 export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElement | null {
   const pageSurface = isPageSurface();
+  const livePage = pageSurface ? getLivePage() : null;
+  const liveCardIdRef = useRef<string | null>(null);
   const runtimeConfig = useNudgeUiRuntimeConfig();
   const inspectorSession = useInspectorSession();
   const inspectorOpen = useInspectorOpen();
@@ -186,7 +202,7 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   const sketchEnabled = isNudgeUiDev()
     && (runtimeConfig.demo !== true || isNudgeUiFeatureEnabled(runtimeConfig.features, "sketch"));
   const canvasIterationsEnabled = isNudgeUiFeatureEnabled(runtimeConfig.features, "canvasIterations");
-  useArtifactArrivals(!pageSurface && runtimeConfig.demo !== true);
+  useArtifactArrivals((!pageSurface || livePage !== null) && runtimeConfig.demo !== true);
   useSyncExternalStore(subscribeFrameRegistry, getFrameRegistryVersion);
   const sketchAvailable = sketchEnabled && getActiveCanvasFrame() !== null;
 
@@ -266,7 +282,10 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   const activeDebugViewRef = useRef(activeDebugView);
   activeDebugViewRef.current = activeDebugView;
   const presentationCardId = selectedCardId ?? focusedCardId ?? cards[0]?.id ?? null;
-  const linkedFrameIds = getLinkedFrameIds(cards, selectedCardId);
+  const activePage = useActivePage();
+  const componentOpen = activePage === COMPONENTS_PAGE;
+  const pageCards = useMemo(() => cards.filter((card) => cardPage(card) === activePage), [activePage, cards]);
+  const linkedFrameIds = getLinkedFrameIds(pageCards, selectedCardId);
 
   const [linkPreview, setLinkPreview] = useState<LinkPreviewState | null>(null);
   const linkPreviewTimerRef = useRef<number | null>(null);
@@ -302,8 +321,8 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   const openLinkInNewFrame = useCallback((url: string) => {
     const normalized = normalizeUrl(url);
     if (!normalized || normalized.origin !== window.location.origin) return;
-    const card = getCanvasCards().find((candidate) => {
-      const route = candidate.content.kind === "route" && normalizeUrl(contentSourceUrl(candidate.content));
+    const card = getCanvasCards().filter(isAppCard).find((candidate) => {
+      const route = normalizeUrl(contentSourceUrl(candidate.content));
       return route && normalizedUrlKey(route) === normalizedUrlKey(normalized);
     }) ?? addCanvasCard(url);
     selectCard(card.id);
@@ -438,9 +457,14 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       && (runtimeConfig.demoPages ?? []).some((route) => new URL(route, primaryUrl).href === primaryUrl);
     const primaryCard = activateIframeWorkspace(restoredDemoPage ? new URL("/", primaryUrl).href : primaryUrl, viewport, {
       replaceActiveCard: inFocus && runtimeConfig.demo !== true,
-      preserveIterationFocus: true,
+      preserveIterationFocus: !livePage,
       fillBoardWidth: inFocus,
     });
+    if (livePage) {
+      // Going back to the page of the app brings back how it was left, and the live page is always in focus.
+      setCanvasPresentation("focus", { animate: false });
+      liveCardIdRef.current = primaryCard?.id ?? null;
+    }
     if (primaryCard && cards.length === 0 && runtimeConfig.demo !== true) {
       setBoardCamera({
         x: 40, y: 120,
@@ -507,7 +531,7 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       commentCursor,
       spaceHeld,
       boardGestures: presentation === "canvas",
-      zoomGestures: !pageSurface,
+      zoomGestures: !pageSurface || livePage !== null,
       appInteractive,
       linkPreviews: linksOpenInCards,
       debugView: activeDebugView,
@@ -520,6 +544,8 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   useEffect(() => {
     sendRendererStateToAll(desiredRendererState);
   }, [desiredRendererState]);
+
+  useEffect(() => startPageRest(), []);
 
   useEffect(() => {
     if (!activeDebugView.xray) clearFramesExploded();
@@ -555,8 +581,13 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   }, [markWheelGesture]);
 
   const wheelZoomFromFocus = useCallback((point: { x: number; y: number }, deltaY: number) => {
+    if (livePage) {
+      if (!sketchActive) livePage.openCanvas({ kind: "wheel", point, deltaY });
+      return;
+    }
     const board = boardRef.current;
-    if (!board || sketchActive) return;
+    // One pinch is many events, so going back on the first would zoom the page that comes after it.
+    if (!board || sketchActive || getActivePage() === COMPONENTS_PAGE) return;
     // Wheel events can outrun the re-render that hands the gesture to the Canvas handlers.
     if (getCanvasPresentation() === "focus") {
       batchCanvasChanges(() => {
@@ -568,7 +599,7 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       });
     }
     zoomAtPointer(point, deltaY);
-  }, [sketchActive, zoomAtPointer]);
+  }, [livePage, sketchActive, zoomAtPointer]);
 
   const panCanvasByWheel = useCallback((deltaX: number, deltaY: number) => {
     if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
@@ -580,11 +611,14 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   useEffect(() => (runtimeConfig.componentSheet ? mirrorAppRootIntoSheets() : undefined), [runtimeConfig.componentSheet]);
 
   useEffect(() => {
-    setBoardViewportProvider(() => {
-      const board = boardRef.current;
-      return board && board.clientWidth > 0 ? { width: board.clientWidth, height: board.clientHeight } : null;
-    });
-    return () => setBoardViewportProvider(null);
+    const board = boardRef.current;
+    setBoardViewportProvider(() => (board && board.clientWidth > 0 ? { width: board.clientWidth, height: board.clientHeight } : null));
+    const observer = board && typeof ResizeObserver === "function" ? new ResizeObserver(refreshFrameActivity) : null;
+    if (board) observer?.observe(board);
+    return () => {
+      observer?.disconnect();
+      setBoardViewportProvider(null);
+    };
   }, []);
 
   const fitCanvasToBoard = useCallback(() => {
@@ -684,9 +718,9 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   }, [inspectorOpen, selectedTool]);
 
   useEffect(() => {
-    setAppToolActive(selectedTool === "select");
+    setAppToolActive(appInteractive);
     return () => setAppToolActive(false);
-  }, [selectedTool]);
+  }, [appInteractive]);
 
   useEffect(() => {
     setCommentToolActive(commentToolActive);
@@ -751,7 +785,15 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
 
   const handleZoomStep = useCallback((direction: -1 | 1) => {
     if (sketchActive) return;
+    if (livePage) {
+      livePage.openCanvas({ kind: "step", direction });
+      return;
+    }
     const board = boardRef.current;
+    if (getActivePage() === COMPONENTS_PAGE) {
+      if (direction < 0) leaveComponent();
+      return;
+    }
     if (presentation === "focus") {
       batchCanvasChanges(() => {
         const focused = board ? focusFrameLeavingForCanvas(board) : null;
@@ -772,7 +814,7 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     const nextZoom = adjacentCanvasZoomLevel(camera.zoom, direction);
     if (nextZoom === null || !board) return;
     easeBoardCamera(zoomCameraAbout(camera, nextZoom, { x: board.clientWidth / 2, y: board.clientHeight / 2 }));
-  }, [easeBoardCamera, presentation, sketchActive]);
+  }, [easeBoardCamera, livePage, presentation, sketchActive]);
 
   useEffect(() => {
     if (pageSurface) return;
@@ -786,6 +828,59 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [handleZoomStep, pageSurface]);
+
+  // Whatever else is opened, a component, a design or another frame, is on the canvas.
+  useEffect(() => {
+    if (!livePage || !liveCardIdRef.current || cards.length === 0) return;
+    // Read now: the page may have been put in focus since this render.
+    const openCardId = getSelectedCardId() ?? getFocusedCardId() ?? liveCardIdRef.current;
+    if (getCanvasPresentation() === "canvas" || openCardId !== liveCardIdRef.current) livePage.openCanvas({ kind: "show" });
+  }, [cards.length, focusedCardId, livePage, presentation, selectedCardId]);
+
+  const editorBoard: CanvasEditorBoard = {
+    cover({ width, height }) {
+      const board = boardRef.current;
+      const card = getCanvasCards().find(({ id }) => id === (getSelectedCardId() ?? getFocusedCardId()));
+      if (!board || !card || cardPage(card) !== MAIN_PAGE) return;
+      const { left, top } = board.getBoundingClientRect();
+      batchCanvasChanges(() => {
+        // As large as the page it takes over from, as long as that covers nothing.
+        const grown = { ...card, width, height };
+        const others = getPageCards(MAIN_PAGE).filter((other) => other.id !== card.id);
+        if ((card.width !== width || card.height !== height) && !others.some((other) => overlaps(grown, other))) resizeCard(card.id, width, height);
+        setBoardCamera({ x: -left - card.x, y: -top - card.y, zoom: 1 });
+        setCanvasPresentation("canvas", { animate: false });
+      });
+    },
+    request(request) {
+      const board = boardRef.current;
+      if (!board || request.kind === "show") return;
+      if (request.kind === "wheel") {
+        zoomAtPointer(request.point, request.deltaY);
+        return;
+      }
+      const card = getCanvasCards().find(({ id }) => id === (getSelectedCardId() ?? getFocusedCardId()));
+      if (request.direction > 0 || !card) {
+        handleZoomStep(request.direction);
+        return;
+      }
+      const zoom = Math.max(MIN_CAMERA_ZOOM, Math.min(FOCUS_EXIT_ZOOM, (board.clientWidth - 80) / card.width, (board.clientHeight - 160) / card.height));
+      easeBoardCamera({
+        x: board.clientWidth / 2 - (card.x + card.width / 2) * zoom,
+        y: board.clientHeight / 2 - (card.y + card.height / 2) * zoom,
+        zoom,
+      });
+    },
+  };
+  const editorBoardRef = useRef(editorBoard);
+  editorBoardRef.current = editorBoard;
+  useLayoutEffect(() => {
+    if (!getCanvasEditorHost()) return;
+    return provideCanvasEditorBoard({
+      cover: (size) => editorBoardRef.current.cover(size),
+      request: (request) => editorBoardRef.current.request(request),
+    });
+  }, []);
 
   const zoomToActualSize = useCallback(() => {
     const board = boardRef.current;
@@ -841,18 +936,10 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     const stopChanges = subscribeActiveDraftChanges(() => {
       projectToAllReadyCards();
     });
-    let componentsRevision = getDraftChanges(COMPONENTS_DRAFT_ID).revision;
-    const stopComponents = subscribeDrafts(() => {
-      const next = getDraftChanges(COMPONENTS_DRAFT_ID).revision;
-      if (next === componentsRevision) return;
-      componentsRevision = next;
-      projectToAllReadyCards();
-    });
     const stopPreview = subscribeOriginalPreview(() => {
       projectToAllReadyCards();
     });
     return () => {
-      stopComponents();
       stopChanges();
       stopPreview();
     };
@@ -906,26 +993,7 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
       };
       if (isProjectionAppliedMessage(msg, identity)) {
         recordCanvasProjectionApplied(frame.cardId, msg.revision);
-        if (isOriginalPreviewActive()) return;
-        const frameDocument = frame.document();
-        const plan = getCanonicalFrameProjection(frame.cardId, msg.revision);
-        const draft = getDraftForCard(frame.cardId);
-        if (frameDocument && plan && draft && isCanvasCanonicalProjectionRevisionCurrent(frameDocument, msg.revision)) {
-          const attempt = beginPreviewAttempt(
-            getCanvasPreviewDocument(frame.cardId),
-            plan.draftRevision,
-          );
-          if (attempt) {
-            verifyPreviewChanges({
-              changes: draft.contents.changes,
-              document: frameDocument,
-              attempt,
-              targetFor: () => null,
-              isCurrent: () => isCanvasCanonicalProjectionRevisionCurrent(frameDocument, msg.revision),
-              retryAnimation: (run) => window.setTimeout(run, 300),
-            });
-          }
-        }
+        verifyFrameEdits(frame.cardId, frame.document(), msg.revision);
         return;
       }
       if (isStructuralProjectionReportMessage(msg, identity)) {
@@ -1025,9 +1093,9 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     function onKeyDown(e: KeyboardEvent): void {
       if (presentation !== "canvas" || sketchActive) return;
       if (!appInteractive && (e.key === "Delete" || e.key === "Backspace") && !isEditableEvent(e)) {
-        if (e.defaultPrevented || getSelectedElements().length > 0 || getCanvasCards().length < 2) return;
+        if (e.defaultPrevented || getSelectedElements().length > 0) return;
         const selectedCardId = getSelectedCardId();
-        if (!selectedCardId) return;
+        if (!selectedCardId || !canRemoveCanvasCard(selectedCardId)) return;
         e.preventDefault();
         removeFrame(selectedCardId);
         return;
@@ -1146,9 +1214,10 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
   const renderCard = (card: CanvasCardData) => pageSurface ? (
     card.id === presentationCardId ? <PageCard key={card.id} card={card} documentOwner={inspectorSession} /> : null
   ) : (
-    <CanvasCard
+    <PagedCard
       key={card.id}
       card={card}
+      onOpenPage={cardPage(card) === activePage}
       presentation={presentation}
       presentationCard={card.id === presentationCardId}
       linkedToActive={linkedFrameIds.includes(card.id)}
@@ -1209,10 +1278,12 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
             } as CSSProperties}
             data-test="canvas-board-content"
           >
-            {!pageSurface && presentation === "canvas" ? <FlowBoardOverlay cards={cards} /> : null}
+            {!pageSurface && presentation === "canvas" ? <FlowBoardOverlay cards={pageCards} /> : null}
             {cards.map(renderCard)}
           </div>
         </div>
+        {componentOpen ? <ComponentBackButton /> : null}
+        {pageSurface ? null : <PageTransitionOverlay />}
         {linkPreview && linkPopoverPosition ? (
           <button
             type="button"
@@ -1241,7 +1312,7 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
           tool={interactionTool}
           sketchEnabled={sketchAvailable}
           onToolChange={handleToolChange}
-          zoom={pageSurface ? undefined : {
+          zoom={(pageSurface && !livePage) || componentOpen ? undefined : {
             presentation,
             zoom: camera.zoom,
             canZoomIn: presentation === "focus" || adjacentCanvasZoomLevel(camera.zoom, 1) !== null,

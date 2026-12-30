@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import {
-  IconPower,
+  IconKeyboard,
   IconSettings,
   IconX,
   IconTrash,
@@ -16,9 +16,9 @@ import { clearRestoreCount, clearSession } from "../canvas/sessionStore.ts";
 import { hasWriteLease } from "../canvas/workspaceLease.ts";
 import { cancelSketchInteraction } from "../canvas/sketch/interaction.ts";
 import { resetSketchMarks } from "../canvas/sketch/marksStore.ts";
-import { closeNudgeUi } from "../shell/closeNudge.ts";
+import { ShortcutsSection } from "./ShortcutsSection.tsx";
 
-export type SettingsSection = "instructions";
+export type SettingsSection = "instructions" | "shortcuts";
 
 interface SettingsSectionDefinition {
   readonly id: SettingsSection;
@@ -31,6 +31,11 @@ const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     id: "instructions",
     label: "Instructions",
     icon: <IconSettings size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />,
+  },
+  {
+    id: "shortcuts",
+    label: "Shortcuts",
+    icon: <IconKeyboard size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />,
   },
 ];
 
@@ -86,11 +91,6 @@ export function SettingsDialog({
     onOpenChange(false);
   }
 
-  function closeNudge(): void {
-    onOpenChange(false);
-    closeNudgeUi();
-  }
-
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal container={portalContainer()}>
@@ -102,7 +102,7 @@ export function SettingsDialog({
         >
           <Dialog.Title className="settings__visually-hidden">Settings</Dialog.Title>
           <Dialog.Description className="settings__visually-hidden">
-            Configure prompting and this Nudge workspace.
+            Configure prompting and this Nudge workspace, and look up shortcuts.
           </Dialog.Description>
           <Dialog.Close
             ref={closeRef}
@@ -136,15 +136,6 @@ export function SettingsDialog({
                 ))}
               </div>
               <button
-                className="settings__nav-item settings__close-nudge"
-                data-test="settings-close-nudge"
-                type="button"
-                onClick={closeNudge}
-              >
-                <IconPower size="var(--icon-size-small)" stroke={1.8} aria-hidden="true" />
-                <span className="settings__nav-item-label">Close Nudge</span>
-              </button>
-              <button
                 ref={resetButtonRef}
                 className="settings__nav-item settings__reset-canvas"
                 data-test="settings-reset-canvas"
@@ -162,7 +153,7 @@ export function SettingsDialog({
                 <section className="settings__section" data-test="settings-reset-confirm" aria-labelledby="settings-reset-title">
                   <h2 className="settings__section-title" id="settings-reset-title">Reset the canvas?</h2>
                   <p className="settings__section-description">
-                    This removes every frame, change, comment and sketch on this canvas, and it can&apos;t be undone.
+                    This removes every page, change, comment and sketch from the canvas, and it can&apos;t be undone. Design files stay in .nudge/artifacts.
                   </p>
                   <div className="settings__actions">
                     <Button ref={cancelResetRef} variant="secondary" data-test="settings-reset-cancel" onClick={cancelReset}>
@@ -189,8 +180,7 @@ export function SettingsDialog({
                     instructionsRef={instructionsRef}
                   />
                 </section>
-              ) : null}
-
+              ) : <ShortcutsSection />}
             </main>
           </div>
         </Dialog.Popup>

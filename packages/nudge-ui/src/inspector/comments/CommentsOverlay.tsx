@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { IconAlertTriangle, IconCheck, IconTrash } from "@tabler/icons-react";
+import { wakePage } from "../canvas/frameActivity.ts";
+import { usePageCovered } from "../canvas/PageTransition.tsx";
 import { getRegisteredFrames } from "../canvas/projection.ts";
 import { subscribeCanvasRendererMessages } from "../canvas/rendererMessageRouter.ts";
 import { measureFrameViewport, toViewportPoint } from "../canvas/frameConnection.ts";
@@ -86,6 +88,7 @@ function editorBoundary(): { x: number; y: number; width: number; height: number
 export function CommentsOverlay(): ReactElement | null {
   const comments = useComments();
   const commentActive = useCommentToolActive();
+  const pageCovered = usePageCovered();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -153,15 +156,15 @@ export function CommentsOverlay(): ReactElement | null {
     const refresh = (): void => {
       const next = new Map<string, Anchor>();
       const offsets = new Map<string, number>();
-      for (const key of bindings.current.keys()) {
-        if (!comments.some((comment) => key.startsWith(`${comment.id}:`))) bindings.current.delete(key);
-      }
+      // Built anew, so that it holds on to no page that is gone.
+      const previousBindings = bindings.current;
+      bindings.current = new Map();
       for (const comment of comments) {
         for (const [cardId, iframe] of getRegisteredFrames()) {
           const doc = iframe.contentDocument;
           if (!doc || commentRoute(doc) !== comment.route) continue;
           const key = `${comment.id}:${cardId}`;
-          const bound = bindings.current.get(key);
+          const bound = previousBindings.get(key);
           const element = bound?.iframe === iframe && bound.element.isConnected && bound.element.ownerDocument === doc
             ? bound.element : placeCommentElement(doc, comment.target);
           if (!element) continue;
@@ -199,6 +202,7 @@ export function CommentsOverlay(): ReactElement | null {
     const run = (doc: Document, observation: Observation): void => {
       observation.timer = null;
       if (observation.checking) return;
+      if (wakePage(doc)) return schedule(doc, observation);
       observation.checking = true;
       void reconcileComments(doc).then((removed) => {
         observation.interval = removed > 0 ? CHECK_DELAY_MS : Math.min(observation.interval * 2, MAX_CHECK_DELAY_MS);
@@ -322,6 +326,7 @@ export function CommentsOverlay(): ReactElement | null {
     }
   }
 
+  if (pageCovered) return null;
   return <>
     <InspectorStyle css={styles} />
     {comments.flatMap((comment) => [...anchors].filter(([key]) => key.startsWith(`${comment.id}:`)).map(([key, anchor]) => (

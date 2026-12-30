@@ -80,7 +80,7 @@ export function relocateChange(change: ChangeRecord, moves: SourceMoves): Change
   const src = moves.get(site);
   const parsed = src === undefined ? null : parseDataSrc(src);
   const selector = src === undefined ? change.selector
-    : change.selector.replaceAll(`[data-src="${site}"]`, () => `[data-src="${src}"]`);
+    : change.selector.replaceAll(`="${site}"]`, () => `="${src}"]`);
   if (isTextContentChange(change)) {
     return {
       ...change,
@@ -98,6 +98,7 @@ export function relocateChange(change: ChangeRecord, moves: SourceMoves): Change
       ...(change.column === undefined ? {} : { column: parsed.column }),
       source: { ...change.source, line: parsed.line },
     } : {}),
+    ...(change.pushedFrom === undefined ? {} : { pushedFrom: movedSite(change.pushedFrom, moves) }),
     ...(change.instanceOverride
       ? { instanceOverride: { ...change.instanceOverride, target: relocateRef(change.instanceOverride.target, moves) } } : {}),
   };

@@ -42,6 +42,11 @@
   --control-surface-padding: var(--control-surface-inset) var(--space-8);
 }
 
+/* As round as a slider or a button of this size. */
+.text-input--compact {
+  border-radius: var(--radius-6);
+}
+
 .control-surface:hover:not(:focus-within),
 .text-input:hover:not(:focus),
 .select:hover:not(:disabled) {

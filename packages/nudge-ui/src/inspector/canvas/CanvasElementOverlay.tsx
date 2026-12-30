@@ -19,6 +19,7 @@ import {
   type BorderWidths,
   type Rect,
 } from "../overlay/overlayGeometry.ts";
+import { usePageCovered } from "./PageTransition.tsx";
 import overlayStyles from "./CanvasElementOverlay.css?inline";
 import { deleteElement, moveElement, nudgeElement } from "../overlay/structuralGestures.ts";
 import { startDragPreview, type DragPreview } from "../overlay/dragPreview.ts";
@@ -463,35 +464,6 @@ function isLinkedElement(element: HTMLElement | null): boolean {
   return element !== null && getEditScope(element) === "source-site" && findLinkedPeers(element, null).length > 0;
 }
 
-function findComponentInstancesInOtherFrames(
-  element: HTMLElement,
-  scope: VariantScope | null,
-  selectedFrame: CanvasFrame,
-): Array<{ peer: HTMLElement; rect: Rect }> {
-  if (!element.ownerDocument.querySelector("[data-nudge-ui-component-sheet]")) return [];
-  const src = element.getAttribute("data-src");
-  if (!src) return [];
-  const value = JSON.stringify(src);
-  const selector = `:is([data-src=${value}], [data-nudge-def=${value}])${scope ? variantScopeSelector(scope) : ""}`;
-  const found: Array<{ peer: HTMLElement; rect: Rect }> = [];
-  for (const frame of getRegisteredFrames().values()) {
-    const doc = frame.contentDocument;
-    if (frame === selectedFrame || !doc || doc.querySelector("[data-nudge-ui-component-sheet]")) continue;
-    const viewport = measureFrameViewport(frame);
-    let peers: HTMLElement[];
-    try {
-      peers = [...doc.querySelectorAll<HTMLElement>(selector)].slice(0, LINKED_PEER_LIMIT);
-    } catch {
-      continue;
-    }
-    for (const peer of peers) {
-      const rect = clipRect(toViewportRect(viewport, toRect(peer.getBoundingClientRect())), viewport);
-      if (rect) found.push({ peer, rect });
-    }
-  }
-  return found;
-}
-
 function findLinkedPeers(element: HTMLElement, scope: VariantScope | null): HTMLElement[] {
   const site = sourceSiteSelector(element.getAttribute("data-cid") ?? "", element.getAttribute("data-src") ?? "");
   if (!site) return [];
@@ -520,11 +492,12 @@ export function CanvasElementOverlay(): ReactElement | null {
   const presentationTransitioning = useCanvasPresentationTransitioning();
   const layoutTransitioning = useCanvasLayoutTransitioning();
   const temporaryAppInteraction = useTemporaryAppInteraction();
+  const pageCovered = usePageCovered();
   useEffect(() => {
-    if (!layoutTransitioning) return;
+    if (!layoutTransitioning && !pageCovered) return;
     setHover(null);
     setMeasureState(null);
-  }, [layoutTransitioning]);
+  }, [layoutTransitioning, pageCovered]);
   const cards = useCanvasCards();
   const cardGeometryKey = cards.map((card) => `${card.id}:${card.x}:${card.y}:${card.width}:${card.height}`).join("|");
   const projectionGeometryKey = `${presentation}:${camera.x}:${camera.y}:${camera.zoom}:${cardGeometryKey}`;
@@ -581,10 +554,6 @@ export function CanvasElementOverlay(): ReactElement | null {
       return rect ? [{ peer, rect }] : [];
     })
     : [];
-  const remoteComponentPeers = selectedFrame && selectedElements.length === 1 && selected && getEditScope(selected.domElement) === "source-site"
-    ? findComponentInstancesInOtherFrames(selected.domElement, activeVariantScope, selectedFrame)
-    : [];
-  projectedLinkedPeers.push(...remoteComponentPeers);
   const selectionIsLinked = componentProps !== null || linkedPeers.length > 0;
 
   useLayoutEffect(() => {
@@ -1068,7 +1037,7 @@ export function CanvasElementOverlay(): ReactElement | null {
     }))
     : [];
 
-  if (presentationTransitioning || layoutTransitioning || temporaryAppInteraction || selectedFrameExploded) return <InspectorStyle testId="canvas-element-overlay-styles" css={overlayStyles} />;
+  if (pageCovered || presentationTransitioning || layoutTransitioning || temporaryAppInteraction || selectedFrameExploded) return <InspectorStyle testId="canvas-element-overlay-styles" css={overlayStyles} />;
 
   return (
     <>

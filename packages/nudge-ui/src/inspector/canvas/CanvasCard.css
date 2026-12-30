@@ -11,6 +11,11 @@
   overflow: hidden;
 }
 
+/* Chrome neither draws a page in here nor gives it animation frames. The page keeps its size, scroll position and state. */
+.canvas-card__frame.is-paused {
+  content-visibility: hidden;
+}
+
 /* Overlay border continues the URL bar edge without changing the frame's content box. */
 .canvas-card:not(.is-focus-presentation) .canvas-card__frame::before {
   content: "";
@@ -195,6 +200,19 @@
   cursor: grabbing;
 }
 
+/* A copy has the name of the page it was made from, so it says that it is one. */
+.canvas-card__kind {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .canvas-card__actions {
   display: flex;
   flex: 0 0 auto;
@@ -210,6 +228,15 @@
   gap: var(--space-4);
   padding: 0 var(--space-8);
   white-space: nowrap;
+}
+
+/* Same corners and hover as the Unlink button beside them. */
+.canvas-card__actions .icon-button {
+  border-radius: var(--radius-6);
+}
+
+.canvas-card__actions .icon-button:hover:not(:disabled) {
+  background: var(--surface-control-hover);
 }
 
 .inspector-popover__popup.canvas-card__menu {
@@ -259,6 +286,37 @@
   display: block;
 }
 
+.canvas-card__picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: var(--surface-panel);
+  pointer-events: none;
+}
+
+.canvas-card__picture-note {
+  position: absolute;
+  top: var(--space-8);
+  left: var(--space-8);
+  z-index: 2;
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-8);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-popup);
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  transform: scale(var(--canvas-toolbar-scale, 1));
+  transform-origin: left top;
+  pointer-events: none;
+  animation: canvas-card-picture-note 150ms 1s backwards;
+}
+
+@keyframes canvas-card-picture-note {
+  from { opacity: 0; }
+}
+
 .canvas-card__loading {
   display: flex;
   align-items: center;
@@ -287,6 +345,7 @@
   font-weight: 500;
 }
 
+/* As readable as the bar above the frame, however far the canvas is zoomed out. */
 .canvas-card__error-actions {
   display: flex;
   gap: var(--space-8);

@@ -10,10 +10,11 @@ or untrusted scripts.
 
 | Key | Contents | Lifetime |
 | --- | --- | --- |
-| `nudge-ui:<project-id>:v17` | Current Canvas and inspector state, including cards, camera state, canvas mode and presentation, the focused frame, clipboard handoff fingerprints, and the IDs of the `.nudge/artifacts` pages the Canvas has already seen, so only new ones are placed on it. It contains no change records; pending edits live in the draft store (`nudge-ui-drafts:<project-id>:v2`). Only this schema is read; older versioned keys are not migrated. | Until the session is cleared or site data is removed. |
+| `nudge-ui:<project-id>:v17` | Current Canvas and inspector state, including cards, camera state, canvas mode and presentation, the focused frame, clipboard handoff fingerprints, the IDs of the `.nudge/artifacts` frames the Canvas has already seen, so only new ones are placed on it, and the places of unlinked frames and flows that are hidden or whose file is gone. It contains no change records; pending edits live in the draft store (`nudge-ui-drafts:<project-id>:v2`). Only this schema is read; older versioned keys are not migrated. | Until the session is cleared or site data is removed. |
 | `nudge-ui-drafts:<project-id>:v2` | Pending draft edits — ordinary and structural changes, and each draft's revision — for drafts with pending changes only. Only this schema is read; older versioned keys are not migrated. | Until the session is cleared or site data is removed. |
 | `nudge-ui:<project-id>:lease` | The current workspace owner ID and heartbeat timestamps. | The lease expires after 15 seconds without a heartbeat and is removed when released. |
 | `nudge-ui:<project-id>:prompt-settings` | Custom instructions used when generating prompts. | Until overwritten or site data is removed. |
+| `nudge-ui:collapsed` | Which sidebar sections and folders are folded. | Until overwritten or site data is removed. |
 
 Sketch marks are not stored. They live in memory in the page and are lost on
 reload. The screenshot button copies the marked-up page to the clipboard and keeps
@@ -38,6 +39,7 @@ localStorage.removeItem(`nudge-ui:${projectId}:v17`);
 localStorage.removeItem(`nudge-ui-drafts:${projectId}:v2`);
 localStorage.removeItem(`nudge-ui:${projectId}:lease`);
 localStorage.removeItem(`nudge-ui:${projectId}:prompt-settings`);
+localStorage.removeItem("nudge-ui:collapsed");
 ```
 
 The inspector validates the schema identifier and every current durable record

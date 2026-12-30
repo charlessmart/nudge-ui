@@ -4,6 +4,7 @@ import type { ElementChangeRecord, TokenChangeRecord } from "../changes/types.ts
 import type { TokenEntry } from "../../css/model/index.ts";
 import { generateComponentPrompt } from "./componentPrompt.ts";
 import { EMPTY_SENTINEL } from "./generatePrompt.ts";
+import { componentSiteSelector } from "../selection/sourceSite.ts";
 
 const PRIMARY = { componentName: "Button", props: { variant: "primary" } };
 
@@ -13,7 +14,7 @@ function edit(overrides: Partial<ElementChangeRecord> & { property: string }): E
     file: "src/components/Button.tsx",
     line: 18,
     column: 5,
-    selector: '[data-cid="Button"]',
+    selector: componentSiteSelector("src/components/Button.tsx:18:5"),
     oldToken: null,
     newToken: null,
     source: { file: "src/components/Button.tsx", line: 18, component: "Button" },
@@ -124,6 +125,20 @@ describe("generateComponentPrompt", () => {
     const out = generateComponentPrompt([edit({ property: "color", rawValue: "white" }), token]);
 
     expect(out).toContain("Also:\n\nSite-wide design tokens:\n- Change --color-accent from #3b82f6 to #2563eb");
+  });
+
+  it("asks for an edit to one use separately, on the page that the user is on", () => {
+    const use = edit({
+      property: "padding-top", oldRawValue: "8px", rawValue: "20px", file: "src/App.tsx", line: 4, column: 7, sourceInstanceCount: 1,
+      selector: '[data-cid="Button"][data-src="src/App.tsx:4:7"]', source: { file: "src/App.tsx", line: 4, component: "Button" },
+    });
+    const shown = { page: "http://localhost/", context: ["The page I'm working on is http://localhost/."] };
+    const main = edit({ property: "color", rawValue: "white" });
+
+    const out = generateComponentPrompt([main, use], undefined, [], "", [], shown);
+    expect(out).toContain("Please update the Button component in src/components/Button.tsx: make the text colour white.");
+    expect(out).toContain('Also:\n\nThe page I\'m working on is http://localhost/.\n\nThe button in src/App.tsx:4:7 that says "Label":\n- Change padding-top from 8px to 20px.');
+    expect(generateComponentPrompt([main], undefined, [], "", [], shown)).not.toContain("The page I'm working on");
   });
 
   it("returns the empty message when nothing changed", () => {

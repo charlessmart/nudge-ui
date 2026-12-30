@@ -26,7 +26,7 @@ function sheetText(): string {
   return document.getElementById("nudge-ui-styles")?.textContent ?? "";
 }
 
-describe("PeekOriginalButton", () => {
+describe("original preview", () => {
   let host: HTMLDivElement;
 
   beforeEach(() => {
@@ -46,29 +46,6 @@ describe("PeekOriginalButton", () => {
     releaseLease();
     host.remove();
     document.getElementById("nudge-ui-styles")?.remove();
-  });
-
-  it("holding the button suspends the preview and releasing restores it", () => {
-    act(() => {
-      expect(appendChange(makeRecord("color", "red"))).toBe("applied");
-      mountInspector(host);
-    });
-    const shadow = host.shadowRoot!;
-    const peek = shadow.querySelector<HTMLButtonElement>('[data-test="peek-original-button"]')!;
-    expect(peek.disabled).toBe(false);
-    expect(sheetText()).toContain("red");
-
-    act(() => {
-      peek.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    });
-    expect(sheetText()).toBe("");
-    expect(peek.getAttribute("aria-pressed")).toBe("true");
-
-    act(() => {
-      peek.dispatchEvent(new Event("pointerup", { bubbles: true }));
-    });
-    expect(sheetText()).toContain("red");
-    expect(peek.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("holding backslash suspends the preview and releasing restores it", () => {
@@ -109,30 +86,17 @@ describe("PeekOriginalButton", () => {
     }
   });
 
-  it("keeps a button-held peek across the panel toggle shortcut", () => {
+  it("restores the preview when the window loses focus with backslash held", () => {
     act(() => {
       expect(appendChange(makeRecord("color", "red"))).toBe("applied");
       mountInspector(host);
     });
-    const shadow = host.shadowRoot!;
-    const peek = shadow.querySelector<HTMLButtonElement>('[data-test="peek-original-button"]')!;
     act(() => {
-      peek.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "\\", code: "Backslash", bubbles: true, cancelable: true }));
     });
     expect(isOriginalPreviewActive()).toBe(true);
 
-    act(() => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "\\", code: "Backslash", metaKey: true, bubbles: true, cancelable: true }));
-    });
-    act(() => {
-      window.dispatchEvent(new KeyboardEvent("keyup", { key: "\\", code: "Backslash", metaKey: true, bubbles: true, cancelable: true }));
-    });
-    expect(isOriginalPreviewActive()).toBe(true);
-    expect(sheetText()).toBe("");
-
-    act(() => {
-      peek.dispatchEvent(new Event("pointerup", { bubbles: true }));
-    });
+    act(() => { window.dispatchEvent(new Event("blur")); });
     expect(isOriginalPreviewActive()).toBe(false);
     expect(sheetText()).toContain("red");
   });

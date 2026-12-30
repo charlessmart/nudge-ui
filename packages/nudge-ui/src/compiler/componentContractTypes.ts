@@ -2,10 +2,14 @@ export type ComponentPropValue = string | number | boolean;
 
 export interface ComponentPropContract {
   name: string;
-  control: "select" | "boolean" | "text";
+  control: "select" | "boolean" | "number" | "text";
   options: ComponentPropValue[];
   optional: boolean;
   defaultValue?: ComponentPropValue;
+  /** Of a number, when its comment says so. */
+  min?: number;
+  max?: number;
+  step?: number;
 }
 
 export interface ComponentContract {

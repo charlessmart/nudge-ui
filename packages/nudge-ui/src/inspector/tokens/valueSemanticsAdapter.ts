@@ -1,10 +1,12 @@
 import { isDialectInternalProperty, stylingDialect } from "../../css/dialects/index.ts";
+import { extractVarCalls, isSingleVarReference } from "../../css/value-semantics/cssSyntax.ts";
 import type { TokenEntry } from "../../css/model/index.ts";
-import type { TokenOrigin, TokenTable } from "../../css/model/index.ts";
+import type { ResolvedProperty, TokenOrigin, TokenTable } from "../../css/model/index.ts";
 import type {
   AliasAttribution,
   AliasInnerResult,
   Directionality,
+  TokenInterpretationContext,
   ValueSemanticsContext,
 } from "../../css/value-semantics/index.ts";
 
@@ -51,8 +53,10 @@ function directLiteralColor(value: string, tokenTable: TokenTable): TokenEntry |
   return literalColorIndex(tokenTable).get(tuple);
 }
 
-function dialectAliasPolicy(ref: string, inner: AliasInnerResult): AliasAttribution {
-  if (!isDialectInternalProperty(ref)) {
+/** A variable that only points at a catalog token reads as that token. One that computes a value of its own keeps its name. */
+function aliasPolicy(ref: string, inner: AliasInnerResult, value: string, tokenTable: TokenTable): AliasAttribution {
+  const pointsAtToken = inner.tokenName !== null && tokenTable[inner.tokenName] !== undefined && isSingleVarReference(value);
+  if (!isDialectInternalProperty(ref) && !pointsAtToken) {
     return {
       known: true,
       tokenName: ref,
@@ -89,8 +93,34 @@ export function createInspectorValueContext(
       localAliases,
       resolveDirectToken: (value) => directLiteralColor(value, tokenTable),
       resolveOrigin: inspectorTokenOrigin,
-      resolveAlias: dialectAliasPolicy,
+      resolveAlias: (ref, inner, value) => aliasPolicy(ref, inner, value, tokenTable),
     },
     ...(directionality ? { directionality } : {}),
   };
+}
+
+/** The custom properties a value uses that are not catalog tokens, with those that they use in turn. */
+export function localValuesOf(
+  value: string,
+  tokenTable: TokenTable,
+  localAliases: ReadonlyMap<string, string>,
+): Readonly<Record<string, string>> | undefined {
+  const found = new Map<string, string>();
+  const visit = (text: string): void => {
+    for (const { name, fallback } of extractVarCalls(text)) {
+      const local = tokenTable[name] || found.has(name) ? undefined : localAliases.get(name);
+      if (local !== undefined) {
+        found.set(name, local);
+        visit(local);
+      }
+      if (fallback) visit(fallback);
+    }
+  };
+  visit(value);
+  return found.size > 0 ? Object.fromEntries(found) : undefined;
+}
+
+/** How an editor reads a part of a row's value, so that it finds the tokens that the row does. */
+export function rowTokenContext(tokenTable: TokenTable, row: Pick<ResolvedProperty, "localValues"> | null | undefined): TokenInterpretationContext {
+  return createInspectorValueContext(tokenTable, new Map(Object.entries(row?.localValues ?? {}))).tokenContext;
 }

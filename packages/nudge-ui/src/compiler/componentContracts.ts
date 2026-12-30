@@ -1,5 +1,6 @@
 import { parse } from "@babel/parser";
 import type { ComponentContract, ComponentPropContract, ComponentPropValue } from "./componentContractTypes.ts";
+import { numberRangeFromComment } from "./numberRange.ts";
 import { componentIdentity } from "./sourcePaths.ts";
 
 type Node = {
@@ -47,6 +48,10 @@ function literalValue(node: Node): ComponentPropValue | null {
     return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
       ? value
       : null;
+  }
+  if (node.type === "UnaryExpression" && node.operator === "-" && isNode(node.argument)) {
+    const value = literalValue(node.argument);
+    return typeof value === "number" ? -value : null;
   }
   return null;
 }
@@ -97,6 +102,17 @@ function propertyContract(member: Node): ComponentPropContract | null {
       control: "boolean",
       options: [false, true],
       optional: member.optional === true,
+    };
+  }
+
+  if (typeNode.type === "TSNumberKeyword") {
+    const comments = (member.leadingComments as { value: string }[] | null | undefined) ?? [];
+    return {
+      name,
+      control: "number",
+      options: [],
+      optional: member.optional === true,
+      ...numberRangeFromComment(comments.map((comment) => comment.value).join("\n")),
     };
   }
 
@@ -214,7 +230,7 @@ function withDefault(prop: ComponentPropContract, defaults: Map<string, Componen
     ? typeof value === "boolean"
     : prop.control === "select"
       ? prop.options.includes(value)
-      : typeof value === "string";
+      : typeof value === (prop.control === "number" ? "number" : "string");
   return valid ? { ...prop, defaultValue: value } : prop;
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RenderedInstanceRef } from "../changes/editModel.ts";
 import type { StructuralChange } from "../changes/structuralTypes.ts";
 import type { ComponentChangeRecord, ElementChangeRecord, TextContentChangeRecord, TokenChangeRecord } from "../changes/types.ts";
+import { componentSiteSelector } from "../selection/sourceSite.ts";
 import { filesIn, relocateChange, relocateContents, relocateStructuralChange } from "./relocate.ts";
 
 const FROM = "src/My File.tsx:4:3";
@@ -33,6 +34,14 @@ describe("relocating pending edits", () => {
       ...style, line: 9, column: 5, selector: `[data-cid="Box"][data-src="${TO}"]:hover`, source: { ...style.source, line: 9 },
     });
     expect(moved.oldToken).toBe(style.oldToken);
+  });
+
+  it("moves both positions in the selector of an edit to a component", () => {
+    expect(relocateChange({ ...style, selector: componentSiteSelector(FROM) }, moves)).toMatchObject({ line: 9, selector: componentSiteSelector(TO) });
+  });
+
+  it("moves the use that an edit to a component was made on", () => {
+    expect(relocateChange({ ...style, pushedFrom: FROM }, moves)).toMatchObject({ line: 9, pushedFrom: TO });
   });
 
   it("moves the target of an edit to one instance", () => {

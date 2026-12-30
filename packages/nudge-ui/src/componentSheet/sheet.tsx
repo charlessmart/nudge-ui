@@ -1,6 +1,7 @@
 import {
   Component,
   createElement,
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -10,7 +11,8 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from "react";
-import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
 import type { ComponentContract } from "../inspector/componentSemantics/types.ts";
 import {
   VARIANT_ATTRIBUTE,
@@ -23,32 +25,19 @@ import {
   type DocumentPseudos,
 } from "./model.ts";
 import { buildSheetSetupPrompt } from "./setupPrompt.ts";
+import { componentOfSheet } from "../transport/routes.ts";
 import { isPackageComponent } from "../inspector/library/componentLibrary.ts";
 import { headingRule } from "../inspector/ui/headingStyle.ts";
 import { NATIVE_INTERACTION_ATTRIBUTE } from "../inspector/overlay/clickPolicy.ts";
-import { isolateTypingKeys } from "../inspector/shell/shortcuts.ts";
-import { ColorPickerPanel } from "../inspector/ui/ColorPickerPanel.tsx";
-import { InspectorPopover } from "../inspector/ui/InspectorPopover.tsx";
-import { Button } from "../inspector/ui/Button.tsx";
-import { PortalContainerContext } from "../inspector/ui/portalContainer.ts";
+import { STATE_PREVIEW_SHEET_ID } from "../inspector/runtime/ownedStylesheets.ts";
+import { Button, type ButtonProps } from "../inspector/ui/Button.tsx";
 import { parseCssColor } from "../inspector/ui/colorModel.ts";
 import foundationStyles from "../inspector/ui/Foundation.css?inline";
-import controlSurfaceStyles from "../inspector/ui/ControlSurface.css?inline";
-import textInputStyles from "../inspector/ui/TextInput.css?inline";
 import buttonStyles from "../inspector/ui/Button.css?inline";
-import iconButtonStyles from "../inspector/ui/IconButton.css?inline";
-import selectStyles from "../inspector/ui/Select.css?inline";
-import popoverListboxStyles from "../inspector/ui/PopoverListbox.css?inline";
-import menuScrollbarStyles from "../inspector/ui/MenuScrollbar.css?inline";
-import scrollFadeStyles from "../inspector/ui/ScrollFade.css?inline";
-import inspectorPopoverStyles from "../inspector/ui/InspectorPopover.css?inline";
-import sliderStyles from "../inspector/ui/Slider.css?inline";
-import rollingTextStyles from "../inspector/ui/RollingText.css?inline";
-import tooltipStyles from "../inspector/ui/Tooltip.css?inline";
-import colorPickerPanelStyles from "../inspector/ui/ColorPickerPanel.css?inline";
 import {
   buildStateStyles,
   emptyStateSelectors,
+  isStateRule,
   statesUsedWithin,
   type RuleLike,
   type StateSelectors,
@@ -91,32 +80,40 @@ ${headingRule(".nudge-sheet-title")}
 .nudge-sheet-meta { margin: 2px 0 0; font-size: 12px; color: var(--sheet-muted); }
 .nudge-sheet-note { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 12px; color: var(--sheet-muted); }
 .nudge-sheet-note svg { flex-shrink: 0; }
-.nudge-sheet-background { position: relative; display: flex; align-items: center; gap: 8px; width: max-content; margin-bottom: 12px; font-size: 12px; color: var(--sheet-muted); }
-.nudge-sheet-background button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.nudge-sheet-background button:focus-visible { outline: 2px solid var(--sheet-set); outline-offset: 2px; }
-.nudge-sheet-swatch { display: block; width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(127 127 127 / 45%); }
-.nudge-sheet-grid { display: grid; column-gap: 8px; row-gap: 4px; align-items: center; width: max-content; }
-.nudge-sheet-set { position: relative; grid-row: 2 / -1; grid-column: 2 / -1; align-self: stretch; margin: -8px -12px; border: 1px dashed var(--sheet-set); border-radius: 6px; pointer-events: none; }
+.nudge-sheet-grid { display: grid; column-gap: 8px; row-gap: 4px; align-items: center; width: max-content; margin-left: 12px; }
+.nudge-sheet-set { position: relative; grid-row: 2 / -1; grid-column: 1 / -1; align-self: stretch; margin: -8px -12px; border: 1px dashed var(--sheet-set); border-radius: 6px; pointer-events: none; }
 .nudge-sheet-set[data-read-only] { --sheet-set: var(--sheet-muted); }
 .nudge-sheet-set-label { position: absolute; bottom: 100%; left: -1px; display: flex; align-items: center; gap: 4px; padding-bottom: 2px; color: var(--sheet-set); font-size: 12px; font-weight: 500; white-space: nowrap; user-select: none; }
 .nudge-sheet-colhead { padding: 0 8px 28px; font-size: 12px; font-weight: 500; color: var(--sheet-muted); text-align: center; user-select: none; }
-.nudge-sheet-rowlabel { padding-right: 40px; font-size: 13px; color: var(--sheet-muted); white-space: nowrap; user-select: none; }
 .nudge-sheet-cell { display: flex; align-items: center; justify-content: center; min-width: 140px; min-height: 72px; padding: 16px 20px; }
 .nudge-sheet-needs { padding: 3px 8px; border: 1px dashed var(--sheet-muted); border-radius: 4px; font-size: 11px; color: var(--sheet-muted); cursor: help; }
 .nudge-sheet-setup { display: flex; align-items: center; gap: 12px; width: max-content; max-width: 100%; margin: -16px 0 32px; padding: 8px 8px 8px 12px; border: 1px solid var(--sheet-line); border-radius: 8px; background: var(--sheet-control); color: var(--sheet-text); font-size: 12px; }
-.nudge-sheet-setup button { padding: 4px 10px; border: 0; border-radius: 6px; background: var(--sheet-set); color: #ffffff; font: 500 12px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.nudge-sheet-button { position: static; z-index: auto; display: inline-flex; pointer-events: auto; }
+.nudge-sheet[data-theme="dark"] .nudge-sheet-button { --text-primary: var(--sheet-text); --surface-control: rgb(255 255 255 / 10%); --surface-control-hover: rgb(255 255 255 / 16%); }
+.nudge-sheet[data-empty] { display: grid; place-content: center; padding: 48px; }
+.nudge-sheet-empty { display: flex; flex-direction: column; align-items: center; max-width: 520px; text-align: center; overflow-wrap: anywhere; user-select: none; }
+.nudge-sheet-empty .nudge-sheet-button { margin-top: 20px; }
+.nudge-sheet-reason { margin: 12px 0 0; color: var(--sheet-text); }
 .nudge-sheet-message { max-width: 520px; padding: 24px 0; font-size: 14px; color: var(--sheet-muted); }
 .nudge-sheet-message a { color: var(--sheet-text); }
 .nudge-sheet-list { margin: 12px 0 0; padding: 0; list-style: none; }
 .nudge-sheet-list li { margin: 4px 0; }
 `;
 
+const mountedSheets = new WeakMap<Element, { readonly root: Root; version: number }>();
+
+/** Mounting again where a sheet already is replaces that sheet. */
 export function mountComponentSheet(options: MountComponentSheetOptions): () => void {
   installChrome();
   const container = options.container ?? document.getElementById("root") ?? document.body;
-  const root = createRoot(container);
-  root.render(createElement(ComponentSheet, options));
-  return () => root.unmount();
+  const sheet = mountedSheets.get(container) ?? { root: createRoot(container), version: 0 };
+  mountedSheets.set(container, sheet);
+  sheet.version += 1;
+  sheet.root.render(createElement(ComponentSheetPage, { ...options, key: sheet.version }));
+  return () => {
+    mountedSheets.delete(container);
+    sheet.root.unmount();
+  };
 }
 
 function installChrome(): void {
@@ -139,6 +136,20 @@ function isOwnSheet(sheet: CSSStyleSheet): boolean {
   );
 }
 
+function isStatePreviewNode(node: Node): boolean {
+  return node instanceof Element && node.id === STATE_PREVIEW_SHEET_ID;
+}
+
+/** The selected element's previewed state. It copies the sheet's own rules, so copying it back would double them on every selection. */
+function isStatePreviewSheet({ ownerNode }: CSSStyleSheet, rules: ArrayLike<RuleLike>): boolean {
+  // An adopted sheet has no owner to name it, but the id is in each of its selectors.
+  return ownerNode ? isStatePreviewNode(ownerNode) : rules[0]?.cssText.includes(`#${STATE_PREVIEW_SHEET_ID}`) ?? false;
+}
+
+function isManagedSheet({ ownerNode }: CSSStyleSheet): boolean {
+  return ownerNode instanceof Element && ownerNode.getAttribute("data-nudge-ui") === "managed";
+}
+
 function readableRules(sheet: CSSStyleSheet): ArrayLike<RuleLike> | null {
   try {
     return sheet.cssRules as unknown as ArrayLike<RuleLike>;
@@ -152,7 +163,9 @@ function documentRuleLists(): Array<ArrayLike<RuleLike>> {
   for (const sheet of [...document.styleSheets, ...document.adoptedStyleSheets]) {
     if (isOwnSheet(sheet)) continue;
     const rules = readableRules(sheet);
-    if (rules) lists.push(rules);
+    if (!rules || isStatePreviewSheet(sheet, rules)) continue;
+    // A copy of any other edit would outlast it on the page, and make it look like it is in the code.
+    lists.push(isManagedSheet(sheet) ? Array.from(rules).filter(isStateRule) : rules);
   }
   return lists;
 }
@@ -188,8 +201,9 @@ function useStateSelectors(): StateSelectors {
       const own = ownStateSheet();
       const foreign = records.some((record) => {
         if (own && (record.target === own || own.contains(record.target))) return false;
+        if (isStatePreviewNode(record.target)) return false;
         const touched = [...record.addedNodes, ...record.removedNodes];
-        return !(touched.length > 0 && touched.every((node) => node === own));
+        return !(touched.length > 0 && touched.every((node) => node === own || isStatePreviewNode(node)));
       });
       if (foreign) schedule();
     });
@@ -204,7 +218,7 @@ function useStateSelectors(): StateSelectors {
 }
 
 class CellBoundary extends Component<
-  { children?: ReactNode; cellKey: string; onFailure(cellKey: string, message: string): void },
+  { children?: ReactNode; cellKey: string; onFailure(cellKey: string, message: string | null): void },
   { message: string | null }
 > {
   override state: { message: string | null } = { message: null };
@@ -215,6 +229,11 @@ class CellBoundary extends Component<
 
   override componentDidCatch(error: Error, _info: ErrorInfo): void {
     this.props.onFailure(this.props.cellKey, error instanceof Error ? error.message : String(error));
+  }
+
+  /** Hot reload replaces a failed boundary to try the edited component again. */
+  override componentWillUnmount(): void {
+    if (this.state.message !== null) this.props.onFailure(this.props.cellKey, null);
   }
 
   override render(): ReactNode {
@@ -371,151 +390,50 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-type SheetBackground = "auto" | (string & {});
-const BACKGROUND_STORAGE_KEY = "nudge-ui:component-sheet-background";
+const BUTTON_STYLES = `${foundationStyles}\n${buttonStyles}`;
 
-function readStoredBackground(): SheetBackground {
-  try {
-    const stored = localStorage.getItem(BACKGROUND_STORAGE_KEY);
-    return stored && CSS.supports("color", stored) ? stored : "auto";
-  } catch {
-    return "auto";
-  }
-}
-
-function useSheetBackground(): [SheetBackground, (background: SheetBackground) => void] {
-  const [background, setBackground] = useState<SheetBackground>(readStoredBackground);
-  return [background, (next) => {
-    setBackground(next);
-    try {
-      if (next === "auto") localStorage.removeItem(BACKGROUND_STORAGE_KEY);
-      else localStorage.setItem(BACKGROUND_STORAGE_KEY, next);
-    } catch {
-    }
-  }];
-}
-
-const PICKER_STYLES = [
-  foundationStyles,
-  controlSurfaceStyles,
-  textInputStyles,
-  buttonStyles,
-  iconButtonStyles,
-  selectStyles,
-  popoverListboxStyles,
-  menuScrollbarStyles,
-  scrollFadeStyles,
-  inspectorPopoverStyles,
-  sliderStyles,
-  rollingTextStyles,
-  tooltipStyles,
-  colorPickerPanelStyles,
-  `.sheet-background-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-8);
-    padding: var(--space-12);
-    border-top: 1px solid var(--border-subtle);
-  }`,
-].join("\n");
-
-/** Shadow root carries the inspector stylesheets without leaking into the application or inheriting its CSS. */
-function usePickerShadowRoot(): ShadowRoot | null {
+/** The inspector's own button. A shadow root keeps its styles off the application, and the application's off it. */
+function SheetButton(props: ButtonProps): ReactNode {
+  const hostRef = useRef<HTMLDivElement>(null);
   const [shadow, setShadow] = useState<ShadowRoot | null>(null);
   useLayoutEffect(() => {
-    const host = document.createElement("div");
-    host.setAttribute("data-nudge-ui-sheet-chrome", "");
-    host.setAttribute(NATIVE_INTERACTION_ATTRIBUTE, "");
-    // Fixed at the origin, so the popup positions from the viewport and focusing it never scrolls the sheet.
-    host.style.cssText = "position: fixed; top: 0; left: 0; z-index: 2147483000;";
-    document.body.append(host);
-    const root = host.attachShadow({ mode: "open" });
-    const style = document.createElement("style");
-    style.textContent = PICKER_STYLES;
-    root.append(style);
-    const releaseTyping = isolateTypingKeys(root);
-    setShadow(root);
-    return () => {
-      releaseTyping();
-      host.remove();
-    };
+    const host = hostRef.current;
+    if (host) setShadow(host.shadowRoot ?? host.attachShadow({ mode: "open" }));
   }, []);
-  return shadow;
-}
-
-function BackgroundPicker({ background, color, onChange }: {
-  background: SheetBackground;
-  color: string;
-  onChange: (background: SheetBackground) => void;
-}): ReactNode {
-  const [open, setOpen] = useState(false);
-  const shadow = usePickerShadowRoot();
-  const label = background === "auto" ? "Auto" : background;
-
-  return chrome(
+  return createElement(
     "div",
-    "nudge-sheet-background",
-    createElement(
-      PortalContainerContext.Provider,
-      { value: shadow },
-      createElement(
-        InspectorPopover,
-        {
-          open: open && shadow !== null,
-          onOpenChange: setOpen,
-          side: "bottom",
-          align: "start",
-          sideOffset: 8,
-          popupClassName: "inspector-popover__popup--fit",
-          "data-test": "sheet-background-picker",
-          triggerElement: chrome("button", "nudge-sheet-trigger", chrome("span", "nudge-sheet-swatch", null, {
-            style: { background: color },
-          }), {
-            type: "button",
-            "aria-label": `Sheet background: ${label}`,
-            title: `Sheet background: ${label}`,
-            "data-test": "sheet-background",
-          }),
-          children: [
-            createElement(ColorPickerPanel, { key: "panel", value: color, onChange }),
-            createElement(
-              "div",
-              { key: "actions", className: "sheet-background-actions" },
-              createElement(Button, {
-                type: "button",
-                disabled: background === "auto",
-                "data-test": "sheet-background-auto",
-                onClick: () => onChange("auto"),
-              }, "Reset"),
-              createElement(Button, {
-                type: "button",
-                variant: "primary",
-                "data-test": "sheet-background-confirm",
-                onClick: () => setOpen(false),
-              }, "Confirm"),
-            ),
-          ],
-        },
-      ),
-    ),
-    { [NATIVE_INTERACTION_ATTRIBUTE]: "" },
+    {
+      ref: hostRef,
+      className: "nudge-sheet-button",
+      "data-nudge-ui-sheet-chrome": "",
+      [NATIVE_INTERACTION_ATTRIBUTE]: "",
+    },
+    shadow
+      ? createPortal(
+        [
+          createElement("style", { key: "styles" }, BUTTON_STYLES),
+          createElement(Button, { key: "button", type: "button", ...props }),
+        ],
+        shadow,
+      )
+      : null,
   );
 }
 
-function colorLuminance(color: string): number | null {
-  const rgba = parseCssColor(color);
-  return rgba ? luminance(`rgb(${rgba.r}, ${rgba.g}, ${rgba.b})`) : null;
-}
+const luminances = new Map<string, number | null>();
 
+/** Null for a color that does not show. */
 function luminance(color: string): number | null {
-  const channels = color.match(/[\d.]+/g)?.map(Number);
-  if (!channels || channels.length < 3) return null;
-  if (channels.length > 3 && channels[3] === 0) return null;
-  const [red, green, blue] = channels.map((channel) => {
+  const known = luminances.get(color);
+  if (known !== undefined) return known;
+  const rgba = parseCssColor(color);
+  const [red, green, blue] = [rgba?.r ?? 0, rgba?.g ?? 0, rgba?.b ?? 0].map((channel) => {
     const value = channel / 255;
     return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  const result = rgba && rgba.a > 0 ? 0.2126 * red + 0.7152 * green + 0.0722 * blue : null;
+  luminances.set(color, result);
+  return result;
 }
 
 function paintsSurface(element: Element): boolean {
@@ -569,6 +487,21 @@ function message(text: ReactNode, extra?: ReactNode) {
   );
 }
 
+/** Shows another component when the hash changes, so the editor can use one frame for all of them. */
+function ComponentSheetPage(options: MountComponentSheetOptions): ReactNode {
+  const [asked, setAsked] = useState(() => componentOfSheet(window.location));
+  useEffect(() => {
+    const follow = (): void => {
+      setAsked(componentOfSheet(window.location));
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+  const componentId = asked ?? options.componentId;
+  return createElement(ComponentSheet, { ...options, componentId, key: componentId });
+}
+
 function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
   const { contracts, loaders, componentId } = options;
   const contract = contracts.find((candidate) => candidate.componentId === componentId);
@@ -578,8 +511,13 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
   const wrapper = useSheetWrapper(options.sheetWrapper);
   const [failures, setFailures] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [copied, setCopied] = useState(false);
-  const reportFailure = useCallback((cellKey: string, failure: string) => {
-    setFailures((current) => new Map(current).set(cellKey, failure));
+  const reportFailure = useCallback((cellKey: string, failure: string | null) => {
+    setFailures((current) => {
+      const next = new Map(current);
+      if (failure === null) next.delete(cellKey);
+      else next.set(cellKey, failure);
+      return next;
+    });
   }, []);
   // Reset while rendering, not in an effect, so the reset lands before new cells report failures as they mount.
   const generation = `${contract?.componentId ?? ""}|${wrapper.status}`;
@@ -589,8 +527,7 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
     setFailures(new Map());
     setCopied(false);
   }
-  const [background, setBackground] = useSheetBackground();
-  const [autoDark, setAutoDark] = useState(false);
+  const [dark, setDark] = useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
   // State, not only a ref, so the sprite scan restarts on the grid that replaces a loading message.
   const [gridElement, setGridElement] = useState<HTMLDivElement | null>(null);
@@ -620,21 +557,17 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
       .find((color) => luminance(color) !== null) ?? null;
     const pageIsDark = page ? luminance(page)! < 0.4 : undefined;
     const grid = gridRef.current;
-    // Auto is worked out whatever the choice, so the picker's Auto option previews the colour it would use.
     if (!grid) return;
     const nextDark = prefersDarkBackdrop([...grid.querySelectorAll('[data-nudge-ui-sheet-state="base"]')], pageIsDark);
-    setAutoDark(nextDark);
+    setDark(nextDark);
     setAppBackdrop(page && pageIsDark === nextDark ? page : null);
-  }, [background, loaded.status, contract?.componentId, rootRevision, stateSelectors]);
-  const dark = background === "auto" ? autoDark : (colorLuminance(background) ?? 1) < 0.4;
-  const backdrop = background === "auto" ? appBackdrop : background;
-  const swatchColor = background === "auto" ? appBackdrop ?? (autoDark ? "#1e1e1e" : "#f5f5f5") : background;
+  }, [loaded.status, wrapper.status, contract?.componentId, rootRevision, stateSelectors]);
   useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
     const next = statesUsedWithin([...grid.querySelectorAll('[data-nudge-ui-sheet-state="base"]')], stateSelectors);
     setPseudos((current) => (["hover", "focus", "active", "disabled"] as const).every((state) => current[state] === next[state]) ? current : next);
-  }, [stateSelectors, loaded.status, contract?.componentId]);
+  }, [stateSelectors, loaded.status, wrapper.status, contract?.componentId]);
 
   if (!contract) {
     return message(
@@ -659,12 +592,16 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
   }
 
   const fromPackage = isPackageComponent(contract);
+  const title = createElement(
+    Fragment,
+    null,
+    chrome("div", "nudge-sheet-title", contract.name, { role: "heading", "aria-level": 1 }),
+    chrome("p", "nudge-sheet-meta", contract.file),
+  );
   const header = createElement(
     "header",
     { className: "nudge-sheet-header", "data-nudge-ui-sheet-chrome": "" },
-    createElement(BackgroundPicker, { background, color: swatchColor, onChange: setBackground }),
-    chrome("div", "nudge-sheet-title", contract.name, { role: "heading", "aria-level": 1 }),
-    chrome("p", "nudge-sheet-meta", contract.file),
+    title,
     fromPackage
       ? createElement(
         "p",
@@ -677,13 +614,15 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
 
   let body: ReactNode;
   let totalCells = 0;
+  let nothingRenders = loaded.status === "error" && wrapper.status !== "loading";
   if (loaded.status === "loading" || wrapper.status === "loading") {
     body = chrome("div", "nudge-sheet-message", "Loading component…");
   } else if (loaded.status === "error") {
-    body = chrome("div", "nudge-sheet-message", `Could not load ${contract.name}: ${loaded.message}`);
+    body = null;
   } else {
     const { rows, columns } = planSheetLayout(contract, pseudos);
     totalCells = rows.length * columns.length;
+    nothingRenders = failures.size >= totalCells;
     const cells: ReactNode[] = [
       chrome("div", "nudge-sheet-set", chrome("span", "nudge-sheet-set-label", `\u2756 ${contract.name}`), {
         key: "set",
@@ -692,11 +631,10 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
       }),
       ...columns.map((column, columnIndex) => chrome("div", "nudge-sheet-colhead", column.label, {
         key: `h-${column.state}-${column.label}`,
-        style: { gridRow: 1, gridColumn: columnIndex + 2 },
+        style: { gridRow: 1, gridColumn: columnIndex + 1 },
       })),
     ];
     for (const [rowIndex, row] of rows.entries()) {
-      cells.push(chrome("div", "nudge-sheet-rowlabel", row.label, { key: `l-${row.label}`, style: { gridRow: rowIndex + 2, gridColumn: 1 } }));
       for (const [columnIndex, column] of columns.entries()) {
         const props = cellProps(contract, row, column);
         cells.push(createElement(
@@ -704,7 +642,7 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
           {
             key: `c-${row.label}-${column.state}-${column.label}`,
             className: "nudge-sheet-cell",
-            style: { gridRow: rowIndex + 2, gridColumn: columnIndex + 2 },
+            style: { gridRow: rowIndex + 2, gridColumn: columnIndex + 1 },
             "data-nudge-ui-sheet-cell": "",
             "data-nudge-ui-sheet-state": column.state,
             [VARIANT_ATTRIBUTE]: variantAttributeValue(variantTokensForProps(contract, props)),
@@ -729,7 +667,9 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
         ref: gridCallback,
         className: "nudge-sheet-grid",
         style: {
-          gridTemplateColumns: `auto repeat(${columns.length}, auto)`,
+          // Hidden, not removed, so an edit that fixes the component brings the sheet back without a reload.
+          display: nothingRenders ? "none" : undefined,
+          gridTemplateColumns: `repeat(${columns.length}, auto)`,
           gridTemplateRows: `auto repeat(${rows.length}, auto)`,
         },
       },
@@ -739,54 +679,77 @@ function ComponentSheet(options: MountComponentSheetOptions): ReactNode {
 
   const wrapperError = wrapper.status === "error" ? wrapper.message : null;
   const setup = options.sheetWrapper;
-  const banner = setup && (failures.size > 0 || wrapperError !== null || missingSymbols.length > 0)
+  const copyButton = setup && (failures.size > 0 || wrapperError !== null || missingSymbols.length > 0)
     ? createElement(
-      "div",
-      { className: "nudge-sheet-setup", role: "status", "data-nudge-ui-sheet-chrome": "", "data-test": "sheet-setup" },
-      createElement(
-        "span",
-        null,
-        wrapperError !== null
-          ? `${setup.file} did not load.`
-          : failures.size > 0
-            ? `${failures.size} of ${totalCells} cells can't render.`
-            : "Icons are blank because their sprite isn't on this page.",
-      ),
-      createElement(
-        "button",
-        {
-          type: "button",
-          "data-nudge-ui-sheet-chrome": "",
-          "data-test": "sheet-setup-copy",
-          onClick: () => {
-            const prompt = buildSheetSetupPrompt({
-              component: { name: contract.name, file: contract.file },
-              errors: [...failures.values()],
-              failedCells: failures.size,
-              totalCells,
-              wrapperFile: setup.file,
-              wrapperExists: setup.load !== null,
-              wrapperError,
-              missingSymbols,
-            });
-            void copyText(prompt).then((ok) => setCopied(ok));
-          },
+      SheetButton,
+      {
+        "data-test": "sheet-setup-copy",
+        onClick: () => {
+          const prompt = buildSheetSetupPrompt({
+            component: { name: contract.name, file: contract.file },
+            errors: [...failures.values()],
+            failedCells: failures.size,
+            totalCells,
+            wrapperFile: setup.file,
+            wrapperExists: setup.load !== null,
+            wrapperError,
+            missingSymbols,
+          });
+          void copyText(prompt).then((ok) => setCopied(ok));
         },
-        copied ? "Copied" : "Copy setup prompt",
-      ),
+      },
+      copied ? "Copied" : "Copy setup prompt",
     )
     : null;
+
+  let top: ReactNode;
+  if (nothingRenders) {
+    const reason = loaded.status === "error"
+      ? `Could not load this component: ${loaded.message}`
+      : wrapperError !== null
+        ? `${setup?.file} did not load.`
+        : "This component can't render on its own.";
+    top = createElement(
+      "div",
+      { className: "nudge-sheet-empty", role: "status", "data-nudge-ui-sheet-chrome": "", "data-test": "sheet-empty" },
+      title,
+      chrome("p", "nudge-sheet-reason", reason, { title: [...failures.values()][0] }),
+      copyButton,
+    );
+  } else {
+    top = createElement(
+      Fragment,
+      null,
+      header,
+      copyButton
+        ? createElement(
+          "div",
+          { className: "nudge-sheet-setup", role: "status", "data-nudge-ui-sheet-chrome": "", "data-test": "sheet-setup" },
+          createElement(
+            "span",
+            null,
+            wrapperError !== null
+              ? `${setup?.file} did not load.`
+              : failures.size > 0
+                ? `${failures.size} of ${totalCells} cells can't render.`
+                : "Icons are blank because their sprite isn't on this page.",
+          ),
+          copyButton,
+        )
+        : null,
+    );
+  }
 
   return createElement(
     "main",
     {
       className: "nudge-sheet",
       "data-theme": dark ? "dark" : "light",
+      "data-empty": nothingRenders ? "" : undefined,
       "data-nudge-ui-component-sheet": contract.componentId,
-      style: backdrop ? { "--sheet-bg": backdrop } : undefined,
+      style: appBackdrop ? { "--sheet-bg": appBackdrop } : undefined,
     },
-    header,
-    banner,
+    top,
     body,
   );
 }

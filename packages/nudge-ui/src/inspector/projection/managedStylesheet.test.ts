@@ -290,6 +290,18 @@ describe("verifyPreview", () => {
     expect(verifyPreview(target, "display", "grid").reason).toBe("transition");
   });
 
+  it("does not count a value that is on its way to another one", () => {
+    const target = document.querySelector("#target") as HTMLElement;
+    const easing = (transitionProperty: string): void => {
+      Object.defineProperty(target, "getAnimations", { configurable: true, value: () => [{ transitionProperty, playState: "running" }] });
+    };
+    applyRules([{ selector: "#target", declarations: { "padding-top": "8px" } }]);
+    easing("padding-top");
+    expect(verifyPreview(target, "padding-top", "8px")).toMatchObject({ status: "conflict", reason: "animation" });
+    easing("opacity");
+    expect(verifyPreview(target, "padding-top", "8px").status).toBe("applied");
+  });
+
   it("accepts a minimum of auto that computes to auto on a flex item but to 0px on the probe", () => {
     const target = document.querySelector("#target") as HTMLElement;
     const real = window.getComputedStyle.bind(window);

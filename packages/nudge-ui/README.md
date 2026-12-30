@@ -51,8 +51,28 @@ optional, so you only need the tools your app uses.
 | Pencil | `P` | Draw, add shapes and text on the page, then take a screenshot. |
 | Use app normally | Hold `A` in Canvas | Interact with the app. You can also select this tool in the toolbar. |
 
+### Component props
+
+Select a component to change its props. Nudge reads them from its TypeScript
+types, and shows the default of a prop that is not passed. A `number` gets a
+field. To get a slider too, say how far it goes in a comment on the prop:
+
+```ts
+interface SignalProps {
+  /** @min 0 @max 300 @step 5 */
+  velocity?: number;
+}
+```
+
+`@step` is optional.
+
 Hold `Space` to pan the canvas. Use undo and redo to revisit edits and frame
 changes. Comments and pending edits are saved locally.
+
+Pages load as their frame comes near the view, and pause while it is out of
+view. When more than eight pages are open, the ones you have not looked at for a
+minute are put away, and load again when you go back to them. A page you clicked
+or typed in with **Use app normally** always stays open.
 
 Use **Duplicate** for a linked live frame, or the unlink button beside a frame's
 URL for an unlinked frame: an independent HTML design. Unlinked frames save HTML
@@ -77,8 +97,8 @@ design in application source.
 
 Ask an agent for HTML designs, such as five variants of a page, and they appear
 on the Canvas side by side while the editor is open. **Copy prompt** in the
-Pages section's **+** menu gives the agent these instructions: write each design
-as one self-contained HTML file in `.nudge/`, then add it:
+sidebar's **Unlinked** folder gives the agent these instructions: write each
+design as one self-contained HTML file in `.nudge/`, then add it:
 
 ```sh
 npx nudge-ui add .nudge/pricing-bold-header.html --route /pricing --size 1440x900
@@ -86,8 +106,9 @@ npx nudge-ui add .nudge/pricing-bold-header.html --route /pricing --size 1440x90
 
 The page moves to `.nudge/artifacts/<name>-<id>/document.html`, and its frame
 reloads whenever that file changes. Run `npx nudge-ui add --help` for every
-option. Pages removed from the Canvas stay listed under **+** until they are
-deleted.
+option. The **Unlinked** folder lists what is in `.nudge/artifacts/`, and the eye
+beside each frame shows or hides it on the Canvas. Deleting a file, there or on
+disk, takes its frame away.
 
 ## Manual installation
 

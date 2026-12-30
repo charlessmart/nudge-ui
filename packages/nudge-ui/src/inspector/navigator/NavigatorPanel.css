@@ -151,7 +151,7 @@
 }
 
 .navigator__item-label {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -159,7 +159,124 @@
 }
 
 .navigator__item-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.navigator__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-8);
+}
+
+/* The tint covers the row with its actions. */
+.navigator__row:hover,
+.navigator__row:has(:focus-visible),
+.navigator__row:has(> .navigator__item[data-active="true"]) {
+  background: var(--surface-well);
+}
+
+.navigator__row > .navigator__item {
+  flex: 1;
+  min-width: 0;
+  padding-left: calc(var(--space-8) + var(--tree-indent));
+  background: transparent;
+}
+
+.navigator__expander {
+  appearance: none;
+  position: absolute;
+  z-index: 1;
+  left: var(--space-4);
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.navigator__item:hover > .navigator__expander,
+.navigator__expander:hover,
+.navigator__expander:focus-visible {
+  color: var(--text-primary);
+  outline: 0;
+}
+
+[aria-expanded="true"] > .navigator__expander svg,
+.navigator__expander[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.navigator__row-actions {
+  display: flex;
   flex: none;
+}
+
+.navigator__row-actions > :last-child {
+  margin-right: var(--space-4);
+}
+
+.navigator__row:not(:hover, :focus-within) .icon-button:not([aria-pressed="false"]) {
+  display: none;
+}
+
+@media (hover: none) {
+  .navigator__row .icon-button {
+    display: inline-flex !important;
+  }
+}
+
+[data-hidden="true"] :is(.navigator__item-label, .navigator__item-icon, .navigator__eye, .flows-panel__label, .flows-panel__dot, .flows-panel__tag) {
+  opacity: 0.55;
+}
+
+.navigator__confirm {
+  appearance: none;
+  min-height: var(--control-height-small);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-4);
+  background: var(--danger);
+  color: white;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.navigator__children {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.navigator__children:empty {
+  display: none;
+}
+
+/* A row with an arrow goes in by a level. One without lines up with the icon of what it is in. */
+.navigator__children .navigator__expander + .navigator__item {
+  padding-left: calc(var(--space-8) + 2 * var(--tree-indent));
+}
+
+.navigator__children .navigator__expander {
+  left: calc(var(--space-4) + var(--tree-indent));
+}
+
+.navigator__note {
+  padding: var(--space-4) var(--space-8) var(--space-4) calc(var(--space-8) + var(--tree-indent));
   color: var(--text-secondary);
 }
 

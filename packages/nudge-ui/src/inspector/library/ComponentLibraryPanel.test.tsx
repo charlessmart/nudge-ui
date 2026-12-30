@@ -47,18 +47,40 @@ describe("ComponentLibraryPanel", () => {
     expect(has("empty")).toBe(true);
   });
 
-  it("says when the project could not be read", async () => {
+  it("stops saying it is reading when the project could not be read", async () => {
     request.mockImplementationOnce(async () => new Response("", { status: 404 }));
     request.mockImplementationOnce(async () => new Response("", { status: 404 }));
     await configure({ componentCatalog: "partial" });
     await open();
     expect(has("reading")).toBe(false);
-    expect(has("read-error")).toBe(true);
+    expect(has("empty")).toBe(true);
   });
 
   it("asks for nothing where the host keeps the library complete", async () => {
     await open();
     expect(reads()).toEqual([]);
     expect(has("reading")).toBe(false);
+  });
+
+  it("starts with every folder closed", async () => {
+    const component = (file: string, name: string) => ({
+      componentId: `${file}#${name}`, name, file: `${file}.tsx`, provenance: "typescript" as const, props: [],
+    });
+    await configure({ componentContracts: [
+      component("src/ds/Button", "Button"),
+      component("src/ds/Card", "Card"),
+      component("src/shell/Footer", "Footer"),
+      component("src/shell/Header", "Header"),
+    ] });
+    await open();
+    const names = () => [...host.querySelectorAll('[data-test="component-library-item"]')].map((item) => item.textContent);
+    const folder = (id: string) => host.querySelector<HTMLButtonElement>(`[data-folder-id="${id}"]`);
+    expect(names()).toEqual([]);
+    expect(folder("src")?.getAttribute("aria-expanded")).toBe("false");
+
+    act(() => folder("src")!.click());
+    expect(folder("src/ds")?.getAttribute("aria-expanded")).toBe("false");
+    act(() => folder("src/ds")!.click());
+    expect(names()).toEqual(["Button", "Card"]);
   });
 });

@@ -1,7 +1,7 @@
 import { inspectorStorage } from "../runtime/inspectorStorage.ts";
 import { useSyncExternalStore } from "react";
-import { getCanvasCards, selectCard, focusCanvasCards } from "../canvas/canvasStore.ts";
-import { contentEditTarget, type FrameContent } from "../canvas/frameContent.ts";
+import { getCanvasCards, getFocusedCardId, selectCard, focusCanvasCards } from "../canvas/canvasStore.ts";
+import { contentEditTarget, contentSourceUrl, type FrameContent } from "../canvas/frameContent.ts";
 import { canWriteWorkspace } from "../canvas/workspaceLease.ts";
 import { clearPreviewDiagnostics } from "../changes/previewDiagnostics.ts";
 import { clearStructuralProjectionReports, pruneStructuralProjectionReports } from "../projection/structuralProjection.ts";
@@ -26,7 +26,7 @@ const drafts = createDraftStore({
   },
   pageOf: (cardId) => {
     const content = getCanvasCards().find((card) => card.id === cardId)?.content;
-    return content?.kind === "route" ? pageRoute(content.url) : null;
+    return content && content.kind !== "iteration" ? pageRoute(contentSourceUrl(content)) : null;
   },
   revealDraft: (draftId, cardId) => revealDraft(draftId, cardId),
   onProjectionEvent: (event) => {
@@ -224,6 +224,9 @@ function revealDraft(draftId: string, preferredCardId: string | undefined): void
   const frame = cards.find((card) => card.id === preferredCardId && draftIdForContent(card.content) === draftId)
     ?? cards.find((card) => draftIdForContent(card.content) === draftId);
   if (!frame) return;
+  const shown = cards.find((card) => card.id === getFocusedCardId());
+  // An edit to a component shows on every page, so there is no need to leave the one that is open.
+  if (frame.content.kind === "component" && shown && draftIdForContent(shown.content) === draftId) return;
   activateDraftForCard(frame.id);
   selectCard(frame.id);
   focusCanvasCards([frame.id]);

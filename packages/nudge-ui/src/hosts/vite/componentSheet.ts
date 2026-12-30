@@ -187,7 +187,7 @@ export function serializeComponentSheetEntry(input: ComponentSheetEntryInput): s
   return [
     ...input.styles.map((style) => `import ${JSON.stringify(style)};`),
     `import { mountComponentSheet } from ${JSON.stringify(runtime)};`,
-    "const unmount = mountComponentSheet({",
+    "mountComponentSheet({",
     ...serializeSheetDefinition({
       contracts: input.contracts,
       componentSpecifier(contract) {
@@ -200,10 +200,8 @@ export function serializeComponentSheetEntry(input: ComponentSheetEntryInput): s
     '  componentId: new URLSearchParams(window.location.search).get("component"),',
     "});",
     // Without this Vite reloads every open page, the app included, when a component's props change.
-    "if (import.meta.hot) {",
-    "  import.meta.hot.accept();",
-    "  import.meta.hot.dispose(unmount);",
-    "}",
+    // Nothing is unmounted first: Vite can announce one version twice, and only runs it the first time.
+    "if (import.meta.hot) import.meta.hot.accept();",
     "",
   ].join("\n");
 }

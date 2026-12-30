@@ -2,12 +2,16 @@ import { inspectorStorage } from "../runtime/inspectorStorage.ts";
 import { isFrameContent, type FrameContent } from "./frameContent.ts";
 import { clearComments, removeComments, restoreComments } from "../comments/store.ts";
 import { documentTarget, targetFromKey } from "../drafts/model.ts";
+import { fileOf, getPlaces, hydratePlaces, type FilePlace } from "./places.ts";
 import {
   getCanvasCards,
+  getCanvasView,
   getFocusedCardId,
   getSelectedCardId,
   hydrateCanvasStore,
   removeCanvasCard,
+  type CanvasView,
+  type FrameGeometry,
 } from "./canvasStore.ts";
 import {
   getCanvasPresentation,
@@ -87,6 +91,10 @@ export interface DurableSession {
   focusedCardId?: string | null;
   clipboardHandoff: ClipboardHandoffSnapshot | null;
   knownArtifactIds?: string[];
+  /** Only while a component is open, whose frame is saved with it. */
+  canvasView?: CanvasView;
+  /** Of what is on disk but not on the canvas. */
+  places?: Record<string, FilePlace>;
 }
 
 export interface HydrationResult {
@@ -94,8 +102,10 @@ export interface HydrationResult {
 }
 
 function buildSession(): DurableSession {
-  const cards = getCanvasCards();
+  const canvasView = getCanvasView();
+  const cards = getCanvasCards().filter((card) => card.content.kind !== "component" || canvasView);
   const camera = getBoardCamera();
+  const shown = new Set(cards.map((card) => fileOf(card.content)?.file));
 
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -120,6 +130,8 @@ function buildSession(): DurableSession {
     focusedCardId: getFocusedCardId(),
     clipboardHandoff: getClipboardHandoffSnapshot(),
     ...knownArtifacts(),
+    ...(canvasView ? { canvasView } : {}),
+    places: Object.fromEntries([...getPlaces()].filter(([file]) => !shown.has(file))),
   };
 }
 
@@ -132,6 +144,31 @@ function knownArtifacts(): Pick<DurableSession, "knownArtifactIds"> {
 function readKnownArtifactIds(value: unknown): string[] | null {
   if (!Array.isArray(value) || !value.every(isHtmlArtifactId)) return null;
   return value;
+}
+
+/** Without a view that reads, the canvas is shown as if no component was open. */
+function readCanvasView(value: unknown): CanvasView | null {
+  if (!value || typeof value !== "object") return null;
+  const { camera, presentation, cardId } = value as Partial<CanvasView>;
+  if (!camera || !isFiniteNumber(camera.x) || !isFiniteNumber(camera.y) || !isFiniteNumber(camera.zoom) || camera.zoom <= 0) return null;
+  if (presentation !== "focus" && presentation !== "canvas") return null;
+  return { camera, presentation, cardId: typeof cardId === "string" ? cardId : null };
+}
+
+function isFrameGeometry(value: unknown): value is FrameGeometry {
+  if (!value || typeof value !== "object") return false;
+  const { x, y, width, height } = value as Partial<FrameGeometry>;
+  return isFiniteNumber(x) && isFiniteNumber(y) && isFiniteNumber(width) && isFiniteNumber(height) && width > 0 && height > 0;
+}
+
+/** Added after the v17 schema. A place that does not read only means that its file gets a new one. */
+function readPlaces(value: unknown): Map<string, FilePlace> {
+  if (!value || typeof value !== "object") return new Map();
+  return new Map(Object.entries(value as Record<string, Partial<FilePlace> | null>).flatMap(([file, place]) => {
+    const frames = place?.frames;
+    if (!frames || typeof frames !== "object" || !Object.values(frames).every(isFrameGeometry)) return [];
+    return [[file, { frames, returns: place.returns === true }] as const];
+  }));
 }
 
 export function serializeSession(): DurableSession {
@@ -157,6 +194,7 @@ function persistSessionUnchecked(): boolean {
 
 export function hydrateSession(): HydrationResult {
   hydrateKnownArtifactIds(null);
+  hydratePlaces(new Map());
   if (!projectId()) return { restored: false };
 
   let raw: string | null = null;
@@ -183,7 +221,7 @@ export function hydrateSession(): HydrationResult {
 
   const s = session as Record<string, unknown>;
 
-  if (typeof s.schemaVersion !== "number" || s.schemaVersion !== SCHEMA_VERSION) {
+  if (s.schemaVersion !== SCHEMA_VERSION) {
     safeDiscard();
     return { restored: false };
   }
@@ -199,9 +237,17 @@ export function hydrateSession(): HydrationResult {
     return { restored: false };
   }
 
+  const canvasView = readCanvasView(s.canvasView);
   const serializableCards: SerializableCard[] = [];
+  const droppedIds = new Set<string>();
   for (const card of cards) {
     const candidate = card as Record<string, unknown>;
+    // Components used to have frames among those of the app. Now one is open, or none.
+    if ((candidate?.content as Partial<FrameContent> | undefined)?.kind === "component"
+      && !(canvasView && candidate.id === s.focusedCardId && isFrameContent(candidate.content, window.location.origin))) {
+      if (typeof candidate.id === "string") droppedIds.add(candidate.id);
+      continue;
+    }
     if (
       !card || typeof card !== "object" ||
       typeof candidate.id !== "string" ||
@@ -262,7 +308,8 @@ export function hydrateSession(): HydrationResult {
     y: (cameraRaw as Record<string, unknown>).y as number,
     zoom: (cameraRaw as Record<string, unknown>).zoom as number,
   };
-  const focusedCardId = s.focusedCardId === undefined || s.focusedCardId === null
+  const focusWasDropped = typeof s.focusedCardId === "string" && droppedIds.has(s.focusedCardId);
+  const focusedCardId = s.focusedCardId === undefined || s.focusedCardId === null || focusWasDropped
     ? null
     : typeof s.focusedCardId === "string" && cardsById.has(s.focusedCardId)
       ? s.focusedCardId
@@ -272,11 +319,14 @@ export function hydrateSession(): HydrationResult {
     return { restored: false };
   }
 
+  const left = focusWasDropped ? canvasView : null;
+  hydratePlaces(readPlaces(s.places));
   hydrateCanvasStore(
     serializableCards,
-    camera,
-    focusedCardId,
-    presentation,
+    left?.camera ?? camera,
+    left?.cardId ?? focusedCardId,
+    left?.presentation ?? presentation,
+    canvasView,
   );
   hydrateClipboardHandoff(clipboardHandoff);
   hydrateKnownArtifactIds(readKnownArtifactIds(s.knownArtifactIds));
@@ -322,6 +372,7 @@ export function clearSession(): void {
   for (const card of getCanvasCards()) {
     removeCanvasCard(card.id);
   }
+  hydratePlaces(new Map());
   setBoardCamera({ x: 0, y: 0, zoom: 1 });
 
   autoSaveDirty = false;

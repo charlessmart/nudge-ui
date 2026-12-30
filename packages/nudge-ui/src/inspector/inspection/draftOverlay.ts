@@ -1,6 +1,6 @@
 import type { ResolvedProperty, TokenEntry, TokenTable } from "../../css/model/index.ts";
 import { interpretValue } from "../../css/value-semantics/index.ts";
-import { tokenReference } from "../changes/model.ts";
+import { inCascadeOrder, tokenReference } from "../changes/model.ts";
 import { selectorForManagedChange } from "../changes/managedStyleProjection.ts";
 import { isElementChange, type ChangeRecord, type ElementChangeRecord } from "../changes/types.ts";
 import type { InteractionState } from "../shell/styleState.ts";
@@ -35,8 +35,8 @@ function tableWith(table: TokenTable, token: TokenEntry | null): TokenTable {
   return { ...table, ...Object.fromEntries(keys.map((key) => [key, token])) };
 }
 
-function alreadyShows(row: ResolvedProperty, declaredValue: string, tokenName: string | null): boolean {
-  if (row.tokenName !== tokenName) return false;
+function alreadyShows(row: ResolvedProperty, declaredValue: string, tokenName: string | null, opacity: string | undefined): boolean {
+  if (row.tokenName !== tokenName || row.opacity?.value !== opacity) return false;
   return tokenName !== null || row.declaredValue.trim() === declaredValue.trim();
 }
 
@@ -47,15 +47,16 @@ export function overlayDraftEdits(
   state: InteractionState,
   availableTokens: readonly TokenEntry[],
 ): readonly ResolvedProperty[] {
-  const edits = changes.filter((change): change is ElementChangeRecord =>
-    isElementChange(change) && requestedValue(change) !== "" && editsElement(change, element, state));
+  const edits = inCascadeOrder(changes.filter((change): change is ElementChangeRecord =>
+    isElementChange(change) && requestedValue(change) !== "" && editsElement(change, element, state)));
   if (edits.length === 0) return rows;
 
   const result = [...rows];
   const baseTable = buildTokenTable(availableTokens);
   for (const change of edits) {
     const declared = requestedValue(change);
-    const context = createInspectorValueContext(tableWith(baseTable, change.newToken));
+    const edited = result.find((row) => row.property === change.property || row.sourceProperty === change.property);
+    const context = createInspectorValueContext(tableWith(baseTable, change.newToken), new Map(Object.entries(edited?.localValues ?? {})));
     for (const field of interpretValue(change.property, declared, context)) {
       // The edit names its token even when the value reads as something else, such as a Tailwind v3 literal.
       const tokenName = change.newToken && field.declaredValue === declared ? change.newToken.name : field.tokenName;
@@ -63,7 +64,7 @@ export function overlayDraftEdits(
       const base = index >= 0 ? result[index] : undefined;
       // Inline styles outrank the preview, and their fields are blocked; showing the edit there would hide why.
       if (base?.evidence.selector === "[style]") continue;
-      if (base && alreadyShows(base, field.declaredValue, tokenName)) continue;
+      if (base && alreadyShows(base, field.declaredValue, tokenName, field.opacity?.value)) continue;
       // The edit is written on this element, so a value the page inherited is no longer the attribution.
       const { inheritedFrom: _inherited, ...evidence } = base?.evidence ?? { reason: "" };
       const row: ResolvedProperty = {

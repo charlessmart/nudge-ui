@@ -63,6 +63,15 @@ describe("overlayDraftEdits", () => {
     document.body.innerHTML = "";
   });
 
+  it("still names the token behind a component's own variable after an opacity edit", () => {
+    const card = makeCard();
+    const accent: TokenEntry = { name: "--accent", value: "#ff0000", source: "tokens.css:6" };
+    setStyle(card, "color", "color-mix(in srgb, var(--hash) 50%, transparent)");
+
+    const row = { ...linkedRow("color", accent), declaredValue: "var(--hash)", authored: "var(--hash)", localValues: { "--hash": "var(--accent)" } };
+    expect(overlayDraftEdits(card, [row], changes(), "base", [accent])[0]).toMatchObject({ tokenName: "--accent", opacity: { value: "50%" } });
+  });
+
   it("shows a detached raw value while the page still paints the token", () => {
     const card = makeCard();
     detachToken(card, "padding-top", "14px", SPACE_4);

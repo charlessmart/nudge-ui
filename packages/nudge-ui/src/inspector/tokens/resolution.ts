@@ -31,7 +31,7 @@ import {
   type Directionality,
   type InterpretedValueField,
 } from "../../css/value-semantics/index.ts";
-import { createInspectorValueContext, inspectorTokenOrigin } from "./valueSemanticsAdapter.ts";
+import { createInspectorValueContext, inspectorTokenOrigin, localValuesOf } from "./valueSemanticsAdapter.ts";
 
 export { getAvailableInteractionStates, resetSourceSiteMatchCache, sourceSiteMatchCacheSize } from "./resolution/ruleMatching.ts";
 export { buildTokenTable, getAvailableTokenEntriesForElement, getAvailableTokenCatalog } from "./tokenAvailability.ts";
@@ -492,6 +492,8 @@ function rowsFromMatches(
   }
   const rows = Array.from(map.values()).slice(0, MAX_PROPERTIES);
   for (const row of rows) {
+    const localValues = localValuesOf(row.declaredValue, tokenTable, aliases);
+    if (localValues) row.localValues = localValues;
     const candidates = mediaCandidatesByProperty.get(row.property);
     if (!candidates || candidates.size === 0) continue;
     const winningMedia = (row.atRules ?? []).filter((atRule) => atRule.kind === "media");
@@ -701,7 +703,7 @@ function resolveMatchedProperties(
   const computed = getElementComputedStyle(el);
   if (mode !== "stable") annotatePaintedValues(el, result, computed, inaccessible, mode);
 
-  applyInlineDeclarations(el, result, tokenTable, computed, inaccessible);
+  applyInlineDeclarations(el, result, tokenTable, entry.aliases, computed, inaccessible);
   hydratePropertyOpacityRows(result, computed);
   promoteNumericCalcRows(result, tokenTable);
   return resolveInheritedProperties(el, tokenTable, lineage, result, inaccessible);
@@ -750,6 +752,7 @@ function applyInlineDeclarations(
   el: HTMLElement,
   result: ResolvedProperty[],
   tokenTable: TokenTable,
+  aliases: ReadonlyMap<string, string>,
   computed: CSSStyleDeclaration,
   inaccessible: boolean,
 ): void {
@@ -764,7 +767,7 @@ function applyInlineDeclarations(
       property,
       value,
       important: el.style.getPropertyPriority(property) === "important",
-    }, tokenTable, EMPTY_LOCAL_ALIASES, directionality);
+    }, tokenTable, aliases, directionality);
     for (const declaration of declarations) {
       const painted = computed.getPropertyValue(declaration.property);
       const row: ResolvedProperty = {
@@ -784,6 +787,7 @@ function applyInlineDeclarations(
         resolvedTokenValue: declaration.resolvedValue,
         diagnostic: declaration.diagnostic,
         structure: declaration.structure,
+        localValues: localValuesOf(declaration.declaredValue, tokenTable, aliases),
         confidence: "unknown",
         evidence: { selector: "[style]", specificity: 100000000, important: Boolean(declaration.important), inaccessibleStylesheet: inaccessible || undefined, reason: declaration.tokenName ? "inline token declaration validated against computed style" : "inline declaration contains no catalog token" },
       };

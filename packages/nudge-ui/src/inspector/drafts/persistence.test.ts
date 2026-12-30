@@ -10,6 +10,7 @@ import {
   createStructuralDelete,
   createStructuralMove,
 } from "../projection/structuralProjection.ts";
+import { componentSiteSelector } from "../selection/sourceSite.ts";
 import type { TokenEntry } from "../../css/model/index.ts";
 
 const COLOR_A: TokenEntry = { name: "--color-a", value: "#aaaaaa", source: "styles.css:1" };
@@ -101,6 +102,22 @@ beforeEach(() => {
 afterEach(() => { resetDrafts(); clearActiveDraft(); document.body.replaceChildren(); });
 
 describe("draft intent persistence", () => {
+  it("takes in the edits to components from when they had a draft of their own", () => {
+    appendChange(makeElementChange({ column: 1, selector: '[data-cid="Button"][data-src="src/App.tsx:3:5"]', file: "src/App.tsx", line: 3 }));
+    persistDrafts();
+    const stored = JSON.parse(localStorage.getItem(historyKey)!);
+    const component = makeElementChange({ column: 6, selector: '[data-cid="Button"][data-src="src/Button.tsx:1:6"]:hover', state: "hover" });
+    stored.drafts.push({ id: "components", target: { kind: "components" }, revision: 1, contents: { changes: [component], structuralChanges: [] } });
+    localStorage.setItem(historyKey, JSON.stringify(stored));
+    resetDrafts();
+    openDraft();
+
+    expect(getChangesList().map((change) => (change as ElementChangeRecord).selector)).toEqual([
+      '[data-cid="Button"][data-src="src/App.tsx:3:5"]',
+      `${componentSiteSelector("src/Button.tsx:1:6")}:hover`,
+    ]);
+  });
+
   it("serializes a durable rendered-instance change", () => {
     appendChange(makeElementChange({
       scope: "rendered-instance",

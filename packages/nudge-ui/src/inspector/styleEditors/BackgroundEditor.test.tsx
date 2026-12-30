@@ -31,6 +31,34 @@ describe("BackgroundEditor", () => {
     expect(button("Add background layer")).not.toBeNull();
   });
 
+  it("names the token behind a component's own variable", () => {
+    const { selected } = makeSelected();
+    mockComputedStyle({ "background-image": "none", "background-color": "rgb(119, 1, 45)" });
+    handle = mount(createElement(BackgroundEditor, {
+      element: selected,
+      entries: [{ name: "--surface-critical", value: "#77012d", source: "theme.css:1" }],
+      tokenRow: {
+        property: "background-color", declaredValue: "var(--hash)", localValues: { "--hash": "var(--surface-critical)" },
+        resolvedValue: "rgb(119, 1, 45)", tokenName: "--surface-critical", confidence: "exact", evidence: { reason: "test" },
+      },
+    }));
+    expect(handle.host.querySelector('[data-test="token-chip"]')?.textContent).toContain("--surface-critical");
+  });
+
+  it("keeps the token while the page paints a hover color", () => {
+    const { selected } = makeSelected();
+    mockComputedStyle({ "background-image": "none", "background-color": "rgb(246, 82, 134)" });
+    handle = mount(createElement(BackgroundEditor, {
+      element: selected,
+      entries: [{ name: "--surface-button", value: "#ff6b9a", source: "theme.css:1" }],
+      tokenRow: {
+        property: "background-color", declaredValue: "var(--surface-button)",
+        resolvedValue: "rgb(246, 82, 134)", tokenName: "--surface-button", confidence: "probable", evidence: { reason: "test" },
+      },
+    }));
+    expect(handle.host.querySelector('[data-test="token-chip"]')?.textContent).toContain("--surface-button");
+  });
+
   it("returns to an empty section when the only background image is removed", () => {
     const { selected } = makeSelected();
     mockComputedStyle({ "background-image": "linear-gradient(red, blue)", "background-color": "transparent" });

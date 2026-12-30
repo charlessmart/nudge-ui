@@ -7,9 +7,27 @@ import {
   isTokenChange,
   type ChangeRecord,
 } from "./types.ts";
+import { isComponentSiteSelector } from "../selection/sourceSite.ts";
 
 export function tokenReference(token: TokenEntry): string {
   return token.cssValue ?? `var(${token.cssName ?? token.name})`;
+}
+
+/** An edit to a component itself, which every use of it shows. */
+export function isMainComponentEdit(change: ChangeRecord): boolean {
+  return isElementChange(change) && change.scope !== "rendered-instance" && isComponentSiteSelector(change.selector);
+}
+
+/** How few elements an edit is for. A component comes before its variants, those before one use of it, and that before one copy. */
+function reach(change: ChangeRecord): number {
+  if (!isElementChange(change)) return 0;
+  if (isMainComponentEdit(change)) return Object.keys(change.variantScope?.props ?? {}).length - 100;
+  return change.scope === "rendered-instance" ? 1 : 0;
+}
+
+/** The order in which edits have to be written, so that one for fewer elements wins from one for more. */
+export function inCascadeOrder<T extends ChangeRecord>(changes: readonly T[]): T[] {
+  return [...changes].sort((left, right) => reach(left) - reach(right));
 }
 
 export function changeKey(change: ChangeRecord): string {
@@ -44,7 +62,8 @@ export function changeKey(change: ChangeRecord): string {
     ].join("\u0000");
   }
   return [
-    change.cid,
+    // The name at a place in a component depends on whether the component or a use of it was selected.
+    isMainComponentEdit(change) ? "" : change.cid,
     change.file,
     change.line,
     change.scope === "rendered-instance"
@@ -108,6 +127,7 @@ function mergeWithExisting(
   }
   if (existing && isElementChange(incoming) && isElementChange(existing)) {
     return {
+      ...existing.pushedFrom === undefined ? {} : { pushedFrom: existing.pushedFrom },
       ...incoming,
       oldToken: existing.oldToken,
       oldRawValue: existing.oldRawValue,

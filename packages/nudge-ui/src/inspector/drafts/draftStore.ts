@@ -4,7 +4,7 @@ import {
   serializeChange,
   type SerializableChange,
 } from "../changes/codecs.ts";
-import { changeKey, mergeChange, sameEffectiveChanges, selectorForChange } from "../changes/model.ts";
+import { changeKey, isMainComponentEdit, mergeChange, sameEffectiveChanges, selectorForChange } from "../changes/model.ts";
 import { isElementChange, type ChangeRecord } from "../changes/types.ts";
 import type { StructuralChange } from "../changes/structuralTypes.ts";
 import { isStructuralChange } from "../projection/structuralProjectionBoundary.ts";
@@ -21,7 +21,7 @@ import {
   type DraftSnapshot,
   type DraftTarget,
 } from "./model.ts";
-import { adoptPageEdit, foldPageDrafts } from "./oldPageDrafts.ts";
+import { adoptComponentsDraft, adoptPageEdit, foldPageDrafts, isOldComponentsTarget, type OldComponentsTarget } from "./oldPageDrafts.ts";
 import { filesIn, movesThrough, relocateContents, type LostPlace, type SourceMoves } from "./relocate.ts";
 
 export interface DraftChangesSnapshot extends DraftContents {
@@ -108,7 +108,7 @@ interface DraftState {
 }
 
 interface PersistedDraft {
-  readonly target: DraftTarget;
+  readonly target: DraftTarget | OldComponentsTarget;
   readonly revision: number;
   readonly contents: { readonly changes: readonly SerializableChange[]; readonly structuralChanges: readonly StructuralChange[] };
 }
@@ -160,13 +160,17 @@ function mergeProjection(current: DraftProjectionEvent | null, next: DraftProjec
   return current && PROJECTION_RANK[current.kind] > PROJECTION_RANK[next.kind] ? current : next;
 }
 
+function storedKey(target: PersistedDraft["target"]): string {
+  return isOldComponentsTarget(target) ? target.kind : pageOfOldTarget(target) ?? targetKey(target);
+}
+
 function isPersistedDrafts(value: unknown, projectId: string): value is PersistedDrafts {
   if (!value || typeof value !== "object") return false;
   const candidate = value as PersistedDrafts;
   if (candidate.schemaVersion !== 2 || candidate.projectId !== projectId || !Array.isArray(candidate.drafts)) return false;
   const targets = new Set<string>();
   for (const draft of candidate.drafts) {
-    if (!draft || !isDraftTarget(draft.target) || targets.has(pageOfOldTarget(draft.target) ?? targetKey(draft.target))
+    if (!draft || !(isDraftTarget(draft.target) || isOldComponentsTarget(draft.target)) || targets.has(storedKey(draft.target))
       || !Number.isSafeInteger(draft.revision) || draft.revision < 1
       || !draft.contents || !Array.isArray(draft.contents.changes) || !draft.contents.changes.every(isSerializableChange)
       || !Array.isArray(draft.contents.structuralChanges) || !draft.contents.structuralChanges.every(isStructuralChange)) return false;
@@ -174,7 +178,7 @@ function isPersistedDrafts(value: unknown, projectId: string): value is Persiste
       .filter((change: SerializableChange) => change.kind === "text-content")
       .map((change: SerializableChange) => "id" in change ? change.id : "");
     if (new Set(textIds).size !== textIds.length) return false;
-    targets.add(pageOfOldTarget(draft.target) ?? targetKey(draft.target));
+    targets.add(storedKey(draft.target));
   }
   return true;
 }
@@ -277,13 +281,19 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
     return seams.canWrite() && !locked.has(id);
   }
 
-  /** Records keep their page until they are edited again, so only the ones this commit wrote take the current page. */
+  /**
+   * Records keep their page until they are edited again, so only the ones this commit wrote take the current page. An
+   * edit to a component shows on every page, so it has none.
+   */
   function stampPage(draft: DraftState, next: DraftContents): DraftContents {
     const page = draft.id === targetKey(applicationTarget()) && draft.activateCardId ? seams.pageOf(draft.activateCardId) : null;
     if (page === null) return next;
     const kept = new Set<ChangeRecord | StructuralChange>([...draft.contents.changes, ...draft.contents.structuralChanges]);
     const stamp = <T extends ChangeRecord | StructuralChange>(record: T): T => kept.has(record) ? record : { ...record, page };
-    return { changes: next.changes.map(stamp), structuralChanges: next.structuralChanges.map(stamp) };
+    return {
+      changes: next.changes.map((change) => isMainComponentEdit(change) ? change : stamp(change)),
+      structuralChanges: next.structuralChanges.map(stamp),
+    };
   }
 
   function commitActive(next: DraftContents, event: DraftProjectionEvent = { kind: "edit" }, companion?: HistoryCompanion): boolean {
@@ -426,14 +436,15 @@ export function createDraftStore(seams: DraftStoreSeams): DraftStore {
     if (!isPersistedDrafts(stored, projectId)) return;
     if (isCode(stored.code)) for (const [path, version] of stored.code) code.set(path, version);
     for (const draft of stored.drafts) {
-      const state = draftState(targetKey(draft.target));
+      const ofComponents = isOldComponentsTarget(draft.target);
+      const state = draftState(targetKey(ofComponents ? applicationTarget() : draft.target));
       const page = pageOfOldTarget(draft.target);
       const adopt = <T extends ChangeRecord | StructuralChange>(record: T): T => page === null ? record : adoptPageEdit(record, page);
       const contents: DraftContents = {
         changes: draft.contents.changes.map((change) => adopt(deserializeChange(change))),
         structuralChanges: draft.contents.structuralChanges.map(adopt),
       };
-      state.contents = frozenContents(foldPageDrafts(state.contents, contents));
+      state.contents = frozenContents(foldPageDrafts(state.contents, ofComponents ? adoptComponentsDraft(contents) : contents));
       state.revision = Math.max(state.revision, draft.revision);
     }
   }

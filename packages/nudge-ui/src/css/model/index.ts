@@ -163,6 +163,8 @@ export interface ResolvedProperty {
   resolvedTokenValue?: string;
   diagnostic?: string;
   structure?: BorderStructure;
+  /** Values of the custom properties behind the declared value that are not catalog tokens, such as a component's own variables. */
+  localValues?: Readonly<Record<string, string>>;
   atRules?: AtRuleContext[];
   atRuleCandidates?: AtRuleCandidate[];
   confidence: "exact" | "probable" | "unknown";

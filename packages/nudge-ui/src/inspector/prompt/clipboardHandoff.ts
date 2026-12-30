@@ -1,6 +1,7 @@
 import { changeKey } from "../changes/model.ts";
 import type { ChangeRecord } from "../changes/types.ts";
 import type { StructuralChange } from "../changes/structuralTypes.ts";
+import { wakePage } from "../canvas/frameActivity.ts";
 import { getDraftChanges, getActiveDraftChanges, subscribeActiveDraftChanges } from "../drafts/store.ts";
 import { documentRevisions, subscribeDocumentRevision } from "../tokens/resolution/cssomCollector.ts";
 import {
@@ -33,9 +34,11 @@ const checkpoints = new Map<string, ClipboardDraftHandoff>();
 let revision = 0;
 const reconciledCounts = new Map<string, number>();
 const listeners = new Set<() => void>();
+let pagesToCheck: ReadonlySet<string> | null = null;
 
 function notify(): void {
   revision += 1;
+  pagesToCheck = null;
   for (const listener of listeners) listener();
 }
 
@@ -164,6 +167,13 @@ export function getClipboardHandoffRecords(draftId: string): { changes: ChangeRe
   return snapshot ? matchingRecords(snapshot) : { changes: [], structuralChanges: [] };
 }
 
+/** The live pages with copied edits that are not known to be in the code yet. */
+export function getPagesToCheck(): ReadonlySet<string> {
+  return pagesToCheck ??= new Set([...checkpoints.values()].map(matchingRecords)
+    .flatMap(({ changes, structuralChanges }) => [...changes, ...structuralChanges])
+    .flatMap(({ page }) => page ?? []));
+}
+
 function pruneCheckpoints(): void {
   let changed = false;
   for (const [id, snapshot] of checkpoints) {
@@ -209,6 +219,7 @@ export function startClipboardHandoffController(doc: Document = document): () =>
   const run = () => {
     timer = null;
     if (stopped || checking || !checkpoints.size) return;
+    if (wakePage(doc)) return schedule();
     checking = true;
     void reconcileClipboardHandoff(doc).then((removed) => {
       interval = removed > 0 ? CHECK_DELAY_MS : Math.min(interval * 2, MAX_CHECK_DELAY_MS);

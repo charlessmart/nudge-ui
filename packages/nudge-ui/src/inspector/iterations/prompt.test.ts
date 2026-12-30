@@ -24,6 +24,6 @@ it("puts the opening line first and keeps it unique when implementing an iterati
   const prompt = htmlIterationImplementationPrompt("iteration-id", "V2", "https://example.com/", `${PROMPT_INTRO}\n\nThe heading:\n- Set color to red.`);
   expect(prompt.startsWith(`${PROMPT_INTRO}\n`)).toBe(true);
   expect(prompt.split(PROMPT_INTRO)).toHaveLength(2);
-  expect(prompt).toContain("Please implement V2 in the live app. The page is https://example.com/.");
+  expect(prompt).toContain("Please implement the unlinked design “V2” in the live app. The page is https://example.com/.");
   expect(prompt).toContain("- Set color to red.");
 });

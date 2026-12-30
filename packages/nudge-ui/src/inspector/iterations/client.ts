@@ -14,12 +14,14 @@ export function artifactDocumentUrl(id: string): string {
   return `${NUDGE_UI_ARTIFACTS_PATH}/${id}/preview`;
 }
 
+export const MAX_LISTED_ARTIFACTS = 200;
+
 export async function listHtmlArtifacts(): Promise<HtmlArtifactMetadata[]> {
   const response = await fetch(NUDGE_UI_ARTIFACTS_PATH, { cache: "no-store", signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error("Unlinked frames could not be listed.");
   const value: unknown = await response.json();
   if (!Array.isArray(value)) throw new Error("Unlinked frames returned an invalid list.");
-  return value.filter(isHtmlArtifactMetadata).slice(0, 200);
+  return value.filter(isHtmlArtifactMetadata).slice(0, MAX_LISTED_ARTIFACTS);
 }
 
 export async function readHtmlArtifactRevision(id: string): Promise<HtmlArtifactRevision> {

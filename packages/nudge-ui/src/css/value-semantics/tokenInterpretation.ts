@@ -44,7 +44,7 @@ export interface TokenInterpretationContext {
   localAliases?: ReadonlyMap<string, string>;
   resolveDirectToken?: (value: string) => TokenEntry | undefined;
   resolveOrigin?: (entry: TokenEntry | undefined) => TokenOrigin;
-  resolveAlias?: (ref: string, inner: AliasInnerResult) => AliasAttribution;
+  resolveAlias?: (ref: string, inner: AliasInnerResult, value: string) => AliasAttribution;
 }
 
 const EMPTY_LOCAL_ALIASES: ReadonlyMap<string, string> = new Map();
@@ -106,7 +106,7 @@ function resolveRef(
   const nextVisited = new Set(visited);
   nextVisited.add(ref);
   const inner = resolveTokenValueInner(localValue, table, nextVisited, localAliases, ctx);
-  return (ctx.resolveAlias ?? defaultAliasAttribution)(ref, inner);
+  return (ctx.resolveAlias ?? defaultAliasAttribution)(ref, inner, localValue);
 }
 
 function resolveTokenValueInner(

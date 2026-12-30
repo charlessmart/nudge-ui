@@ -1,4 +1,4 @@
-import { appendChange } from "../drafts/store.ts";
+import { appendChange, revertChange } from "../drafts/store.ts";
 import type {
   ComponentPropContract,
   ComponentPropValue,
@@ -13,5 +13,8 @@ export function setComponentProp(
   prop: ComponentPropContract,
   value: ComponentPropValue,
 ): void {
-  appendChange(createComponentPropChange(target, prop, value));
+  const change = createComponentPropChange(target, prop, value);
+  // Back at what the component does by itself, there is nothing to ask for.
+  if (target.props[prop.name] === undefined && value === prop.defaultValue) revertChange(change);
+  else appendChange(change);
 }

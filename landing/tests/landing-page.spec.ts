@@ -85,29 +85,19 @@ test("opens the restricted demo in the shared iframe editor from Try it here", a
   await expect.poll(() => panelOpen(inspectorHost)).toBe("true");
   await expect(inspectorHost.getByRole("button", { name: "Select", exact: true })).toHaveAttribute("aria-pressed", "true");
 
+  await expect(inspectorHost.locator("[data-card-id]")).toHaveCount(6);
   const frames = inspectorHost.locator("iframe[data-nudge-ui-canvas-renderer]");
-  await expect(frames).toHaveCount(6);
   const appFrame = frames.first();
-  const versionOneFrame = frames.nth(1);
-  const versionTwoFrame = frames.nth(2);
   await expect(appFrame).toBeVisible();
-  await expect(versionOneFrame).toBeHidden();
-  await expect(versionTwoFrame).toBeHidden();
   const app = appFrame.contentFrame();
   await expect(page.getByRole("heading", { name: "Nudge is a design panel for your codebase" })).toHaveCount(0);
   await expect(app.getByRole("heading", { name: "Nudge is a design panel for your codebase" })).toBeVisible();
   await expect.poll(async () => (await appFrame.getAttribute("src")) ?? "").not.toContain("nudge-ui=");
-  const sources = await frames.evaluateAll((elements) => elements.map((element) => (
-    (element as HTMLIFrameElement).src
-  )));
-  expect(sources.filter((source) => new URL(source).searchParams.get("landing-version") === "1")).toHaveLength(1);
-  expect(sources.filter((source) => new URL(source).searchParams.get("landing-version") === "2")).toHaveLength(1);
-  expect(sources.map((source) => new URL(source).searchParams.get("landing-layout")).filter(Boolean)).toEqual(["split", "sidebar", "blueprint"]);
+  await expect(frames, "The other versions load when they come near the view").toHaveCount(1);
 
   await showCanvas(inspectorHost);
   await expect(workspace).toHaveAttribute("data-presentation", "canvas");
-  await expect(versionOneFrame).toBeVisible();
-  await expect(versionTwoFrame).toBeVisible();
+  await expect(workspace).not.toHaveClass(/is-presentation-transitioning/);
   if (process.env.NUDGE_UI_LANDING_TARGET !== "dev") {
     await expect(inspectorHost.locator('[data-test^="canvas-card-create-iteration-"]')).toHaveCount(0);
   }
@@ -131,6 +121,18 @@ test("opens the restricted demo in the shared iframe editor from Try it here", a
   await page.mouse.up();
   await page.keyboard.press("Escape");
   await expect(inspectorHost.locator('[data-test="sketch-marks"]')).toBeVisible();
+
+  await expect(async () => {
+    await inspectorHost.locator('[data-test="canvas-zoom-menu"]').click();
+    await inspectorHost.locator('[data-test="canvas-zoom-out"]').click();
+    await expect(frames).toHaveCount(6, { timeout: 1_000 });
+  }).toPass();
+  const sources = await frames.evaluateAll((elements) => elements.map((element) => (
+    (element as HTMLIFrameElement).src
+  )));
+  expect(sources.filter((source) => new URL(source).searchParams.get("landing-version") === "1")).toHaveLength(1);
+  expect(sources.filter((source) => new URL(source).searchParams.get("landing-version") === "2")).toHaveLength(1);
+  expect(sources.map((source) => new URL(source).searchParams.get("landing-layout")).filter(Boolean)).toEqual(["split", "sidebar", "blueprint"]);
 
   await page.evaluate(() => window.dispatchEvent(new Event("beforeunload")));
   const demoStorage = await page.evaluate(async () => ({
@@ -178,14 +180,14 @@ test("does not undo the seeded landing versions", async ({ page }) => {
   const inspectorHost = page.locator("#nudge-ui-root");
   await expect.poll(() => inspectorHost.evaluate((host) => host.shadowRoot !== null)).toBe(true);
   await inspectorHost.locator('[data-test="show-inspector"]').click();
-  const frames = inspectorHost.locator("iframe[data-nudge-ui-canvas-renderer]");
-  await expect(frames).toHaveCount(6);
+  const cards = inspectorHost.locator("[data-card-id]");
+  await expect(cards).toHaveCount(6);
 
   await page.locator("html").press("ControlOrMeta+z");
 
-  await expect(frames).toHaveCount(6);
+  await expect(cards).toHaveCount(6);
   expect(new URL(page.url()).searchParams.get("landing-version")).toBeNull();
-  await expect(frames.first()).toBeVisible();
+  await expect(inspectorHost.locator("iframe[data-nudge-ui-canvas-renderer]").first()).toBeVisible();
 });
 
 test("keeps the final landing card after refreshing a focused historical version", async ({ page }) => {

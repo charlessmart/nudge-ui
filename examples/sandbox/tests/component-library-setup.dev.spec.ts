@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { openEditor } from "@nudge-ui/compatibility/playwright";
+import { openDesignSystemFolder } from "./componentLibrary.ts";
 
 const PROVIDER_ID = "src/ds/ThemeProbe#ProbeThemeProvider";
 const PROBE_ID = "src/ds/ThemeProbe#ThemeProbe";
@@ -16,6 +17,7 @@ const item = (page: Page, id: string) => page.locator(`[data-test="component-lib
 async function openLibrary(page: Page): Promise<void> {
   await openEditor(page, "/app?nudge-ui=editor");
   await page.locator('[data-test="panel-view-components"]').click();
+  await openDesignSystemFolder(page);
   await expect(item(page, PROBE_ID)).toBeVisible();
 }
 
@@ -57,8 +59,8 @@ test("a component the user hides moves to the Hidden folder and can be brought b
 test("a sheet whose cells need a provider offers a setup prompt that names the failure", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(`/__nudge_ui__/components?component=${encodeURIComponent(PROBE_ID)}`);
-  const banner = page.locator('[data-test="sheet-setup"]');
-  await expect(banner).toContainText("can't render", { timeout: 20000 });
+  await expect(page.locator('[data-test="sheet-empty"]')).toContainText("can't render", { timeout: 20000 });
+  await expect(page.locator("[data-nudge-ui-sheet-cell]").first()).toBeHidden();
   await page.locator('[data-test="sheet-setup-copy"]').click();
   await expect(page.locator('[data-test="sheet-setup-copy"]')).toHaveText("Copied");
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
