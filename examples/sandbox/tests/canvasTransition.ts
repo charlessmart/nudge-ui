@@ -14,6 +14,16 @@ export async function showCanvas(page: Page): Promise<void> {
   await page.locator('[data-test="canvas-zoom-focus"]').click();
 }
 
+/** The same menu item goes both ways. */
+export const showFocus = showCanvas;
+
+/** The design tool selects a link; the app follows it only while it is used normally. */
+export async function followLink(page: Page, link: Locator): Promise<void> {
+  await page.locator('[data-test="canvas-tool-select"]').click();
+  await link.click();
+  await page.locator('[data-test="canvas-tool-design"]').click();
+}
+
 export async function clickFrameAction(page: Page, action: Locator): Promise<void> {
   await waitForCanvasTransition(page);
   await expect(action).toBeEnabled();
@@ -33,4 +43,18 @@ export async function duplicateFrame(page: Page, card: Locator = page.locator(".
 export async function waitForFrameReady(card: Locator): Promise<void> {
   await expect(card.locator("iframe")).toBeAttached();
   await expect(card.locator('[data-test^="canvas-card-loading-"], [data-test^="canvas-card-error-"]')).toHaveCount(0);
+}
+
+/** Reloads the first frame, as saving the code or the browser does; frames have no button for it. */
+export async function reloadFrame(page: Page): Promise<void> {
+  const iframe = page.locator(".canvas-card__iframe").first();
+  await iframe.evaluate((element) => {
+    const frameWindow = (element as HTMLIFrameElement).contentWindow as (Window & { __beforeReload?: boolean }) | null;
+    if (!frameWindow) throw new Error("Canvas card has no document to reload");
+    frameWindow.__beforeReload = true;
+    frameWindow.location.reload();
+  });
+  await expect.poll(() => iframe.evaluate((element) => (
+    (element as HTMLIFrameElement).contentWindow as (Window & { __beforeReload?: boolean }) | null
+  )?.__beforeReload)).toBeUndefined();
 }

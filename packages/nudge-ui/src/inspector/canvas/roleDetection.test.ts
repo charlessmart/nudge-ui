@@ -1,34 +1,26 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach } from "vitest";
-import { CANVAS_RENDERER_ATTR, detectRole, isCanvasRenderer, isTopLevelController } from "./roleDetection.ts";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { CANVAS_RENDERER_ATTR, detectRole } from "./roleDetection.ts";
 
-describe("roleDetection", () => {
-  afterEach(() => {
-    const iframes = document.querySelectorAll("iframe");
-    iframes.forEach((f) => f.remove());
-  });
+describe("detectRole", () => {
+  afterEach(() => vi.restoreAllMocks());
 
-  it("CANVAS_RENDERER_ATTR has the expected value", () => {
-    expect(CANVAS_RENDERER_ATTR).toBe("data-nudge-ui-canvas-renderer");
-  });
+  const inside = (frame: () => Element | null) => vi.spyOn(window, "frameElement", "get").mockImplementation(frame);
 
-  it("detects controller role in top-level document (no frameElement)", () => {
-    expect(isTopLevelController()).toBe(true);
-    expect(isCanvasRenderer()).toBe(false);
+  it("is the controller in a page of its own", () => {
     expect(detectRole()).toBe("controller");
   });
 
-
-
-
-
-  it("isCanvasRenderer and isTopLevelController are consistent with detectRole", () => {
-    const role = detectRole();
-    expect(isCanvasRenderer()).toBe(role === "renderer");
-    expect(isTopLevelController()).toBe(role === "controller");
+  it("is a renderer only in a frame that the canvas made", () => {
+    const frame = document.createElement("iframe");
+    inside(() => frame);
+    expect(detectRole()).toBe("controller");
+    frame.setAttribute(CANVAS_RENDERER_ATTR, "");
+    expect(detectRole()).toBe("renderer");
   });
 
-
-
-
+  it("is the controller when another origin holds the frame", () => {
+    inside(() => { throw new DOMException("cross-origin", "SecurityError"); });
+    expect(detectRole()).toBe("controller");
+  });
 });

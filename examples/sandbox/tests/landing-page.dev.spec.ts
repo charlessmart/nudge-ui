@@ -5,7 +5,7 @@ test("dev: landing page renders the Penpot 'Landing V6 — Mono' design", async 
   await page.goto("/");
 
   await expect(appLocator(page, ".landing-brand")).toHaveText(/Nudge UI/);
-  await expect(appLocator(page, ".landing-nav-links a")).toHaveText("GitHub");
+  await expect(appLocator(page, ".landing-nav-links a")).toContainText(["GitHub"]);
 
   const routeLinks = appLocator(page, '[data-test="sandbox-route-links"] a');
   await expect(routeLinks).toHaveCount(6);

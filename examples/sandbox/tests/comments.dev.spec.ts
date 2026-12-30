@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { openEditor } from "@nudge-ui/compatibility/playwright";
-import { showCanvas, waitForCanvasTransition } from "./canvasTransition.ts";
+import { PAN_WHEEL_SPEED } from "../../../packages/nudge-ui/src/inspector/canvas/wheelPan.ts";
+import { duplicateFrame, showCanvas, waitForCanvasTransition } from "./canvasTransition.ts";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
@@ -52,8 +53,8 @@ test("scrolling over comment pins pans the canvas and pins track it between anim
 
   const after = await pin.boundingBox();
   expect(after).not.toBeNull();
-  expect(after!.x - before!.x).toBeCloseTo(-27, 1);
-  expect(after!.y - before!.y).toBeCloseTo(-19, 1);
+  expect(after!.x - before!.x).toBeCloseTo(-27 * PAN_WHEEL_SPEED, 1);
+  expect(after!.y - before!.y).toBeCloseTo(-19 * PAN_WHEEL_SPEED, 1);
 });
 
 test("focus view shows one comment pin when the route has duplicate frames", async ({ page }) => {
@@ -68,8 +69,7 @@ test("focus view shows one comment pin when the route has duplicate frames", asy
   await showCanvas(page);
   await waitForCanvasTransition(page);
   const cards = page.locator(".canvas-card");
-  await cards.first().hover();
-  await cards.first().getByRole("button", { name: "Duplicate", exact: true }).click();
+  await duplicateFrame(page, cards.first());
   await expect(cards).toHaveCount(2);
   await waitForCanvasTransition(page);
   await app.locator("body").evaluate(() => window.scrollTo(0, 0));
@@ -90,13 +90,11 @@ test("focus view shows one comment pin when the route has duplicate frames", asy
 test("comments persist, export target context, and resolve after a handed-off element changes", async ({ page }) => {
   const app = await openEditor(page, "/playground");
   await page.locator('[data-test="canvas-tool-comment"]').click();
-  await expect(page.locator('[data-test="canvas-tool-pan"]')).toHaveCount(0);
   const heading = app.locator("#hero-title");
   await heading.click();
   await expect(page.locator('[data-test="comment-input"]')).toBeVisible();
   await expect(page.locator('[data-test="comment-confirm"]')).toBeDisabled();
   await page.locator('[data-test="comment-input"]').fill("Make this heading more welcoming");
-  await page.screenshot({ path: "/tmp/nudge-comment-editor.png" });
   await page.locator('[data-test="comment-confirm"]').click();
   await expect(page.locator('[data-test="comment-editor"]')).toHaveCount(0);
   await expect(page.locator('[data-test="comment-pin"]')).toBeVisible();
@@ -104,9 +102,7 @@ test("comments persist, export target context, and resolve after a handed-off el
   await expect(page.locator('[data-test="comment-pin"]')).toBeVisible();
   await page.locator('[data-test="copy-prompt"]').click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  expect(prompt).toContain("## Element comments");
-  expect(prompt).toContain("Make this heading more welcoming");
-  expect(prompt).toContain("/playground");
+  expect(prompt).toMatch(/- My note on it \(.*\/playground.*\): "Make this heading more welcoming"/);
   await page.reload();
   await expect(page.locator('[data-test="comment-pin"]')).toBeVisible();
   await page.frameLocator(".canvas-card__iframe").first().locator("#hero-title").click();

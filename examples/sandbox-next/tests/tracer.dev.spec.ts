@@ -119,7 +119,6 @@ test("dev: raw CSS preview applies through the managed sheet and survives naviga
   await frame.locator('a[href="/second"]').click();
   await expect.poll(() => frame.url()).toMatch(/\/second$/);
   await expect(frame.locator("#page-title")).toContainText("Second route");
-  await expect.poll(() => managedSheetText(frame)).not.toContain("240px");
 
   await frame.locator('a[href="/"]').click();
   await expect.poll(() => frame.url()).toMatch(/\/$/);

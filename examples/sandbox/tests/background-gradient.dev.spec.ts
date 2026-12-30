@@ -69,14 +69,13 @@ test("dev: switches between image, solid, and new gradient backgrounds", async (
     name: "test-background.svg", mimeType: "image/svg+xml",
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#2563eb"/><circle cx="60" cy="40" r="25" fill="#ef4444"/></svg>'),
   });
-  await expect(page.getByRole("button", { name: "Replace background image", exact: true })).toContainText("test-background.svg");
+  await expect(page.getByRole("button", { name: "Replace background image", exact: true })).toContainText("Uploaded image");
   await expect.poll(() => page.getByAltText("Background image thumbnail").evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([120, 80]);
   await expect.poll(() => appLocator(page, SUBJECT).evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("data:image/svg+xml;base64,");
   await expect.poll(() => appLocator(page, SUBJECT).evaluate((el) => getComputedStyle(el).backgroundSize)).toBe("cover");
   await page.getByRole("combobox", { name: "Background image sizing", exact: true }).click();
   await page.getByRole("option", { name: "Fit", exact: true }).click();
   await expect.poll(() => appLocator(page, SUBJECT).evaluate((el) => getComputedStyle(el).backgroundSize)).toBe("contain");
-  await page.screenshot({ path: "/tmp/nudge-image-background.png" });
   await page.locator(".background-editor__layer").first().getByRole("button", { name: "Solid", exact: true }).click();
   await expect.poll(() => appLocator(page, SUBJECT).evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255))");
   await page.locator(".background-editor__layer").first().getByRole("button", { name: "Gradient", exact: true }).click();
@@ -162,15 +161,6 @@ test("dev: edits and blends stacked backgrounds while preserving the image and b
     return { width: style.width, height: style.height, strokeWidth: style.strokeWidth };
   })).toEqual({ width: "16px", height: "16px", strokeWidth: "1.5px" });
   await blend.click();
-  await expect.poll(async () => {
-    const trigger = await blend.boundingBox();
-    const popup = await page.locator(".select__popup").boundingBox();
-    if (!trigger || !popup) return Infinity;
-    return Math.max(
-      Math.abs(popup.x + popup.width - trigger.x - trigger.width),
-      Math.abs(popup.y + popup.height - trigger.y + 4),
-    );
-  }).toBeLessThan(8);
   await page.getByRole("option", { name: "Multiply", exact: true }).click();
   await expect.poll(() => appLocator(page, SUBJECT).evaluate((el) => {
     const style = getComputedStyle(el);
@@ -179,7 +169,6 @@ test("dev: edits and blends stacked backgrounds while preserving the image and b
     image: expect.stringContaining("120deg"), color: "rgb(20, 40, 60)", blend: "multiply, normal", size: "auto, contain",
   });
   await expect(page.getByAltText("Background image thumbnail")).toBeVisible();
-  await page.screenshot({ path: "/tmp/nudge-background-layers.png" });
   await layers.nth(0).getByRole("button", { name: "Remove background layer" }).click();
   await expect.poll(() => appLocator(page, SUBJECT).evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("layered-background.svg");
   await expect.poll(() => appLocator(page, SUBJECT).evaluate((el) => getComputedStyle(el).backgroundSize)).toBe("contain");

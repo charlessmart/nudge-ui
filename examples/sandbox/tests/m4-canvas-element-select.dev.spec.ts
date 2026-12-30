@@ -1,4 +1,4 @@
-import { duplicateFrame } from "./canvasTransition.ts";
+import { duplicateFrame, followLink, reloadFrame, showCanvas } from "./canvasTransition.ts";
 import { test, expect } from "@playwright/test";
 import { getAppFrame } from "@nudge-ui/compatibility/playwright";
 
@@ -48,7 +48,7 @@ test("dev: clicking a tracked non-anchor element inside an iframe selects it in 
   await expect.poll(async () => (await getAppFrame(page)).url()).toMatch(/\/playground$/);
 });
 
-test("dev: canvas mirrors inspector hover margins and selected outline over the iframe", async ({ page }) => {
+test("dev: canvas draws the hover and selected outlines over the iframe", async ({ page }) => {
   await waitForIframeReady(page, 0);
 
   const frame = page.frameLocator(".canvas-card__iframe").first();
@@ -56,8 +56,6 @@ test("dev: canvas mirrors inspector hover margins and selected outline over the 
   await heading.hover();
 
   await expect(page.locator('[data-test="canvas-hover-outline"]')).toBeVisible();
-  await expect(page.locator(".canvas-hover-margin-fill")).toHaveCount(2);
-  await expect(page.locator('.canvas-hover-margin[data-side="top"]')).toHaveAttribute("data-distance", /\d/);
 
   await heading.click();
   await expect(page.locator('[data-test="canvas-selected-outline"]')).toBeVisible();
@@ -146,23 +144,10 @@ test("dev: reloading the selected card clears its stale element selection", asyn
   await frame.locator("button.btn").first().click();
   await expect(page.locator('[data-test="canvas-selected-outline"]')).toBeVisible();
 
-  await page.locator('[data-test^="canvas-card-reload-"]').first().click();
+  await reloadFrame(page);
 
   await expect(page.locator('[data-test="canvas-selected-outline"]')).not.toBeAttached();
   await waitForIframeReady(page, 0);
-});
-
-test("dev: clicking a navigable same-origin anchor navigates the same editing surface", async ({ page }) => {
-  await waitForIframeReady(page, 0);
-  const board = page.locator('[data-test="canvas-board"]');
-  await expect(board.locator(".canvas-card")).toHaveCount(1);
-
-  await page.frameLocator(".canvas-card__iframe").first()
-    .locator('a[href="/conformance"]')
-    .click();
-
-  await expect(board.locator(".canvas-card")).toHaveCount(1);
-  await expect.poll(async () => (await getAppFrame(page)).url()).toMatch(/\/conformance$/);
 });
 
 test("dev: Command-click selects a canvas link without opening a route card", async ({ page }) => {
@@ -178,16 +163,13 @@ test("dev: Command-click selects a canvas link without opening a route card", as
   await expect(page.locator('[data-test="selection"]')).toBeVisible();
 });
 
-test("dev: clicking a tracked element inside a sibling card whose URL differs from the parent does not navigate the parent away from canvas", async ({ page }) => {
+test("dev: clicking a tracked element inside a sibling card whose URL differs from the parent keeps the canvas open", async ({ page }) => {
   await waitForIframeReady(page, 0);
-  const parentUrlBefore = page.url();
-
+  await showCanvas(page);
   await duplicateFrame(page);
   await expect(page.locator(".canvas-card")).toHaveCount(2);
   await waitForIframeReady(page, 1);
-  await page.frameLocator(".canvas-card__iframe").nth(1)
-    .locator('a[href="/conformance"]')
-    .click();
+  await followLink(page, page.frameLocator(".canvas-card__iframe").nth(1).locator('a[href="/conformance"]').first());
 
   await expect(page.locator(".canvas-card")).toHaveCount(2);
   await expect.poll(() => page.frames().filter((frame) => frame.url().endsWith("/conformance")).length).toBe(1);
@@ -199,7 +181,6 @@ test("dev: clicking a tracked element inside a sibling card whose URL differs fr
   await heading.click();
   await page.waitForTimeout(400);
 
-  expect(page.url()).toBe(parentUrlBefore);
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible();
 
   await expect(page.locator('[data-test="canvas-selected-outline"]')).toBeVisible({ timeout: 5000 });

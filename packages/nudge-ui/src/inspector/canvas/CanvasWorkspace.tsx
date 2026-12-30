@@ -902,13 +902,15 @@ export function CanvasWorkspace({ primaryUrl }: CanvasWorkspaceProps): ReactElem
     if (cardId) showFocus(cardId);
   }, [showFocus]);
 
-  const duplicateDesign = useCallback((cardId: string) => {
-    const duplicate = addLinkedFrame(cardId);
+  const duplicateDesign = useCallback((cardId: string, dragged?: { x: number; y: number }) => {
+    const duplicate = addLinkedFrame(cardId, dragged);
     if (!duplicate) return;
     setSelectedElement(null);
+    if (dragged) return duplicate.id;
     setCanvasPresentation("canvas");
     const board = boardRef.current;
     focusCanvasCards([duplicate.id], board ? { width: board.clientWidth, height: board.clientHeight } : undefined);
+    return duplicate.id;
   }, []);
 
   const createIteration = useCallback(async (cardId: string, position?: { x: number; y: number }) => {

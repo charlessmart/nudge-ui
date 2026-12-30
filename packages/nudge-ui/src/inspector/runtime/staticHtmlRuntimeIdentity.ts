@@ -63,6 +63,9 @@ export function normalizeRuntimeTag(value: string): string {
   return boundRuntimeEvidence(value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "")) ?? "";
 }
 
+/** The stand-in that Nudge draws for text that was edited to nothing. It is not an element of the page. */
+export const EMPTY_TEXT_PROJECTION_ATTR = "data-empty-text";
+
 const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 /** Never pointer or structural edit targets. */
@@ -113,7 +116,7 @@ export function isEligibleElement(element: Element): boolean {
   const svgRoot = element.namespaceURI === SVG_NAMESPACE && element.localName === "svg";
   if (!svgRoot && element.namespaceURI !== HTML_NAMESPACE) return false;
   if (DOCUMENT_STRUCTURE_TAGS.has(element.tagName) || EXCLUDED_SUBTREE_TAGS.has(element.tagName)) return false;
-  if (element.id === "nudge-ui-root") return false;
+  if (element.id === "nudge-ui-root" || element.hasAttribute(EMPTY_TEXT_PROJECTION_ATTR)) return false;
   let current: Element | null = element.parentElement;
   while (current) {
     if (current.namespaceURI !== HTML_NAMESPACE) return false;

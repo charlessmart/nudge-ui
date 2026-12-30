@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { IconArrowUpRight, IconBrandChrome, IconBrandNpm, IconMenu2, IconPlayerPlayFilled, IconX } from "@tabler/icons-react";
+import { CanvasStories } from "./components/CanvasStories";
 import { FeatureGrid } from "./components/FeatureGrid";
 import { HeroDepthReveal } from "./hero-depth/HeroDepthReveal";
 import { LandingButton } from "./components/LandingButton";
@@ -454,6 +455,10 @@ function Features(): ReactNode {
         <p>{featuresIntro.description}</p>
       </div>
       <FeatureGrid />
+      <div className="lp-section-header lp-canvas-header">
+        <h2>Canvas</h2>
+      </div>
+      <CanvasStories />
     </section>
   );
 }

@@ -473,19 +473,9 @@ test("sketches render under a page policy that blocks blob images", async ({
   await page.mouse.down();
   await page.mouse.move(bounds.x + 160, bounds.y + 140, { steps: 4 });
   await page.mouse.up();
-  await page.locator('[data-test="sketch-live-prompt-done"]').click();
-  await expect(page.locator('[data-test="sketch-live-editor"]')).toHaveCount(
-    0,
-    { timeout: 10_000 },
-  );
-
-  await page.locator('[data-test="copy-prompt"]').click();
-  const thumbnail = page.locator(
-    '[data-test="copy-sketch"] canvas.sketch-thumbnail',
-  );
-  await expect
-    .poll(() => thumbnail.evaluate((canvas: HTMLCanvasElement) => canvas.width))
-    .toBeGreaterThan(0);
+  await expect(
+    page.locator('.sketch__live-canvas [data-test="sketch-svg-layer"] path'),
+  ).toBeVisible();
   expect(
     await page.evaluate(
       () => (window as Window & { violations?: string[] }).violations,

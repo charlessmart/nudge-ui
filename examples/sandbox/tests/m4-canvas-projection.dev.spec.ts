@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { reloadFrame } from "./canvasTransition.ts";
 import { managedSheetText } from "./managedSheet.ts";
 import { expandSpacing, setInput } from "./inspector.ts";
 
@@ -125,8 +126,6 @@ test("dev: global token edit projects into canvas frame", async ({ page }) => {
 
   await expect.poll(() => managedSheetText(page)).toContain("--color-surface-raised: #abcdef;");
 
-  await page.locator('[data-test="settings-close"]').click();
-
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible();
 
   await expect(page.locator('[data-test^="canvas-card-loading-"]')).not.toBeVisible({
@@ -158,7 +157,7 @@ test("dev: frame reload converges on latest projection", async ({ page }) => {
 
   const previousDocumentTimeOrigin = await frameDocumentTimeOrigin(page, ".canvas-card__iframe");
 
-  await page.locator('[data-test^="canvas-card-reload-"]').click();
+  await reloadFrame(page);
 
   await expect(page.locator('[data-test^="canvas-card-loading-"]')).not.toBeVisible({
     timeout: 20000,

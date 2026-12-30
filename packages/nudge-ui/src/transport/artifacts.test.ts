@@ -48,9 +48,7 @@ describe("artifactSourceUrl", () => {
 
   it("falls back to the root for values with no route, so a saved frame always reads back", () => {
     for (const value of ["localhost:3000/pricing", "mailto:x", "data:text/html,hi", "http://[bad"]) {
-      const url = artifactSourceUrl(value, origin);
-      expect(url).toBe("http://localhost:5173/");
-      expect(() => new URL(url)).not.toThrow();
+      expect(artifactSourceUrl(value, origin)).toBe("http://localhost:5173/");
     }
   });
 });

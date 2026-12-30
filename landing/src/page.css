@@ -397,6 +397,10 @@ body:has(.lp) {
   margin-top: 56px;
 }
 
+.lp-canvas-header {
+  margin-top: 120px;
+}
+
 .lp-steps {
   display: flex;
   flex-direction: column;

@@ -1,4 +1,4 @@
-import { duplicateFrame, showCanvas, waitForCanvasTransition } from "./canvasTransition.ts";
+import { duplicateFrame, reloadFrame, showCanvas, waitForCanvasTransition } from "./canvasTransition.ts";
 import { expect, test } from "@playwright/test";
 import { appLocator, getAppFrame } from "@nudge-ui/compatibility/playwright";
 
@@ -15,19 +15,6 @@ async function duplicateCanvasCard(page: import("@playwright/test").Page): Promi
   await waitForCanvasTransition(page);
 }
 
-async function reloadCanvasCard(page: import("@playwright/test").Page): Promise<void> {
-  const iframe = page.locator(".canvas-card__iframe").first();
-  await iframe.evaluate((element) => {
-    const frameWindow = (element as HTMLIFrameElement).contentWindow as (Window & { __beforeReload?: boolean }) | null;
-    if (!frameWindow) throw new Error("Canvas card has no document to reload");
-    frameWindow.__beforeReload = true;
-    frameWindow.location.reload();
-  });
-  await expect.poll(() => iframe.evaluate((element) => (
-    (element as HTMLIFrameElement).contentWindow as (Window & { __beforeReload?: boolean }) | null
-  )?.__beforeReload)).toBeUndefined();
-}
-
 function dropIndicator(page: import("@playwright/test").Page): import("@playwright/test").Locator {
   return page.locator('[data-test="canvas-dom-drop-line"]');
 }
@@ -37,7 +24,8 @@ async function aimAt(
   aim: () => Promise<{ x: number; y: number }>,
 ): Promise<void> {
   let previous: { x: number; y: number } | null = null;
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  // The siblings slide aside as the drag passes them.
+  for (let attempt = 0; attempt < 20; attempt += 1) {
     const point = await aim();
     if (previous && Math.abs(point.x - previous.x) < 1 && Math.abs(point.y - previous.y) < 1) return;
     await page.mouse.move(point.x, point.y, { steps: 3 });
@@ -211,7 +199,7 @@ test("dev: editing surface moves an element across containers, preserves destina
   const frame = page.frameLocator(".canvas-card__iframe").first();
   await expect(frame.locator('[data-test="structural-destination"]')).toContainText("Move this card");
   await expect(frame.locator('[data-test="structural-move-target"]')).toHaveCSS("color", "rgb(180, 83, 9)");
-  await reloadCanvasCard(page);
+  await reloadFrame(page);
   await expect(page.locator('[data-test^="canvas-card-loading-"]')).not.toBeVisible({ timeout: 20000 });
   await expect(frame.locator('[data-test="structural-destination"]')).toContainText("Move this card");
 });
@@ -347,7 +335,7 @@ test("dev: editing surface deletes the selected tracked element with the macOS B
   await heading.click();
   await page.keyboard.press("Backspace");
 
-  await expect(heading).not.toBeAttached();
+  await expect(heading).toBeHidden();
   await page.locator('[data-test="changes-toggle"]').click();
   await expect(page.locator('[data-test="dom-change-row"][data-action="delete"]')).toBeVisible();
 
@@ -363,7 +351,7 @@ test("dev: editing surface revert and undo/redo operate on canonical structural 
   const repeated = page.frameLocator(".canvas-card__iframe").first().getByText("Repeated 3", { exact: true });
   await repeated.click();
   await page.keyboard.press("Backspace");
-  await expect(repeated).not.toBeAttached();
+  await expect(repeated).toBeHidden();
 
   await page.locator('[data-test="changes-toggle"]').click();
   await expect(page.locator('[data-test="structural-source-site"]')).toContainText("RepeatedItem");
@@ -373,11 +361,11 @@ test("dev: editing surface revert and undo/redo operate on canonical structural 
 
   await repeated.click();
   await page.keyboard.press("Backspace");
-  await expect(repeated).not.toBeAttached();
+  await expect(repeated).toBeHidden();
   await page.keyboard.press("Control+z");
   await expect(page.frameLocator(".canvas-card__iframe").first().getByText("Repeated 3", { exact: true })).toBeVisible();
   await page.keyboard.press("Control+Shift+z");
-  await expect(page.frameLocator(".canvas-card__iframe").first().getByText("Repeated 3", { exact: true })).not.toBeAttached();
+  await expect(page.frameLocator(".canvas-card__iframe").first().getByText("Repeated 3", { exact: true })).toBeHidden();
 });
 
 test("dev: Canvas revert and undo/redo are controller-owned and the card reload keeps the current history", async ({ page }) => {
@@ -386,42 +374,40 @@ test("dev: Canvas revert and undo/redo are controller-owned and the card reload 
   const repeated = frame.getByText("Repeated 3", { exact: true });
   await repeated.click();
   await repeated.press("Backspace");
-  await expect(repeated).not.toBeAttached();
+  await expect(repeated).toBeHidden();
 
   await frame.locator("body").press("Control+z");
   await expect(frame.getByText("Repeated 3", { exact: true })).toBeVisible();
   await frame.locator("body").press("Control+Shift+z");
-  await expect(frame.getByText("Repeated 3", { exact: true })).not.toBeAttached();
+  await expect(frame.getByText("Repeated 3", { exact: true })).toBeHidden();
 
   await page.locator('[data-test="changes-toggle"]').click();
   await page.locator('[data-test="dom-change-revert"]').click();
   await expect(frame.getByText("Repeated 3", { exact: true })).toBeVisible();
-  await reloadCanvasCard(page);
+  await reloadFrame(page);
   await expect(page.locator('[data-test^="canvas-card-loading-"]')).not.toBeVisible({ timeout: 20000 });
   await expect(frame.getByText("Repeated 3", { exact: true })).toBeVisible();
 });
 
-test("dev: an application replacement is reported as overridden and is not reapplied", async ({ page }) => {
+test("dev: an application replacement is reported as missing and is left alone", async ({ page }) => {
   await page.goto("/playground");
   const repeated = page.frameLocator(".canvas-card__iframe").first().getByText("Repeated 3", { exact: true });
   await repeated.click();
   await page.keyboard.press("Backspace");
-  await expect(repeated).not.toBeAttached();
+  await expect(repeated).toBeHidden();
 
   await (await getAppFrame(page)).evaluate(() => {
-    const list = document.querySelector('[data-test="repeated-items"]');
-    const placeholder = Array.from(list?.childNodes ?? []).find((node) =>
-      node.nodeType === Node.COMMENT_NODE && node.nodeValue === "nudge-ui-deleted");
-    if (!placeholder) throw new Error("Expected structural projection placeholder");
+    const deleted = document.querySelector("[data-nudge-ui-deleted]");
+    if (!deleted) throw new Error("Expected the deleted element to be hidden in place");
     const replacement = document.createElement("div");
     replacement.className = "repeated-item";
     replacement.dataset.applicationRendered = "true";
     replacement.textContent = "Application replacement";
-    placeholder.replaceWith(replacement);
+    deleted.replaceWith(replacement);
   });
 
   await page.locator('[data-test="changes-toggle"]').click();
-  await expect(page.locator('[data-test="structural-diagnostic"][data-document^="Canvas "][data-status="overridden"]')).toBeVisible();
+  await expect(page.locator('[data-test="structural-diagnostic"][data-document^="Canvas "][data-status="missing"]')).toBeVisible();
   await expect(appLocator(page, '[data-application-rendered="true"]')).toHaveText("Application replacement");
   await page.waitForTimeout(100);
   await expect(appLocator(page, '[data-application-rendered="true"]')).toHaveText("Application replacement");
@@ -443,7 +429,7 @@ test("dev: duplicate structural evidence refuses an ambiguous delete", async ({ 
 
   await page.keyboard.press("Backspace");
   await expect(appLocator(page, ".repeated-item").filter({ hasText: "Repeated 3" })).toHaveCount(2);
-  await expect(page.locator('[data-test="changes-toggle"]')).toHaveCount(0);
+  await expect(page.locator('[data-test="changes-toggle"]')).toBeDisabled();
 });
 
 test("dev: the same Canvas edit keeps diagnostics separate per document", async ({ page }) => {
@@ -470,23 +456,21 @@ test("dev: the same Canvas edit keeps diagnostics separate per document", async 
   )).toHaveCount(2);
 
   await replacementFrame.locator("body").evaluate((_, { cid, src, text }) => {
-    const list = document.querySelector('[data-test="repeated-items"]');
-    const placeholder = Array.from(list?.childNodes ?? []).find((node) =>
-      node.nodeType === Node.COMMENT_NODE && node.nodeValue === "nudge-ui-deleted");
-    if (!placeholder) throw new Error("Expected Canvas deletion placeholder");
+    const deleted = document.querySelector("[data-nudge-ui-deleted]");
+    if (!deleted) throw new Error("Expected the deleted element to be hidden in place");
     const replacement = document.createElement("button");
     replacement.className = "repeated-item";
     if (cid) replacement.setAttribute("data-cid", cid);
     if (src) replacement.setAttribute("data-src", src);
     replacement.textContent = text ?? "Repeated 3";
-    placeholder.replaceWith(replacement);
+    deleted.replaceWith(replacement);
   }, identity);
 
   await expect(page.locator(
     '[data-test="structural-diagnostic"][data-document^="Canvas "][data-status="applied"]',
   )).toHaveCount(1);
   await expect(page.locator(
-    '[data-test="structural-diagnostic"][data-document^="Canvas "][data-status="overridden"]',
+    '[data-test="structural-diagnostic"][data-document^="Canvas "][data-status="missing"]',
   )).toHaveCount(1);
 });
 
@@ -621,7 +605,7 @@ test("dev: Canvas deletes a selected tracked element through the controller", as
   await heading.click();
   await heading.press("Backspace");
 
-  await expect(heading).not.toBeAttached();
+  await expect(heading).toBeHidden();
   await page.locator('[data-test="changes-toggle"]').click();
   await expect(page.locator('[data-test="dom-change-row"][data-action="delete"]')).toBeVisible();
   await expect(page.locator('[data-test="structural-diagnostic"][data-document^="Canvas "][data-status="applied"]')).toBeVisible();
@@ -633,19 +617,19 @@ test("dev: editing surface deletes one repeated item in Canvas and a reloaded ca
   const repeated = page.frameLocator(".canvas-card__iframe").first().getByText("Repeated 3", { exact: true });
   await repeated.click();
   await page.keyboard.press("Backspace");
-  await expect(repeated).not.toBeAttached();
-  await expect(appLocator(page, ".repeated-item")).toHaveText([
+  await expect(repeated).toBeHidden();
+  await expect(appLocator(page, ".repeated-item").filter({ visible: true })).toHaveText([
     "Repeated 1", "Repeated 2", "Repeated 4", "Repeated 5", "Repeated 6",
   ]);
 
   const frame = page.frameLocator(".canvas-card__iframe").first();
-  await expect(frame.locator(".repeated-item")).toHaveText([
+  await expect(frame.locator(".repeated-item").filter({ visible: true })).toHaveText([
     "Repeated 1", "Repeated 2", "Repeated 4", "Repeated 5", "Repeated 6",
   ]);
 
-  await reloadCanvasCard(page);
+  await reloadFrame(page);
   await expect(page.locator('[data-test^="canvas-card-loading-"]')).not.toBeVisible({ timeout: 20000 });
-  await expect(frame.locator(".repeated-item")).toHaveText([
+  await expect(frame.locator(".repeated-item").filter({ visible: true })).toHaveText([
     "Repeated 1", "Repeated 2", "Repeated 4", "Repeated 5", "Repeated 6",
   ]);
 });
@@ -657,8 +641,8 @@ test("dev: deleting a repeated item keeps the unified workspace active", async (
   await expect(repeated).toBeVisible();
   await repeated.click();
   await repeated.press("Backspace");
-  await expect(repeated).not.toBeAttached();
-  await expect(frame.locator(".repeated-item")).toHaveText([
+  await expect(repeated).toBeHidden();
+  await expect(frame.locator(".repeated-item").filter({ visible: true })).toHaveText([
     "Repeated 1", "Repeated 2", "Repeated 4", "Repeated 5", "Repeated 6",
   ]);
 
@@ -677,7 +661,7 @@ test("dev: Canvas delete-only projection advances into every already-ready card"
   await repeated.click();
   await repeated.press("Backspace");
 
-  await expect(original.locator(".repeated-item")).toHaveText([
+  await expect(original.locator(".repeated-item").filter({ visible: true })).toHaveText([
     "Repeated 1", "Repeated 2", "Repeated 4", "Repeated 5", "Repeated 6",
   ]);
 });
@@ -702,7 +686,7 @@ test("dev: a Canvas reload receives the current sibling reorder snapshot", async
   await first.press("ArrowRight");
   await expect.poll(() => frame.locator('[data-test="flex-container"]').evaluate((element) => element.textContent)).toBe("BAC");
 
-  await reloadCanvasCard(page);
+  await reloadFrame(page);
   await expect(page.locator('[data-test^="canvas-card-loading-"]')).not.toBeVisible({ timeout: 20000 });
   await expect.poll(() => frame.locator('[data-test="flex-container"]').evaluate((element) => element.textContent)).toBe("BAC");
 });

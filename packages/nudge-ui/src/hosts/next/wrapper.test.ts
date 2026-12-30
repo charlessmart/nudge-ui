@@ -36,7 +36,6 @@ describe("withNudgeUi — phase gating (ADR-0002)", () => {
     const config = { reactStrictMode: true } as NudgeUiNextConfig;
 
     const wrapped = withNudgeUi(config);
-    expect(typeof wrapped).toBe("function");
     const result = wrapped("phase-production-server");
 
     expect(result).toBe(config);
@@ -49,7 +48,6 @@ describe("withNudgeUi — phase gating (ADR-0002)", () => {
     const config = { reactStrictMode: true } as NudgeUiNextConfig;
 
     const wrapped = withNudgeUi(config);
-    expect(typeof wrapped).toBe("function");
     const result = wrapped("phase-production-build");
 
     expect(result).toBe(config);
@@ -73,8 +71,6 @@ describe("withNudgeUi — phase gating (ADR-0002)", () => {
     vi.stubEnv("NODE_ENV", "development");
     const factory = vi.fn(() => ({ reactStrictMode: true }) as NudgeUiNextConfig);
     const wrapped = withNudgeUi(factory);
-
-    expect(typeof wrapped).toBe("function");
 
     const prodResult = (wrapped as (phase: string) => NudgeUiNextConfig)(
       "phase-production-build",
@@ -121,11 +117,11 @@ describe("withNudgeUi — development output shape", () => {
     }
   });
 
-  function wrapperFor(): NudgeUiNextConfig {
+  function wrapperFor(config: NudgeUiNextConfig = {} as NudgeUiNextConfig): NudgeUiNextConfig {
     const root = makeProject();
     projectRoots.push(root);
     vi.spyOn(process, "cwd").mockReturnValue(root);
-    return resolveForDevelopment({} as NudgeUiNextConfig);
+    return resolveForDevelopment(config);
   }
 
   it("registers the identity loader as a Turbopack rule confined to first-party sources", () => {
@@ -232,7 +228,6 @@ describe("withNudgeUi — development output shape", () => {
     const userHook = vi.fn((base: Record<string, unknown>) => base);
     const composed = resolveForDevelopment({ webpack: userHook } as NudgeUiNextConfig);
 
-    expect(typeof composed.webpack).toBe("function");
     expect(composed.webpack).not.toBe(userHook);
 
     const devConfig: WebpackConfig = { module: {} };
@@ -254,11 +249,9 @@ describe("withNudgeUi — development output shape", () => {
   });
 
   it("merges transpilePackages without clobbering user entries", () => {
-    const config = wrapperFor();
+    const config = wrapperFor({ transpilePackages: ["@acme/ui"] } as NudgeUiNextConfig);
 
-    const transpile = config.transpilePackages as string[];
-    expect(transpile).toContain("nudge-ui");
-    expect(transpile.filter((entry) => entry.includes("/"))).toEqual([]);
+    expect([...config.transpilePackages!].sort()).toEqual(["@acme/ui", "nudge-ui"]);
   });
 
   it("proxies /__nudge_ui__ to a live loopback sidecar before user rewrites", async () => {

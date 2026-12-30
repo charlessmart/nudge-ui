@@ -1,4 +1,4 @@
-import { duplicateFrame, showCanvas } from "./canvasTransition.ts";
+import { duplicateFrame, followLink, reloadFrame, showCanvas, showFocus, waitForFrameReady } from "./canvasTransition.ts";
 import { expect, test } from "@playwright/test";
 
 test("dev: opens a pure editor shell with one fitted application iframe", async ({ page }) => {
@@ -7,8 +7,8 @@ test("dev: opens a pure editor shell with one fitted application iframe", async 
   await expect(page).toHaveURL(/[?&]nudge-ui=(?:on|editor)(?:&|#|$)/);
   const iframe = page.locator('[data-test^="canvas-card-iframe-"]');
   await expect(iframe).toHaveCount(1);
-  await expect(page.locator('[data-test^="canvas-card-open-app-"]')).toHaveCount(0);
-  await expect(page.locator('[data-test^="canvas-card-resize-"]')).toHaveCount(0);
+  // Focus keeps only the two handles that change the page's width.
+  await expect(page.locator('[data-test^="canvas-card-resize-"]')).toHaveCount(2);
 
   const shell = await page.evaluate(() => ({
     editor: document.documentElement.hasAttribute("data-nudge-ui-editor"),
@@ -44,6 +44,7 @@ test("dev: a Ctrl-wheel over the Focus frame zooms straight out into the Canvas"
   await page.goto("/playground");
   const iframe = page.locator('[data-test^="canvas-card-iframe-"]');
   await expect(page.frameLocator('[data-test^="canvas-card-iframe-"]').locator("#hero-title")).toBeVisible();
+  await waitForFrameReady(page.locator(".canvas-card").first());
   const focusBox = await iframe.boundingBox();
   if (!focusBox) throw new Error("Focus frame has no box");
   const pointer = { x: focusBox.x + focusBox.width * 0.25, y: focusBox.y + 200 };
@@ -104,21 +105,16 @@ test("dev: switches the same responsive iframe between Focus and Canvas", async 
     window as Window & { __focusWidthProbe?: { initial: number; samples: number[] } }
   ).__focusWidthProbe);
   expect(widthProbe?.samples.every((width) => width === widthProbe.initial)).toBe(true);
-  await expect(page.locator('[data-test^="canvas-card-resize-"]')).toBeAttached();
-  await expect(page.locator('[data-test="presentation-focus"]')).toBeVisible();
+  await expect(page.locator('[data-test^="canvas-card-resize-"]')).toHaveCount(8);
   await expect.poll(() => page.locator('[data-test="canvas-board-content"]').evaluate((element: HTMLElement) => element.style.transform))
-    .toContain("scale(1)");
+    .toContain("scale(0.9)");
   const storedCanvasLayout = await page.locator('[data-test="canvas-workspace"]').evaluate((workspace) => {
     const card = workspace.querySelector<HTMLElement>(".canvas-card");
-    const content = workspace.querySelector<HTMLElement>('[data-test="canvas-board-content"]');
-    return {
-      card: card ? [card.style.left, card.style.top, card.style.width, card.style.height] : [],
-      transform: content?.style.transform ?? "",
-    };
+    return card ? [card.style.left, card.style.top, card.style.width, card.style.height] : [];
   });
 
-  await page.locator('[data-test="presentation-focus"]').click();
-  await expect(page.locator('[data-test^="canvas-card-resize-"]')).toHaveCount(0);
+  await showFocus(page);
+  await expect(page.locator('[data-test^="canvas-card-resize-"]')).toHaveCount(2);
   const retained = await iframe.evaluate((element) => {
     const frame = element as HTMLIFrameElement;
     return frame.contentWindow === (window as Window & { __focusFrame?: Window | null }).__focusFrame
@@ -132,15 +128,12 @@ test("dev: switches the same responsive iframe between Focus and Canvas", async 
     const frame = await iframe.boundingBox();
     return board && frame ? { width: board.width - frame.width, height: board.height - frame.height } : null;
   }).toEqual({ width: 0, height: 0 });
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   await showCanvas(page);
   await expect.poll(() => page.locator('[data-test="canvas-workspace"]').evaluate((workspace) => {
     const card = workspace.querySelector<HTMLElement>(".canvas-card");
-    const content = workspace.querySelector<HTMLElement>('[data-test="canvas-board-content"]');
-    return {
-      card: card ? [card.style.left, card.style.top, card.style.width, card.style.height] : [],
-      transform: content?.style.transform ?? "",
-    };
+    return card ? [card.style.left, card.style.top, card.style.width, card.style.height] : [];
   })).toEqual(storedCanvasLayout);
 });
 
@@ -150,7 +143,8 @@ test("dev: keeps hidden comparison geometry stable until Canvas reveal completes
   await duplicateFrame(page);
   const cards = page.locator(".canvas-card");
   await expect(cards).toHaveCount(2);
-  const comparison = cards.nth(1);
+  // The new frame is the selected one, which Focus shows.
+  const comparison = cards.first();
   const storedGeometry = await comparison.evaluate((element: HTMLElement) => ({
     left: element.style.left,
     top: element.style.top,
@@ -158,7 +152,7 @@ test("dev: keeps hidden comparison geometry stable until Canvas reveal completes
     height: element.style.height,
   }));
 
-  await page.locator('[data-test="presentation-focus"]').click();
+  await showFocus(page);
   await expect(comparison).toHaveCSS("visibility", "hidden");
   await expect.poll(() => comparison.evaluate((element: HTMLElement) => ({
     left: element.style.left,
@@ -170,7 +164,7 @@ test("dev: keeps hidden comparison geometry stable until Canvas reveal completes
   await page.evaluate(() => {
     const scope = window as Window & { __comparisonGeometryProbe?: { samples: string[]; done: boolean } };
     const cards = document.getElementById("nudge-ui-root")?.shadowRoot?.querySelectorAll<HTMLElement>(".canvas-card");
-    const comparison = cards?.[1];
+    const comparison = cards?.[0];
     if (!comparison) throw new Error("Comparison card did not mount");
     const probe = { samples: [] as string[], done: false };
     scope.__comparisonGeometryProbe = probe;
@@ -201,7 +195,7 @@ test("dev: selecting another card makes its exact route the reload target", asyn
   await showCanvas(page);
   await duplicateFrame(page);
   const frames = page.frameLocator(".canvas-card__iframe");
-  await frames.nth(1).locator('a[href="/conformance"]').click();
+  await followLink(page, frames.nth(1).locator('a[href="/conformance"]').first());
   await expect.poll(() => frames.nth(1).locator("body").evaluate(() => location.pathname)).toBe("/conformance");
   await frames.nth(1).locator("body").evaluate(() => history.replaceState({}, "", "/conformance?probe=route#example"));
   await page.locator(".canvas-card").nth(1).locator('[data-test^="canvas-card-drag-"]').click();
@@ -244,7 +238,7 @@ test("dev: edits iframe text with commit, cancel, undo, and reload persistence",
   await expect(heading).toContainText("Inspect the iframe");
 
   await showCanvas(page);
-  await page.locator('[data-test^="canvas-card-reload-"]').click();
+  await reloadFrame(page);
   await expect(app.locator("#hero-title")).toContainText("Inspect the iframe");
 });
 
@@ -303,7 +297,7 @@ test("dev: navigates the focused iframe without replacing the editor", async ({ 
   const iframe = page.locator('[data-test^="canvas-card-iframe-"]');
   const app = page.frameLocator('[data-test^="canvas-card-iframe-"]');
 
-  await app.locator('a[href="/conformance"]').click();
+  await followLink(page, app.locator('a[href="/conformance"]').first());
 
   await expect(iframe).toHaveCount(1);
   await expect.poll(() => app.locator("body").evaluate(() => location.pathname)).toBe("/conformance");
@@ -315,7 +309,7 @@ test("dev: navigates the focused iframe without replacing the editor", async ({ 
   await expect.poll(() => app.locator("body").evaluate(() => location.pathname)).toBe("/conformance");
 });
 
-test("dev: toggles the inspector from frame focus and restores native app clicks", async ({ page }) => {
+test("dev: toggles the inspector from frame focus, and using the app normally restores native clicks", async ({ page }) => {
   await page.goto("/playground");
   const app = page.frameLocator('[data-test^="canvas-card-iframe-"]');
   const button = app.locator("button.btn").first();
@@ -323,13 +317,13 @@ test("dev: toggles the inspector from frame focus and restores native app clicks
 
   await button.press("Control+Backslash");
   await expect(page.locator(".panel")).toHaveAttribute("data-open", "false");
-  await expect(page.locator('[data-test="canvas-selected-outline"]')).toHaveCount(0);
-  await expect(page.locator('[data-test="canvas-hover-outline"]')).toHaveCount(0);
-  await button.click();
-  await expect(app.locator('[data-test="click-counter"]')).toContainText("clicks: 1");
-
   await button.press("Control+Backslash");
   await expect(page.locator(".panel")).toHaveAttribute("data-open", "true");
+  await expect(app.locator('[data-test="click-counter"]')).toContainText("clicks: 0");
+
+  await page.locator('[data-test="canvas-tool-select"]').click();
+  await button.click();
+  await expect(app.locator('[data-test="click-counter"]')).toContainText("clicks: 1");
 
   await page.locator('[data-test="collapse-inspector"]').click();
   await expect(page.locator(".panel")).toHaveAttribute("data-open", "false");

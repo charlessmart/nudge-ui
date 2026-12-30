@@ -37,7 +37,7 @@ test("iteration implementation copies the saved design and requested edits for t
   await expect(button).toHaveAttribute("data-copied", "true");
   await expect(button).toContainText("Copied!");
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  expect(prompt).toContain("Please implement the unlinked design “/playground” in the live app.");
+  expect(prompt).toMatch(/Please implement the unlinked design “\/playground( \d+)?” in the live app\./);
   expect(prompt).toContain(`The page is ${new URL("/playground", page.url()).href}.`);
   expect(prompt).toContain(`.nudge/artifacts/${artifactId}/document.html`);
   expect(prompt).toContain("including all my saved visual edits");

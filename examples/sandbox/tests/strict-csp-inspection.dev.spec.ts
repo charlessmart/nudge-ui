@@ -20,12 +20,12 @@ test.beforeAll(async () => {
     stdin: {
       contents: `
         import { createBrowserCssInspection } from './inspection/browserCssInspection.ts';
-        import { applyRules } from './projection/managedStylesheet.ts';
+        import { rulesToCssText, writeManagedStylesheet } from './projection/managedStylesheet.ts';
         import { collectRules } from './tokens/resolution/cssomCollector.ts';
         import { preferAdoptedStylesheets } from './runtime/ownedStylesheets.ts';
         export function previewWidth(selector, width) {
           preferAdoptedStylesheets();
-          applyRules([{ selector, declarations: { width } }]);
+          writeManagedStylesheet(document, rulesToCssText([{ selector, declarations: { width } }]));
           const element = document.querySelector(selector);
           const session = createBrowserCssInspection({ document, tokenKnowledge: { definitions: [], generation: 'test' } });
           try {

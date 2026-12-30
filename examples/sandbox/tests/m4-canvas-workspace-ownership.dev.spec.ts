@@ -151,7 +151,10 @@ test.describe("Canvas workspace — stale change detection", () => {
     await page.frameLocator(".canvas-card__iframe").first().getByRole("button", { name: "Save a change", exact: true }).click();
     await waitForInspector(page);
 
-    await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("nudge-ui-drafts:")))).toBe(true);
+    await expect(page.locator('[data-test="token-field"][data-property="font-size"] [data-test="raw-input"]')).toBeVisible();
+    await setInput(page, "font-size", "22px");
+    await expect.poll(() => page.evaluate(() => Object.entries(localStorage)
+      .some(([key, value]) => key.startsWith("nudge-ui-drafts:") && value.includes("22px")))).toBe(true);
 
     await page.addInitScript(() => {
       const key = Object.keys(localStorage).find((key) => key.startsWith("nudge-ui-drafts:") && key.endsWith(":v2"));
@@ -172,15 +175,10 @@ test.describe("Canvas workspace — stale change detection", () => {
 
     await expect(page.locator('[data-test="clear-session"]')).toBeVisible();
 
-    await page.waitForTimeout(7000);
+    await expect.poll(() => managedSheetText(page)).toContain('[data-cid="Widget"][data-src*="Widget.tsx:5"]');
+    expect(await managedSheetText(page)).toContain("16px");
 
-    const sheet = await managedSheetText(page);
-    expect(sheet).toContain("16px");
-
-    const clearBtn = page.locator('[data-test="clear-session"]');
-    if (await clearBtn.isVisible().catch(() => false)) {
-      await clearBtn.click();
-      await expect.poll(() => managedSheetText(page)).not.toContain("16px");
-    }
+    await page.locator('[data-test="clear-session"]').click();
+    await expect.poll(() => managedSheetText(page)).not.toContain("16px");
   });
 });

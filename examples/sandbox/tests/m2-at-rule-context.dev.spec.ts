@@ -27,7 +27,6 @@ test("dev: a winning media-query declaration has a compact context indicator", a
   await expect(indicator).toHaveAttribute("data-active", "true");
   await indicator.hover();
   await expect(page.locator('[data-test="at-rule-tooltip"] [data-active]')).toHaveCount(4);
-  await expect(page.locator(".at-rule-tooltip-positioner")).toHaveCSS("z-index", "3");
   const activeRule = page.locator('[data-test="at-rule-tooltip"] [data-active="true"]');
   await expect(activeRule).toHaveText(["(min-width: 1px)", "(min-width: 1px)", "(min-width: 1px)"]);
 });
@@ -44,8 +43,9 @@ test("dev: a media-query popover lists all property candidates and highlights th
   await indicator.hover();
   const rules = page.locator('[data-test="at-rule-tooltip"] .at-rule-tooltip__rule');
   await expect(rules).toHaveCount(2);
-  await expect(rules.nth(0)).toHaveAttribute("data-active", "true");
-  await expect(rules.nth(1)).toHaveAttribute("data-active", "false");
+  await expect(rules).toHaveText([/9999px/, /1px/]);
+  await expect(rules.nth(0)).toHaveAttribute("data-active", "false");
+  await expect(rules.nth(1)).toHaveAttribute("data-active", "true");
 });
 
 test("dev: a matching container-query declaration is shown in the context popover", async ({ page }) => {

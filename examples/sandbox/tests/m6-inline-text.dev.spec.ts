@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { reloadFrame } from "./canvasTransition.ts";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
@@ -41,9 +42,9 @@ test("edits a unique component label inline and keeps one canonical change", asy
   const app = page.frameLocator(".canvas-card__iframe").first();
 
   const button = app.getByRole("button", { name: "Publish changes" });
+  await button.click();
+  await expect(page.locator('[data-test="component-props-section"]')).toBeVisible();
   await button.dblclick();
-
-  await expect(app.locator('[data-test="inline-text-editor"]')).toHaveCount(0);
 
   const host = app.locator('[data-inline-editor="true"]');
   await expect(host).toHaveAttribute("contenteditable", "plaintext-only");
@@ -59,14 +60,13 @@ test("edits a unique component label inline and keeps one canonical change", asy
 
   await page.locator('[data-test="copy-prompt"]').click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  expect(prompt).toContain("## Component prop changes");
-  expect(prompt).toContain("`label`: `Publish changes` → `Publish now`");
-  expect(prompt).toContain("replace the invocation prop literal");
+  expect(prompt).toContain('Change the label prop from "Publish changes" to "Publish now".');
 
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible();
   const frame = page.frameLocator(".canvas-card__iframe").first();
   await expect(frame.getByRole("button", { name: "Publish now" })).toHaveCount(1);
 
+  await page.locator('[data-test="changes-toggle"]').click();
   await changes.locator('[data-test="change-revert"]').click();
   await expect(frame.getByRole("button", { name: "Publish changes" })).toHaveCount(1);
 });
@@ -76,13 +76,11 @@ test("cancels an inline children edit without a change", async ({ page }) => {
   const app = page.frameLocator(".canvas-card__iframe").first();
   const badge = app.locator('[data-test="semantic-badge"]').filter({ hasText: "Neutral" });
   await badge.dblclick();
-  await expect(app.locator('[data-test="inline-text-editor"]')).toHaveCount(0);
 
   const host = app.locator('[data-inline-editor="true"]');
   await host.fill("Changed but cancelled");
   await host.press("Escape");
   await expect(app.locator('[data-test="semantic-badge"]').filter({ hasText: "Neutral" })).toHaveText("Neutral");
-  await expect(app.locator('[data-test="inline-text-editor"]')).toHaveCount(0);
   await expect(page.locator('[data-test="changes-log"] [data-test="change-row"]')).toHaveCount(0);
 });
 
@@ -92,7 +90,6 @@ test("falls back to rendered text, restores after refresh, and supports prompt/r
 
   const copy = app.locator('[data-test="rendered-text-fallback"]');
   await copy.dblclick();
-  await expect(app.locator('[data-test="inline-text-editor"]')).toHaveCount(0);
 
   const host = app.locator('[data-inline-editor="true"]');
   await host.fill("Updated rendered copy");
@@ -112,10 +109,9 @@ test("falls back to rendered text, restores after refresh, and supports prompt/r
   await expect(changes.locator('[data-test="change-row"]')).toContainText("Rendered text");
   await page.locator('[data-test="copy-prompt"]').click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  expect(prompt).toContain("## Rendered text changes");
-  expect(prompt).toContain("`This copy has no semantic prop contract.` → `Updated rendered copy`");
-  expect(prompt).not.toContain("Selectors (fallback)");
+  expect(prompt).toContain('Change the text from "This copy has no semantic prop contract." to "Updated rendered copy".');
 
+  await page.locator('[data-test="changes-toggle"]').click();
   await changes.locator('[data-test="change-revert"]').click();
   await expect(refreshedCopy).toHaveText("This copy has no semantic prop contract.");
 });
@@ -147,8 +143,9 @@ test("re-enters a rendered text projection after it is committed empty", async (
   await expect(changes.locator('[data-test="change-row"]')).toHaveCount(1);
   await page.locator('[data-test="copy-prompt"]').click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  expect(prompt).toContain("`This copy has no semantic prop contract.` → `Restored from empty`");
+  expect(prompt).toContain('Change the text from "This copy has no semantic prop contract." to "Restored from empty".');
 
+  await page.locator('[data-test="changes-toggle"]').click();
   await changes.locator('[data-test="change-revert"]').click();
   await expect(copy).toHaveText("This copy has no semantic prop contract.");
 });
@@ -167,7 +164,7 @@ test("projects rendered text into Canvas and reapplies it after frame reload", a
   await expect(frame.locator('[data-test="rendered-text-fallback"]')).toHaveText("Canvas rendered copy");
   await expect(frame.locator('[data-projection-text]')).toHaveCount(1);
 
-  await page.locator('[data-test^="canvas-card-reload-"]').click();
+  await reloadFrame(page);
   await expect(page.locator('[data-test^="canvas-card-loading-"]')).not.toBeVisible({ timeout: 20000 });
   await expect(frame.locator('[data-test="rendered-text-fallback"]')).toHaveText("Canvas rendered copy");
   await expect(frame.locator('[data-projection-text]')).toHaveCount(1);
@@ -184,8 +181,6 @@ test("keeps repeated expression text instance-scoped and projects the evidence i
   await expect(second).toHaveText("Expression B");
   await first.dblclick();
 
-  await expect(app.locator('[data-test="inline-text-editor"]')).toHaveCount(0);
-  await expect(app.locator('[data-test="inline-scope-chooser"]')).toHaveCount(0);
   const host = app.locator('[data-inline-editor="true"]');
   await host.fill("Expression edited");
   await host.press("Enter");
@@ -197,8 +192,8 @@ test("keeps repeated expression text instance-scoped and projects the evidence i
   await expect(changes.locator('[data-test="change-row"]')).toContainText("This rendered item only");
   await page.locator('[data-test="copy-prompt"]').click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  expect(prompt).toContain("preserve the expression and update its source logic");
-  expect(prompt).toContain("2 mounted outputs");
+  expect(prompt).toContain("It's an expression in the code, so keep it and update its logic.");
+  expect(prompt).toContain("SemanticButton is rendered 2 times");
 
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible();
   const frame = page.frameLocator(".canvas-card__iframe").first();
@@ -206,18 +201,12 @@ test("keeps repeated expression text instance-scoped and projects the evidence i
   await expect(frame.locator('[data-test="repeated-expression-list"] [data-test="semantic-button"]').filter({ hasText: "Expression B" })).toHaveCount(1);
 });
 
-test("shows the repeated literal scope choice and applies explicit all-output scope in Canvas", async ({ page }) => {
+test("changes every output of a repeated literal", async ({ page }) => {
   await page.goto("/component-props");
   const app = page.frameLocator(".canvas-card__iframe").first();
   const list = app.locator('[data-test="repeated-literal-list"]');
   const buttons = list.locator('[data-test="semantic-button"]');
   await buttons.first().dblclick();
-
-  await expect(page.locator('[data-test="inline-scope-chooser"]')).toBeVisible();
-  await expect(page.locator('[data-test="inline-scope-rendered-instance"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator('[data-test="inline-scope-source-site"]')).toHaveAttribute("aria-pressed", "false");
-  await page.locator('[data-test="inline-scope-source-site"]').click();
-  await expect(page.locator('[data-test="inline-scope-source-site"]')).toHaveAttribute("aria-pressed", "true");
 
   const host = app.locator('[data-inline-editor="true"]');
   await host.fill("All literal outputs");
@@ -230,22 +219,18 @@ test("shows the repeated literal scope choice and applies explicit all-output sc
   await expect(changes.locator('[data-test="change-row"]')).toContainText("All outputs at source site");
   await page.locator('[data-test="copy-prompt"]').click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  expect(prompt).toContain("scope: all outputs at this source site");
-  expect(prompt).toContain("2 mounted outputs");
+  expect(prompt).toContain('Change the label prop from "Repeated literal" to "All literal outputs".');
 
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible();
   const frame = page.frameLocator(".canvas-card__iframe").first();
   await expect(frame.locator('[data-test="repeated-literal-list"] [data-test="semantic-button"]')).toHaveText(["All literal outputs", "All literal outputs"]);
 });
 
-test("requires an inline semantic chooser and rejects identical unresolved rendered roots", async ({ page }) => {
+test("edits only the picked text when two props could hold it, and leaves identical roots alone", async ({ page }) => {
   await page.goto("/component-props");
   const app = page.frameLocator(".canvas-card__iframe").first();
   const ambiguous = app.locator('[data-test="semantic-ambiguous-text"]');
   await ambiguous.dblclick();
-  await expect(page.locator('[data-test="inline-binding-chooser"]')).toBeVisible();
-  await expect(page.locator('[data-test="inline-binding-choice"]')).toHaveCount(2);
-  await page.locator('[data-test="inline-binding-choice"]').first().click();
   const host = app.locator('[data-inline-editor="true"]');
   await host.fill("Chosen semantic value");
   await host.press("Enter");
@@ -253,39 +238,16 @@ test("requires an inline semantic chooser and rejects identical unresolved rende
   const changes = page.locator('[data-test="changes-log"]');
   await page.locator('[data-test="changes-toggle"]').click();
   await expect(changes.locator('[data-test="change-row"]')).toHaveCount(1);
-  await expect(changes.locator('[data-test="change-row"]')).toContainText("First");
+  await expect(changes.locator('[data-test="change-row"]')).toContainText("Rendered text");
 
   const identical = app.locator('[data-test="identical-rendered-root"]').filter({ hasText: "Identical root" }).first();
   await identical.dblclick();
-  await expect(app.locator('[data-test="inline-text-editor"]')).toHaveCount(0);
   await expect(changes.locator('[data-test="change-row"]')).toHaveCount(1);
 
   await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible();
   const frame = page.frameLocator(".canvas-card__iframe").first();
   await expect(frame.locator('[data-test="semantic-ambiguous-text"]')).toHaveText("Chosen semantic value / Ambiguous text");
   await expect(frame.locator('[data-test="identical-rendered-root"]')).toHaveText(["Identical root", "Identical root"]);
-});
-
-test("applies the second equal semantic binding visibly and carries it into Canvas", async ({ page }) => {
-  await page.goto("/component-props");
-  const app = page.frameLocator(".canvas-card__iframe").first();
-  const ambiguous = app.locator('[data-test="semantic-ambiguous-text"]');
-  await ambiguous.dblclick();
-  await expect(page.locator('[data-test="inline-binding-choice"]')).toHaveCount(2);
-  await page.locator('[data-test="inline-binding-choice"]').nth(1).click();
-  const host = app.locator('[data-inline-editor="true"]');
-  await host.fill("Chosen second semantic value");
-  await host.press("Enter");
-  await expect(ambiguous).toHaveText("Ambiguous text / Chosen second semantic value");
-
-  const changes = page.locator('[data-test="changes-log"]');
-  await page.locator('[data-test="changes-toggle"]').click();
-  await expect(changes.locator('[data-test="change-row"]')).toHaveCount(1);
-  await expect(changes.locator('[data-test="change-row"]')).toContainText("Second");
-
-  await expect(page.locator('[data-test="canvas-workspace"]')).toBeVisible();
-  const frame = page.frameLocator(".canvas-card__iframe").first();
-  await expect(frame.locator('[data-test="semantic-ambiguous-text"]')).toHaveText("Ambiguous text / Chosen second semantic value");
 });
 
 test("uses before-text evidence to edit one of distinct repeated rendered roots", async ({ page }) => {
@@ -297,7 +259,6 @@ test("uses before-text evidence to edit one of distinct repeated rendered roots"
   await expect(first).toHaveText("Distinct A");
   await expect(second).toHaveText("Distinct B");
   await first.dblclick();
-  await expect(app.locator('[data-test="inline-text-editor"]')).toHaveCount(0);
   const host = app.locator('[data-inline-editor="true"]');
   await host.fill("Distinct edited");
   await host.press("Enter");
@@ -437,7 +398,7 @@ test("cleans text editing state across Canvas reload and card disposal", async (
   const frame = page.frameLocator(".canvas-card__iframe").first();
   await expect(frame.locator('[data-test="nested-icon-label-text"]')).toHaveText("Canvas-safe label");
   await expect(frame.locator('[data-inline-editor="true"]')).toHaveCount(0);
-  await page.locator('[data-test^="canvas-card-reload-"]').click();
+  await reloadFrame(page);
   await expect(page.locator('[data-test^="canvas-card-loading-"]')).not.toBeVisible({ timeout: 20000 });
   await expect(frame.locator('[data-test="nested-icon-label-text"]')).toHaveText("Canvas-safe label");
   await expect(frame.locator('[data-inline-editor="true"]')).toHaveCount(0);

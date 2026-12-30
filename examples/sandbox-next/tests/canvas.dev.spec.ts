@@ -40,7 +40,7 @@ async function showCanvas(page: Page): Promise<void> {
     await page.locator('[data-test="canvas-zoom-menu"]').click();
     await page.locator('[data-test="canvas-zoom-focus"]').click();
   }
-  await expect(page.locator('[data-test^="canvas-card-actions-"]')).toHaveCount(1, { timeout: 45_000 });
+  await expect(page.locator('[data-test^="canvas-card-more-"]')).toHaveCount(1, { timeout: 45_000 });
 }
 
 async function interactWithApp(page: Page): Promise<void> {

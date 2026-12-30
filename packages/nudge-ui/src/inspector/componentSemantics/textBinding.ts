@@ -66,12 +66,6 @@ export type TextEditBinding =
     target: TextProjectionTarget;
   };
 
-export interface ComponentTextEditBinding {
-  kind: "component-prop";
-  property: string;
-  target: ComponentChangeTarget;
-}
-
 export interface TextBindingRenderedSource {
   file: string;
   line: number;
@@ -82,26 +76,14 @@ export interface TextBindingRenderedSource {
   evidence?: TextBindingEvidence;
 }
 
-export interface TextBindingChoice {
-  binding: ComponentTextEditBinding;
-  editableTarget: EditableComponentTarget;
-  mountedCount: number;
-  authoredAs: "literal" | "expression" | "spread" | "default";
-  renderedTarget: TextProjectionTarget | null;
-  renderedSource?: TextBindingRenderedSource;
-}
-
 export interface TextBindingCandidate {
   binding: TextEditBinding;
   editableTarget?: EditableComponentTarget;
   element: HTMLElement;
   textNode: Text;
   before: string;
-  bindingChoices?: TextBindingChoice[];
-  scope?: TextProjectionScope;
-  scopeChoices?: TextProjectionScope[];
+  scope: TextProjectionScope;
   mountedCount?: number;
-  renderedTarget?: TextProjectionTarget;
   renderedSource?: TextBindingRenderedSource;
   emptyProjectionMarker?: HTMLElement;
 }
@@ -206,7 +188,7 @@ interface SemanticCandidateRecord {
   mountedCount: number | null;
 }
 
-function targetBinding(target: EditableComponentTarget, property: string): ComponentTextEditBinding {
+function targetBinding(target: EditableComponentTarget, property: string): TextEditBinding {
   return {
     kind: "component-prop",
     property,
@@ -265,7 +247,6 @@ function renderedTextCandidate(
   textNode: Text,
   before: string,
   semantic?: SemanticCandidateRecord,
-  requireUnique = true,
 ): TextBindingCandidate | TextEditRejection {
   if (!isSafeRenderedTextHost(element, textNode)) {
     return {
@@ -282,7 +263,7 @@ function renderedTextCandidate(
       message: "The rendered copy has no durable source identity for a text projection.",
     };
   }
-  if (requireUnique && !hasUniqueRenderedIdentity(element, target)) {
+  if (!hasUniqueRenderedIdentity(element, target)) {
     return {
       kind: "rejected",
       reason: "ambiguous-binding",
@@ -348,23 +329,8 @@ function renderedTextCandidate(
       authoredAs,
       evidence,
     },
-    renderedTarget: target,
     scope: "rendered-instance",
   };
-}
-
-function renderedMetadataForChoice(
-  element: HTMLElement,
-  textNode: Text,
-  before: string,
-  semantic: SemanticCandidateRecord,
-): { target: TextProjectionTarget; source: TextBindingRenderedSource } | null {
-  const rendered = renderedTextCandidate(element, textNode, before, semantic, false);
-  if (!("element" in rendered)) return null;
-  if (rendered.binding.kind !== "rendered-text" || !rendered.renderedSource || !rendered.renderedTarget) {
-    return null;
-  }
-  return { target: rendered.renderedTarget, source: rendered.renderedSource };
 }
 
 function hasUniqueRenderedIdentity(
@@ -482,73 +448,17 @@ export function resolveTextBinding(
     };
   }
 
-  const first = choices[0]!;
-  const firstBinding = targetBinding(first.target, first.property);
-  const bindingChoices: TextBindingChoice[] = choices.map((candidate) => {
-    const rendered = renderedMetadataForChoice(element, textNode, before, candidate);
-    return {
-      binding: targetBinding(candidate.target, candidate.property),
-      editableTarget: candidate.target,
-      mountedCount: candidate.mountedCount!,
-      authoredAs: authoredAsFor(candidate.target, candidate.property),
-      renderedTarget: rendered?.target ?? null,
-      renderedSource: rendered?.source,
-    };
-  });
-
-  // Equal-priority candidates are handed to the inline chooser, never guessed.
-  if (choices.length > 1) {
-    return {
-      binding: firstBinding,
-      editableTarget: first.target,
-      element,
-      textNode,
-      before,
-      bindingChoices,
-      mountedCount: first.mountedCount!,
-      scope: first.mountedCount! > 1 ? "rendered-instance" : "source-site",
-      scopeChoices: first.mountedCount! > 1 && authoredAsFor(first.target, first.property) === "literal"
-        ? ["rendered-instance", "source-site"]
-        : undefined,
-      renderedTarget: bindingChoices[0]?.renderedTarget ?? undefined,
-      renderedSource: bindingChoices[0]?.renderedSource,
-    };
-  }
-
-  const match = first;
-  const authoredAs = authoredAsFor(match.target, match.property);
-  const binding = targetBinding(match.target, match.property);
-  if (match.mountedCount! > 1 && authoredAs !== "literal") {
+  // A wrapper hands its text on to the component inside it, so the one place that writes the text out is the one to edit.
+  const literals = choices.filter((candidate) => authoredAsFor(candidate.target, candidate.property) === "literal");
+  const match = choices.length === 1 ? choices[0]! : literals.length === 1 ? literals[0]! : null;
+  // Nothing says which prop to change, so edit only the text that was picked.
+  if (!match) return renderedTextCandidate(element, textNode, before);
+  if (match.mountedCount! > 1 && authoredAsFor(match.target, match.property) !== "literal") {
     // Expressions/spreads are source-logic intent; a callsite override would fan out to every item, so keep one durable text target instead.
     return renderedTextCandidate(element, textNode, before, match);
   }
-  if (match.mountedCount! > 1 && authoredAs === "literal") {
-    // Item-only scope must validate against the same bounded before-text evidence as the durable projection; source-site stays safe either way.
-    const rendered = renderedTextCandidate(element, textNode, before, match, false);
-    if (!("kind" in rendered)) {
-      return {
-        ...rendered,
-        binding,
-        editableTarget: match.target,
-        mountedCount: match.mountedCount!,
-        scope: "rendered-instance",
-        scopeChoices: ["rendered-instance", "source-site"],
-      };
-    }
-    // A missing rendered projection only removes the item-scoped option; the all-output source-site edit is still a safe canonical change.
-    return {
-      binding,
-      editableTarget: match.target,
-      element,
-      textNode,
-      before,
-      mountedCount: match.mountedCount!,
-      scope: "source-site",
-      scopeChoices: ["source-site"],
-    };
-  }
   return {
-    binding,
+    binding: targetBinding(match.target, match.property),
     editableTarget: match.target,
     element,
     textNode,

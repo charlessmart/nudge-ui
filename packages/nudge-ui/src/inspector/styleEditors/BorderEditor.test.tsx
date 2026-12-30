@@ -841,7 +841,7 @@ describe("BorderEditor", () => {
     expect(chip.textContent).toContain("--color-text-secondary");
   });
 
-  it("raw border-color input exists and writes to the sheet", () => {
+  it("writes border-color via the raw input", () => {
     const { selected } = makeSelected();
     mockComputedStyle(defaultComputed());
     handle = mount(createElement(BorderEditor, { element: selected, entries: ENTRIES }));
@@ -851,7 +851,8 @@ describe("BorderEditor", () => {
     );
     expect(borderColorField).toBeTruthy();
     const raw = borderColorField!.querySelector('[data-test="raw-input"]') as HTMLInputElement;
-    expect(raw).toBeTruthy();
+    setInputValue(raw, "#123456");
+    expect(sheetText()).toMatch(/border-color: (#123456|rgb\(18, 52, 86\));/);
   });
 
   it("starts linked and reveals side-specific border fields on demand", () => {

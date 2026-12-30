@@ -65,7 +65,6 @@ describe("resolveTextBinding", () => {
       before: "Save",
     });
     expect(resolved).toMatchObject({ scope: "source-site" });
-    expect((resolved as { scopeChoices?: unknown }).scopeChoices).toBeUndefined();
   });
 
   it("resolves runtime string children and rejects implementation-only props", () => {
@@ -88,7 +87,7 @@ describe("resolveTextBinding", () => {
     expect(resolveTextBinding(noMatch)).toMatchObject({ kind: "rejected", reason: "no-binding" });
   });
 
-  it("exposes equal-priority candidates to the inline chooser", () => {
+  it("picks the use that writes the text out over a component that only hands it on", () => {
     componentContracts.push({
       componentId: "src/ui/Button#Button",
       name: "Button",
@@ -113,16 +112,12 @@ describe("resolveTextBinding", () => {
       file: "src/Other.tsx",
       line: 8,
       column: 3,
-      authoredProps: { children: "expression" },
+      authoredProps: { children: "literal" },
     }, { children: "Same" });
     first.return = otherUse;
     (otherUse as { return?: unknown }).return = buttonUse;
     const resolved = resolveTextBinding(element);
-    expect(resolved).toMatchObject({ bindingChoices: expect.any(Array) });
-    if ("bindingChoices" in resolved) {
-      expect((resolved.bindingChoices ?? []).map((choice) => choice.binding.target.callsiteId))
-        .toEqual(expect.arrayContaining(["src/App.tsx:4:3", "src/Other.tsx:8:3"]));
-    }
+    expect(resolved).toMatchObject({ binding: { kind: "component-prop", target: { callsiteId: "src/Other.tsx:8:3" } } });
   });
 
   it("rejects a repeated callsite because a canonical override would affect both outputs", () => {
@@ -347,53 +342,6 @@ describe("resolveTextBinding", () => {
           authoredAs: "expression",
           evidence: { callsiteId: "src/App.tsx:12:5", mountedCount: 2 },
         },
-      });
-    } finally {
-      unregister();
-    }
-  });
-
-  it("offers an explicit scope for repeated literal output", () => {
-    componentContracts.push({
-      componentId: "custom/Label#Label",
-      name: "Label",
-      file: "custom/Label.tsx",
-      provenance: "package-manifest",
-      props: [{ name: "text", control: "text", options: [], optional: false }],
-    });
-    const element = document.createElement("span");
-    element.dataset.cid = "Label";
-    element.dataset.src = "src/App.tsx:12:5";
-    element.textContent = "Repeated literal";
-    const other = document.createElement("span");
-    other.dataset.cid = "Label";
-    other.dataset.src = "src/App.tsx:12:5";
-    other.textContent = "Other literal";
-    document.body.append(element, other);
-    const adapter: ComponentRuntimeAdapter = {
-      framework: "react",
-      inspect: (root) => [{
-        framework: "react",
-        meta: {
-          callsiteId: "src/App.tsx:12:5",
-          componentId: "custom/Label#Label",
-          componentName: "Label",
-          file: "src/App.tsx",
-          line: 12,
-          column: 5,
-          authoredProps: { text: "literal" },
-        },
-        props: { text: root.textContent ?? "" },
-      }],
-      replaceOverrides: () => undefined,
-      getCallsiteMultiplicity: () => 2,
-    };
-    const unregister = registerComponentRuntimeAdapter(adapter);
-    try {
-      expect(resolveTextBinding(element)).toMatchObject({
-        binding: { kind: "component-prop", property: "text" },
-        scope: "rendered-instance",
-        scopeChoices: ["rendered-instance", "source-site"],
       });
     } finally {
       unregister();

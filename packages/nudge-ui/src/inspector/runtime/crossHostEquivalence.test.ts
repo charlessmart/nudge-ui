@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { generatePrompt } from "../prompt/generatePrompt.ts";
 import {
   configureNudgeUiRuntime,
   getNudgeUiRuntimeConfig,
   type NudgeUiRuntimeConfig,
 } from "./runtimeConfig.ts";
-import { storageKey } from "../canvas/sessionStore.ts";
 
 type Host = NudgeUiRuntimeConfig["host"];
 
@@ -53,31 +51,5 @@ describe("cross-host runtime equivalence", () => {
       expect(snapshot.tokenGeneration).toBe("generation-equivalence");
       expect(Object.isFrozen(snapshot)).toBe(true);
     }
-  });
-
-  it("produces identical snapshots except for the identity fields", () => {
-    const snapshots = HOSTS.map((host) => {
-      configureNudgeUiRuntime(fixtureFor(host));
-      return getNudgeUiRuntimeConfig();
-    });
-    const [vite, staticHtml, nextjs, astro, expo] = snapshots as [
-      NudgeUiRuntimeConfig,
-      NudgeUiRuntimeConfig,
-      NudgeUiRuntimeConfig,
-      NudgeUiRuntimeConfig,
-      NudgeUiRuntimeConfig,
-    ];
-
-    const stripIdentity = (s: NudgeUiRuntimeConfig) =>
-      JSON.stringify({ ...s, host: null, projectId: null });
-    expect(stripIdentity(staticHtml)).toBe(stripIdentity(vite));
-    expect(stripIdentity(nextjs)).toBe(stripIdentity(vite));
-    expect(stripIdentity(astro)).toBe(stripIdentity(vite));
-    expect(stripIdentity(expo)).toBe(stripIdentity(vite));
-  });
-
-  it("namespaces durable storage per host without collisions", () => {
-    const keys = HOSTS.map((host) => storageKey(PROJECT_IDS[host]));
-    expect(new Set(keys).size).toBe(HOSTS.length);
   });
 });

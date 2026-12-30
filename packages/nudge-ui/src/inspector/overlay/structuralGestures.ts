@@ -1,3 +1,4 @@
+import { authoredKeyword } from "../shell/stateValue.ts";
 import type { SelectedElement } from "../selection/selectionStore.ts";
 import {
   canContainElement as canContainStructuralElement,
@@ -435,7 +436,7 @@ export function wrapperLayoutStyles(parent: HTMLElement, elements: readonly HTML
     add("display", "flex");
     add("flex-direction", parentStyle.flexDirection);
     add("flex-wrap", parentStyle.flexWrap);
-    add("align-items", parentStyle.alignItems);
+    add("align-items", authoredKeyword(parentStyle.alignItems));
     if (elements.length > 1) {
       add("row-gap", parentStyle.rowGap);
       add("column-gap", parentStyle.columnGap);

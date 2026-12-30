@@ -231,7 +231,7 @@ export function colorValueToHex(value: string): string | null {
   return rgbToHex(resolved);
 }
 
-function browserRecognizesColor(value: string): boolean {
+export function browserRecognizesColor(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed || /var\(/i.test(trimmed) || typeof document === "undefined") return false;
   const probe = document.createElement("span");

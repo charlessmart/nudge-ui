@@ -4,10 +4,11 @@ import { IconArrowsDiff, IconDroplet, IconMinus, IconPlus } from "@tabler/icons-
 import { replaceColorPreservingOpacity, withColorOpacity } from "../../css/value-semantics/colorSemantics.ts";
 import { interpretTokenValue } from "../../css/value-semantics/tokenInterpretation.ts";
 import { getNudgeUiTokenEntries } from "../runtime/runtimeConfig.ts";
-import { colorValueToHex, TokenValueField } from "../tokens/TokenField.tsx";
+import { browserRecognizesColor, colorValueToHex, TokenValueField } from "../tokens/TokenField.tsx";
 import { buildTokenTable } from "../tokens/tokenAvailability.ts";
 import { rowTokenContext } from "../tokens/valueSemanticsAdapter.ts";
 import { setStyles } from "../tokens/editActions.ts";
+import { tokenReference } from "../changes/model.ts";
 import { getActiveDraftChanges } from "../drafts/store.ts";
 import { createChangeHistoryGroup } from "../workspace/timeline.ts";
 import { getStateStyleValue } from "../shell/stateValue.ts";
@@ -17,10 +18,12 @@ import { InlineStyleWarning } from "../ui/InlineStyleWarning.tsx";
 import { SegmentedControl } from "../ui/SegmentedControl.tsx";
 import { Select } from "../ui/Select.tsx";
 import { ImageBackgroundEditor } from "./ImageBackgroundEditor.tsx";
+import type { TokenEntry } from "../../css/model/index.ts";
 import type { StyleDeclaration } from "../tokens/editActions.ts";
 import { backgroundDeclarations, backgroundMode, BACKGROUND_BLEND_MODES, newBackgroundLayer, readBackgroundLayers } from "./backgroundLayers.ts";
 import type { BackgroundLayer, BackgroundMode } from "./backgroundLayers.ts";
 import type { ColorPickerProps } from "./ColorPicker.tsx";
+import { colorFieldToken } from "./fieldValue.ts";
 import { inlineBlockedBy } from "./inlineAuthored.ts";
 import { stretchSlider } from "../ui/sliderStretch.ts";
 import { defaultGradient, parseGradient, serializeGradient } from "./gradientValue.ts";
@@ -42,7 +45,11 @@ export function BackgroundEditor(props: ColorPickerProps): ReactElement {
     const authored = interpretTokenValue(authoredColor, context);
     const hex = colorValueToHex(authored.resolvedValue);
     // The page can paint another color for a moment, as it does while the pointer that selects the element is over it.
-    if (hex && (authored.tokenName || hex === colorValueToHex(base.value))) base.value = authoredColor;
+    // A token in a color space like oklch has no hex.
+    const authoredPaints = authored.tokenName
+      ? hex !== null || browserRecognizesColor(authored.resolvedValue)
+      : hex !== null && hex === colorValueToHex(base.value);
+    if (authoredPaints) base.value = authoredColor;
   }
   const [draft, setDraft] = useState<{ element: HTMLElement; elements: readonly HTMLElement[]; revision: number; layers: BackgroundLayer[] } | null>(null);
   const activeDraft = draft?.element === el && draft.revision === getActiveDraftChanges().revision
@@ -54,10 +61,18 @@ export function BackgroundEditor(props: ColorPickerProps): ReactElement {
       || getStateStyleValue(element, property) !== getStateStyleValue(el, property)));
   const blockedBy = inlineBlockedBy(elements, ...properties);
 
+  /** The token that the base color was before an edit, for prompts to name. */
+  function baseToken(): TokenEntry | null {
+    const value = layers.at(-1)?.baseColor ? layers.at(-1)!.value : "";
+    const entries = props.entries ?? getNudgeUiTokenEntries();
+    return mixed || !value.startsWith("var(") ? null : entries.find((entry) => tokenReference(entry) === value) ?? null;
+  }
+
   function commit(next: BackgroundLayer[]): boolean {
     const previous = backgroundDeclarations(layers);
-    const declarations = backgroundDeclarations(next).filter((declaration) =>
-      mixed || previous.find((current) => current.property === declaration.property)?.value !== declaration.value);
+    const declarations = backgroundDeclarations(next)
+      .filter((declaration) => mixed || previous.find((current) => current.property === declaration.property)?.value !== declaration.value)
+      .map((declaration): StyleDeclaration => declaration.property === "background-color" ? { ...declaration, oldToken: baseToken() } : declaration);
     if (inlineBlockedBy(elements, ...declarations.map((declaration) => declaration.property))) return false;
     if (declarations.length && !setStyles(selection?.target ?? el, declarations).length) return false;
     setDraft({ element: el, elements: [...elements], revision: getActiveDraftChanges().revision, layers: next });
@@ -176,14 +191,15 @@ function BackgroundLayerEditor(props: BackgroundLayerEditorProps): ReactElement 
     {toolbar}
     <ControlSurface><TokenValueField property={baseColor ? "background-color" : "background-image"} semanticSlot="color" domElement={el} isColor
       entries={allEntries} committedValue={color.tokenName ? value : colorValueToHex(value) ?? value}
-      activeTokenName={color.tokenName} resolvedValue={previewColor(color)} opacity={color.opacity}
+      {...colorFieldToken(color)} opacity={color.opacity}
+      resolvedValue={baseColor && color.color.isExpression && !color.opacity ? getStateStyleValue(el, "background-color") : previewColor(color)}
       label="Background Color" blockedBy={blockedBy}
       onCommitRaw={(raw) => {
         const result = replaceColorPreservingOpacity(value, raw, { tokenTable });
         if (result.ok) commit(result.value, "solid");
       }}
       onSelectToken={(token) => {
-        const result = replaceColorPreservingOpacity(value, `var(${token.name})`, { tokenTable });
+        const result = replaceColorPreservingOpacity(value, tokenReference(token), { tokenTable });
         return result.ok && commit(result.value, "solid");
       }}
       onUnlink={(raw) => commit(raw, "solid")}
@@ -267,11 +283,11 @@ function BackgroundLayerEditor(props: BackgroundLayerEditorProps): ReactElement 
             if (match) updateStop(index, { position: Math.max(0, Math.min(100, Number(match[1]))) });
           })}
           <ControlSurface><TokenValueField property="background-image" semanticSlot="color" domElement={el} isColor
-            entries={allEntries} activeTokenName={color.tokenName}
+            entries={allEntries} {...colorFieldToken(color)}
             committedValue={color.tokenName ? stop.color : colorValueToHex(stop.color) ?? stop.color} resolvedValue={previewColor(color)}
             label={`Stop ${index + 1} color`} blockedBy={blockedBy} opacity={color.opacity}
             onCommitRaw={(color) => commitColor(index, stop, color)}
-            onSelectToken={(token) => commitColor(index, stop, `var(${token.name})`)}
+            onSelectToken={(token) => commitColor(index, stop, tokenReference(token))}
             onUnlink={(color) => updateStop(index, { color: previewColor(interpretTokenValue(color, tokenContext)) })}
             onCommitOpacity={(opacity) => {
               const result = withColorOpacity(stop.color, opacity);

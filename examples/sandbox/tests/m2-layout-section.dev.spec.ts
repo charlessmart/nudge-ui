@@ -137,10 +137,11 @@ test("dev: layout section shows flex container controls and edits write to manag
   });
   await expect
     .poll(async () => computedPropOn(page, "flex-container", "justify-content"), { timeout: 5000 })
-    .toBe("flex-start");
+    .toMatch(/^(flex|flow)-start$/);
   await expect
     .poll(async () => computedPropOn(page, "flex-container", "align-items"), { timeout: 5000 })
-    .toBe("flex-end");
+    .toMatch(/^(flex|flow)-end$/);
+  await expect(page.locator('[data-test="layout-align-flex-end-flex-start"]')).toHaveAttribute("aria-pressed", "true");
 
   await page.locator('[data-test="layout-options"]').click();
   await expect(page.locator('[data-test="layout-select-align-content"]')).toBeVisible();
@@ -150,7 +151,7 @@ test("dev: layout section shows flex container controls and edits write to manag
   await expect
     .poll(async () => computedPropOn(page, "flex-container", "justify-content"), { timeout: 5000 })
     .toBe("space-between");
-  await expect(page.locator('[data-test="layout-combo-input-column-gap"]')).toHaveValue("Auto");
+  await expect(page.locator('[data-test="layout-combo-input-row-gap"]')).toHaveValue("Auto");
   await page.locator('[data-test="layout-flex-distribution"]').click();
   await page.locator('[data-test="layout-flex-distribution-space-around"]').click();
   await expect
@@ -247,10 +248,10 @@ test("dev: layout section shows inset controls for a positioned element", async 
 
   await expect(page.locator('[data-test="token-field"][data-property="top"] [data-test="raw-input"]')).toBeVisible();
   expect(await shadowQueryExists(page, "layout-combo-select-top")).toBe(false);
-  await setInput(page, "top", "auto");
+  await setInput(page, "top", "5px");
 
   await expect
-    .poll(async () => (await managedSheetText(page)).includes("top: auto"), { timeout: 5000 })
+    .poll(async () => (await managedSheetText(page)).includes("top: 5px"), { timeout: 5000 })
     .toBe(true);
 
   await expect

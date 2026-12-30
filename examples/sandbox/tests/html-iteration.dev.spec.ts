@@ -224,8 +224,8 @@ test("linked frames drag independently and iterations preserve their source layo
   await page.request.delete(`/__nudge_ui__/artifacts/${artifactId}`);
 });
 
-for (const modifier of ["Alt"] as const) {
-  test(`${modifier}-drag adds an iteration from a linked frame without moving its source`, async ({ page }) => {
+for (const modifier of ["Alt", "Meta"] as const) {
+  test(`${modifier}-drag duplicates a live frame, which Unlink then makes a design of, without moving its source`, async ({ page }) => {
     await page.goto("/playground");
     await showCanvas(page);
     const cards = page.locator(".canvas-card");
@@ -266,17 +266,24 @@ for (const modifier of ["Alt"] as const) {
     expect(await content.evaluate((element: HTMLElement) => element.style.transform)).toBe(cameraBefore);
     await expect(page.locator('[data-test="canvas-board"]')).not.toHaveClass(/is-layout-transitioning/);
     expect(await cards.nth(1).evaluate((element: HTMLElement) => ({ x: element.style.left, y: element.style.top }))).toEqual(before);
-    await expect(cards.nth(2).locator(".canvas-card__kind")).toHaveText("Unlinked");
-    await expect(cards.nth(2).locator(".canvas-card__frame")).not.toHaveCSS("outline-color", "rgb(139, 92, 246)");
+    await expect(cards.nth(2).locator(".canvas-card__kind")).toHaveCount(0);
+    await expect(cards.nth(2).locator('[data-test^="canvas-card-url-"]')).toHaveValue("/playground");
     const dropped = await cards.nth(2).evaluate((element: HTMLElement) => ({ x: Number.parseFloat(element.style.left), y: Number.parseFloat(element.style.top) }));
     expect(dropped.x).toBeGreaterThan(Number.parseFloat(before.x));
     expect(dropped.y).toBeGreaterThan(Number.parseFloat(before.y));
-    const artifactId = (await cards.nth(2).locator("iframe").getAttribute("src"))!.split("/")[3]!;
     await page.keyboard.press("Control+z");
     await expect(cards).toHaveCount(2);
     await page.keyboard.press("Control+Shift+z");
     await expect(cards).toHaveCount(3);
     expect(await cards.nth(2).evaluate((element: HTMLElement) => ({ x: Number.parseFloat(element.style.left), y: Number.parseFloat(element.style.top) }))).toEqual(dropped);
+
+    await waitForFrameReady(cards.nth(2));
+    // Until the whole copy is clear of the panel.
+    for (let step = 0; step < 2; step++) await page.keyboard.press("ControlOrMeta+Minus");
+    await clickFrameAction(page, cards.nth(2).locator('[data-test^="canvas-card-create-iteration-"]'));
+    await expect(cards).toHaveCount(4);
+    await expect(cards.nth(3).locator(".canvas-card__kind")).toHaveText("Unlinked");
+    const artifactId = (await cards.nth(3).locator("iframe").getAttribute("src"))!.split("/")[3]!;
     await page.request.delete(`/__nudge_ui__/artifacts/${artifactId}`);
   });
 }

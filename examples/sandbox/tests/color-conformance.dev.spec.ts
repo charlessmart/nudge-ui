@@ -19,6 +19,13 @@ async function setOpacityInput(page: import("@playwright/test").Page, property: 
   await input.blur();
 }
 
+async function addBackground(page: import("@playwright/test").Page): Promise<void> {
+  const layers = page.locator(".background-editor__layer");
+  await expect(layers).toHaveCount(0);
+  await page.getByRole("button", { name: "Add background layer", exact: true }).click();
+  await expect(layers).toHaveCount(1);
+}
+
 test("dev: color conformance gallery renders every shared case and exposes authored values", async ({ page }) => {
   await openEditor(page, "/color-conformance");
 
@@ -28,7 +35,7 @@ test("dev: color conformance gallery renders every shared case and exposes autho
   await appLocator(page, '[data-test="color-case-color-named-keywords"]').click();
   await waitForEditors(page);
   await expect(page.locator('[data-test="token-field"][data-property="color"] [data-test="raw-input"]')).toHaveValue("red");
-  await expect(page.locator('[data-test="token-field"][data-property="background-color"] [data-test="raw-input"]')).toHaveValue("linen");
+  await expect(page.locator('[data-test="token-field"][data-property="background-color"] [data-test="raw-input"]')).toHaveValue("#faf0e6");
   await expect(page.locator('[data-test="token-field"][data-property="color"] [data-test="color-opacity-input"]')).toHaveValue("100%");
   await expect(page.locator('[data-test="token-field"][data-property="background-color"] [data-test="color-opacity-input"]')).toHaveValue("100%");
 });
@@ -41,7 +48,7 @@ test("dev: color hex values retain their color meaning through CSSOM serializati
   await expect(page.locator('[data-test="token-field"][data-property="color"] [data-test="raw-input"]'))
     .toHaveValue("rgb(26, 26, 46)");
   await expect(page.locator('[data-test="token-field"][data-property="background-color"] [data-test="raw-input"]'))
-    .toHaveValue("rgb(255, 255, 255)");
+    .toHaveValue("#ffffff");
   await expect(page.locator('[data-test="token-field"][data-property="color"] [data-test="color-opacity-input"]'))
     .toHaveValue("100%");
   await expect(page.locator('[data-test="token-field"][data-property="background-color"] [data-test="color-opacity-input"]'))
@@ -64,7 +71,7 @@ test("dev: rgb and hsl retain color functions and opacity through CSSOM serializ
   await expect(page.locator('[data-test="token-field"][data-property="color"] [data-test="color-opacity-input"]'))
     .toHaveValue("100%");
   await expect(page.locator('[data-test="token-field"][data-property="background-color"] [data-test="raw-input"]'))
-    .toHaveValue(/^rgba\(/);
+    .toHaveValue("#000000");
   await expect(page.locator('[data-test="token-field"][data-property="background-color"] [data-test="color-opacity-input"]'))
     .toHaveValue("80%");
 
@@ -97,8 +104,7 @@ test("dev: transparent foreground remains editable and an empty currentColor bac
   await waitForEditors(page);
   await expect(page.locator('[data-test="token-field"][data-property="color"] [data-test="raw-input"]'))
     .toHaveValue("transparent");
-  await expect(page.locator('[data-test="color-picker"][data-property="background-color"] [data-test="add-color"]'))
-    .toHaveCount(1);
+  await addBackground(page);
 });
 
 test("dev: color fixture tokens render as chips with type suggestions", async ({ page }) => {
@@ -157,8 +163,7 @@ test("dev: unknown foreground tokens surface their raw expression and an empty f
 
   await expect(page.locator('[data-test="token-field"][data-property="color"] [data-test="raw-input"]'))
     .toHaveValue("var(--unknown-color, hotpink)");
-  await expect(page.locator('[data-test="color-picker"][data-property="background-color"] [data-test="add-color"]'))
-    .toHaveCount(1);
+  await addBackground(page);
 });
 
 test("dev: separable color-mix tokens render as a chip with opacity", async ({ page }) => {
@@ -210,7 +215,7 @@ test("dev: literal opacity edits preserve the color format", async ({ page }) =>
   await rgb.click();
   await waitForEditors(page);
   await expect(page.locator('[data-test="token-field"][data-property="background-color"] [data-test="raw-input"]'))
-    .toHaveValue(/^rgba\(/);
+    .toHaveValue("#000000");
   await expect(page.locator('[data-test="token-field"][data-property="background-color"] [data-test="color-opacity-input"]'))
     .toHaveValue("80%");
   await setOpacityInput(page, "background-color", "50%");

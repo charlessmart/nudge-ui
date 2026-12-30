@@ -6,6 +6,7 @@ import {
   getCanvasProjectionAcknowledgementVersion,
   subscribeCanvasProjectionAcknowledgements,
 } from "../canvas/projection.ts";
+import { getInspectionSnapshotVersion, subscribeInspectionSnapshots } from "../inspection/inspectionSnapshot.ts";
 
 export interface LayoutContext {
   revision: number;
@@ -35,7 +36,12 @@ export function useLayoutContext(
     getCanvasProjectionAcknowledgementVersion,
     getCanvasProjectionAcknowledgementVersion,
   );
-  const revision = layoutRevision + projectionAcknowledgementVersion;
+  const snapshotVersion = useSyncExternalStore(
+    subscribeInspectionSnapshots,
+    getInspectionSnapshotVersion,
+    getInspectionSnapshotVersion,
+  );
+  const revision = layoutRevision + projectionAcknowledgementVersion + snapshotVersion;
 
   useEffect(() => {
     try {
