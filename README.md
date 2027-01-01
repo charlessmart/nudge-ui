@@ -1,11 +1,18 @@
+<div align="center">
+
+<img width="64" height="64" alt="nudgelogo" src="https://github.com/user-attachments/assets/c99e2495-6878-4cfa-9e4a-a67be28c40c8" />
+
+
 # Nudge UI
 
-A design panel for your codebase. 
-Nudge is a development-only visual inspector that turns browser edits into
+**A design panel for your codebase.**<br>
+Nudge is a development-only visual inspector that turns design edits into
 prompts for your coding agent. Inspect a running app, preview design changes,
 add comments, sketch over the page, and copy a structured prompt for your coding agent.
 
 <img width="1339" height="947" alt="A heading selected on a page, with its size, layout and text styles in the Nudge panel" src=".github/assets/nudge-screen.png" />
+
+</div>
 
 ## Get started
 
@@ -22,12 +29,12 @@ Router's framework mode work but have had less testing, and Expo is the newest.
 
 | Framework | Subpath | Setup | Status |
 | --- | --- | --- | --- |
-| Vite + React | `nudge-ui/vite` | Detected | 🟢 Beta. Tested the most. |
-| Static HTML | `nudge-ui/static` | Detected | 🟢 Beta. Tested the most. |
-| React Router (framework mode) | `nudge-ui/vite` | Detected | 🟡 Alpha. Works, but has seen fewer edge cases. |
-| Next.js | `nudge-ui/next` | Detected | 🟡 Alpha. Works, but has seen fewer edge cases. |
-| Astro | `nudge-ui/astro` | Detected | 🟡 Alpha. Works, but has seen fewer edge cases. |
-| Expo (web) | `nudge-ui/expo` | Manual | 🧪 Pre-alpha. Expect rough edges. |
+| Vite + React | `nudge-ui/vite` | Detected | 🟢 Beta |
+| Static HTML | `nudge-ui/static` | Detected | 🟢 Beta |
+| React Router (framework mode) | `nudge-ui/vite` | Detected | 🟡 Alpha |
+| Next.js | `nudge-ui/next` | Detected | 🟡 Alpha |
+| Astro | `nudge-ui/astro` | Detected | 🟡 Alpha |
+| Expo (web) | `nudge-ui/expo` | Manual | 🧪 Pre-alpha |
 
 ## Usage
 
