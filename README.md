@@ -1,6 +1,6 @@
 <div align="center">
 
-<img width="64" height="64" alt="nudgelogo" src="https://github.com/user-attachments/assets/c99e2495-6878-4cfa-9e4a-a67be28c40c8" />
+<img width="64" height="64" alt="nudgelogo" src="https://github.com/user-attachments/assets/92397dc7-3156-4e96-b1da-c49b7f190adb" />
 
 
 # Nudge UI
